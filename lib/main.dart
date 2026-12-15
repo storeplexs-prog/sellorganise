@@ -34,9 +34,40 @@ class SellOrganiseApp extends StatelessWidget {
           final user = snap.data;
           if (user == null) return const LoginScreen();
           if (!user.emailVerified) return const VerifyEmailScreen();
-          return const HomeShell();
+          return _FreshToken(key: ValueKey(user.uid));
         },
       ),
+    );
+  }
+}
+
+/// Refreshes the login token once, so the database sees the verified email,
+/// then opens the app.
+class _FreshToken extends StatefulWidget {
+  const _FreshToken({super.key});
+
+  @override
+  State<_FreshToken> createState() => _FreshTokenState();
+}
+
+class _FreshTokenState extends State<_FreshToken> {
+  late final Future<void> _ready = _refresh();
+
+  Future<void> _refresh() async {
+    try {
+      await FirebaseAuth.instance.currentUser?.getIdToken(true);
+    } catch (_) {
+      // Offline: carry on with the cached token.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<void>(
+      future: _ready,
+      builder: (context, snap) => snap.connectionState == ConnectionState.done
+          ? const HomeShell()
+          : const Scaffold(body: Center(child: CircularProgressIndicator())),
     );
   }
 }
