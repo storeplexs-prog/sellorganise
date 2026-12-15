@@ -75,7 +75,7 @@ jobs:
       - name: Build web app
         run: flutter build web --release --base-href /sellorganise/
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: build/web
       - id: deploy
