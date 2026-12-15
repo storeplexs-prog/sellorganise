@@ -1,0 +1,16 @@
+name: sellorganise
+description: SellOrganise - one place to run all seller accounts (tasks, sales, profit/loss, products, stock, orders, returns).
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+# Packages (firebase_core, cloud_firestore, firebase_auth, intl) are added
+# by tool/prepare.sh with `flutter pub add`, so the newest working versions are used.
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
