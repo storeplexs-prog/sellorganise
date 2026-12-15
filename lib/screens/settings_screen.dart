@@ -2,7 +2,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../data.dart';
+import '../team.dart';
+import '../ui.dart';
 import '../widgets.dart';
+import 'team_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -37,6 +40,7 @@ class SettingsScreen extends StatelessWidget {
               child: ListTile(
                 leading: const Icon(Icons.person_outline),
                 title: Text(user?.email ?? 'Signed in'),
+                subtitle: Text(me?.isOwner == true ? 'Owner' : (me?.role ?? '')),
                 trailing: TextButton(
                   onPressed: () async {
                     await FirebaseAuth.instance.signOut();
@@ -46,6 +50,19 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ),
             ),
+            if (me?.isAdmin == true)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.admin_panel_settings_outlined,
+                      color: AppColors.violet),
+                  title: const Text('Team & logins'),
+                  subtitle: const Text(
+                      'Add people, set Admin / Staff, switch logins on or off'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const TeamScreen())),
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
               child: Row(children: [

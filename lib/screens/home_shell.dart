@@ -13,6 +13,8 @@ import 'products_screen.dart';
 import 'search.dart';
 import 'settings_screen.dart';
 import 'tasks_screen.dart';
+import 'team_screen.dart';
+import '../team.dart';
 
 class _Page {
   const _Page(this.label, this.subtitle, this.icon, this.iconOn);
@@ -240,6 +242,14 @@ class _Rail extends StatelessWidget {
               onTap: () => onSelect(i),
             ),
           const Spacer(),
+          if (me?.isAdmin == true)
+            IconButton(
+              tooltip: 'Team & logins',
+              onPressed: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const TeamScreen())),
+              icon: const Icon(Icons.admin_panel_settings_outlined,
+                  color: AppColors.muted),
+            ),
           IconButton(
             tooltip: 'Settings',
             onPressed: onSettings,

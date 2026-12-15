@@ -1,0 +1,204 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+
+import '../data.dart';
+import '../team.dart';
+import '../ui.dart';
+import '../widgets.dart';
+
+/// Admin panel: add team members, set roles, switch logins on/off.
+class TeamScreen extends StatelessWidget {
+  const TeamScreen({super.key});
+
+  Future<void> _add(BuildContext context) async {
+    final out = await showRecordForm(
+      context,
+      title: 'Add team member',
+      fields: const [
+        FieldSpec('name', 'Name', required: true),
+        FieldSpec('email', 'Email', required: true),
+        FieldSpec('role', 'Role', type: FieldType.choice, options: roles),
+        FieldSpec('password', 'Temporary password (min 6 characters)',
+            required: true),
+      ],
+      initial: const {'role': 'Staff'},
+    );
+    if (out == null || !context.mounted) return;
+    final email = s(out['email']).trim();
+    final pass = s(out['password']);
+    if (!email.contains('@')) {
+      toast(context, 'Please enter a valid email.');
+      return;
+    }
+    if (pass.length < 6) {
+      toast(context, 'Password needs at least 6 characters.');
+      return;
+    }
+    try {
+      final note = await createMember(
+          name: s(out['name']),
+          email: email,
+          role: s(out['role']),
+          password: pass);
+      if (context.mounted) toast(context, note);
+    } on FirebaseAuthException catch (e) {
+      if (context.mounted) toast(context, e.message ?? e.code);
+    } catch (e) {
+      if (context.mounted) toast(context, 'Could not add: $e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isAdmin = me?.isAdmin ?? false;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Team & logins')),
+      floatingActionButton: isAdmin
+          ? FloatingActionButton.extended(
+              onPressed: () => _add(context),
+              icon: const Icon(Icons.person_add_alt_1),
+              label: const Text('Add member'),
+            )
+          : null,
+      body: QueryList(
+        query: col('members').orderBy('email'),
+        builder: (context, docs) {
+          final active = docs.where((d) => d.data()['active'] == true).length;
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+            children: [
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 900),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AppCard(
+                        title: 'Who can use SellOrganise',
+                        subtitle:
+                            '$active active · ${docs.length - active} switched off',
+                        child: const Text(
+                          'Only people on this list can see your data. New members get an email to verify their address before first use. Admins can add people and change roles; Staff can use the app only.',
+                          style: TextStyle(color: AppColors.muted),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      for (final d in docs) _MemberTile(doc: d, canEdit: isAdmin),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _MemberTile extends StatelessWidget {
+  const _MemberTile({required this.doc, required this.canEdit});
+  final Doc doc;
+  final bool canEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = doc.data();
+    final email = s(m['email']);
+    final name = s(m['name']).isEmpty ? email : s(m['name']);
+    final role = s(m['role']);
+    final on = m['active'] == true;
+    final isOwner = email == ownerEmail;
+    final isSelf = email == me?.email;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(children: [
+          CircleAvatar(
+            backgroundColor: on ? AppColors.mint : AppColors.border,
+            child: Text(name[0].toUpperCase(),
+                style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: on ? AppColors.primaryDark : AppColors.muted)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Flexible(
+                    child: Text(name,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                  const SizedBox(width: 8),
+                  Pill(isOwner ? 'Owner' : role,
+                      role == 'Admin' || isOwner ? AppColors.violet : AppColors.blue),
+                  if (isSelf) ...[
+                    const SizedBox(width: 6),
+                    const Pill('You', AppColors.green),
+                  ],
+                ]),
+                Text(email,
+                    style:
+                        const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+              ],
+            ),
+          ),
+          if (canEdit && !isOwner) ...[
+            Switch(
+              value: on,
+              onChanged: (v) async {
+                if (!v &&
+                    !await confirm(context, 'Switch off $email? They will lose access right away.')) {
+                  return;
+                }
+                await doc.reference.update({'active': v});
+              },
+            ),
+            PopupMenuButton<String>(
+              onSelected: (v) async {
+                switch (v) {
+                  case 'admin':
+                    await doc.reference.update({'role': 'Admin'});
+                  case 'staff':
+                    await doc.reference.update({'role': 'Staff'});
+                  case 'rename':
+                    final out = await showRecordForm(context,
+                        title: 'Rename',
+                        fields: const [FieldSpec('name', 'Name', required: true)],
+                        initial: {'name': s(m['name'])});
+                    if (out != null) {
+                      await doc.reference.update({'name': s(out['name'])});
+                    }
+                  case 'reset':
+                    try {
+                      await FirebaseAuth.instance
+                          .sendPasswordResetEmail(email: email);
+                      if (context.mounted) {
+                        toast(context, 'Password reset email sent to $email');
+                      }
+                    } on FirebaseAuthException catch (e) {
+                      if (context.mounted) toast(context, e.message ?? e.code);
+                    }
+                }
+              },
+              itemBuilder: (_) => [
+                if (role != 'Admin')
+                  const PopupMenuItem(value: 'admin', child: Text('Make Admin')),
+                if (role != 'Staff')
+                  const PopupMenuItem(value: 'staff', child: Text('Make Staff')),
+                const PopupMenuItem(value: 'rename', child: Text('Rename')),
+                const PopupMenuItem(
+                    value: 'reset', child: Text('Send password reset email')),
+              ],
+            ),
+          ] else if (!on)
+            const Pill('Off', AppColors.muted),
+        ]),
+      ),
+    );
+  }
+}
