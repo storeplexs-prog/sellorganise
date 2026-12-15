@@ -1,12 +1,40 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data.dart';
+import '../ui.dart';
+import '../widgets.dart';
 import 'dashboard_screen.dart';
 import 'orders_screen.dart';
 import 'pnl_screen.dart';
 import 'products_screen.dart';
+import 'search.dart';
 import 'settings_screen.dart';
 import 'tasks_screen.dart';
+
+class _Page {
+  const _Page(this.label, this.subtitle, this.icon, this.iconOn);
+  final String label;
+  final String subtitle;
+  final IconData icon;
+  final IconData iconOn;
+}
+
+const _pages = [
+  _Page('Today', 'Your business at a glance', Icons.wb_sunny_outlined,
+      Icons.wb_sunny_rounded),
+  _Page('Plan', 'Daily and dated work for every account',
+      Icons.event_note_outlined, Icons.event_note_rounded),
+  _Page('Money', 'Sales, costs and profit by account',
+      Icons.account_balance_wallet_outlined,
+      Icons.account_balance_wallet_rounded),
+  _Page('Stock', 'Products, cost and stock levels',
+      Icons.inventory_2_outlined, Icons.inventory_2_rounded),
+  _Page('Orders', 'Orders, returns and RTO across channels',
+      Icons.local_shipping_outlined, Icons.local_shipping_rounded),
+];
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -18,15 +46,6 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
 
-  static const _labels = ['Home', 'Tasks', 'Sales & P&L', 'Products', 'Orders'];
-  static const _icons = [
-    Icons.dashboard_outlined,
-    Icons.checklist,
-    Icons.currency_rupee,
-    Icons.inventory_2_outlined,
-    Icons.local_shipping_outlined,
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -37,6 +56,11 @@ class _HomeShellState extends State<HomeShell> {
 
   void _go(int i) => setState(() => _index = i);
 
+  void _search() => openGlobalSearch(context, _go);
+
+  void _settings() => Navigator.push(
+      context, MaterialPageRoute(builder: (_) => const SettingsScreen()));
+
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[
@@ -46,47 +70,319 @@ class _HomeShellState extends State<HomeShell> {
       const ProductsScreen(),
       const OrdersScreen(),
     ];
-    return LayoutBuilder(builder: (context, box) {
-      final wide = box.maxWidth >= 800;
-      return Scaffold(
-        appBar: AppBar(
-          title: Text('SellOrganise · ${_labels[_index]}'),
-          actions: [
-            IconButton(
-              tooltip: 'Settings',
-              icon: const Icon(Icons.settings_outlined),
-              onPressed: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const SettingsScreen())),
-            ),
-          ],
-        ),
-        body: wide
-            ? Row(children: [
-                NavigationRail(
-                  selectedIndex: _index,
-                  onDestinationSelected: _go,
-                  labelType: NavigationRailLabelType.all,
-                  destinations: [
-                    for (var i = 0; i < _labels.length; i++)
-                      NavigationRailDestination(
-                          icon: Icon(_icons[i]), label: Text(_labels[i])),
-                  ],
-                ),
-                const VerticalDivider(width: 1),
-                Expanded(child: pages[_index]),
-              ])
-            : pages[_index],
-        bottomNavigationBar: wide
-            ? null
-            : NavigationBar(
-                selectedIndex: _index,
-                onDestinationSelected: _go,
-                destinations: [
-                  for (var i = 0; i < _labels.length; i++)
-                    NavigationDestination(
-                        icon: Icon(_icons[i]), label: _labels[i]),
+    final page = _pages[_index];
+
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true): _search,
+      },
+      child: Focus(
+        autofocus: true,
+        child: LayoutBuilder(builder: (context, box) {
+          final wide = box.maxWidth >= 900;
+          if (!wide) {
+            return Scaffold(
+              appBar: AppBar(
+                titleSpacing: 16,
+                title: Row(children: [
+                  const LogoMark(size: 30),
+                  const SizedBox(width: 10),
+                  Text(page.label),
+                ]),
+                actions: [
+                  IconButton(
+                      tooltip: 'Search',
+                      onPressed: _search,
+                      icon: const Icon(Icons.search)),
+                  _NewMenu(onDone: _go),
+                  IconButton(
+                      tooltip: 'Settings',
+                      onPressed: _settings,
+                      icon: const Icon(Icons.tune)),
                 ],
               ),
+              body: pages[_index],
+              bottomNavigationBar: _Badges(
+                builder: (badges) => NavigationBar(
+                  selectedIndex: _index,
+                  onDestinationSelected: _go,
+                  destinations: [
+                    for (var i = 0; i < _pages.length; i++)
+                      NavigationDestination(
+                        icon: Badge(
+                          isLabelVisible: (badges[i] ?? 0) > 0,
+                          label: Text('${badges[i] ?? 0}'),
+                          child: Icon(_pages[i].icon),
+                        ),
+                        selectedIcon: Icon(_pages[i].iconOn,
+                            color: AppColors.primaryDark),
+                        label: _pages[i].label,
+                      ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          return Scaffold(
+            body: Row(children: [
+              _Rail(
+                  index: _index,
+                  onSelect: _go,
+                  onSettings: _settings),
+              Expanded(
+                child: Column(children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(28, 22, 24, 8),
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(page.label,
+                                style: const TextStyle(
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.text)),
+                            Text(page.subtitle,
+                                style: const TextStyle(color: AppColors.muted)),
+                          ],
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: _search,
+                        icon: const Icon(Icons.search, size: 18),
+                        label: const Text('Search  ·  Ctrl K'),
+                      ),
+                      const SizedBox(width: 10),
+                      _NewMenu(onDone: _go, big: true),
+                    ]),
+                  ),
+                  Expanded(child: pages[_index]),
+                ]),
+              ),
+            ]),
+          );
+        }),
+      ),
+    );
+  }
+}
+
+/// Live counts shown as badges: 1 = tasks due/overdue, 4 = orders to dispatch.
+class _Badges extends StatelessWidget {
+  const _Badges({required this.builder});
+  final Widget Function(Map<int, int> badges) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: col('tasks').snapshots(),
+      builder: (context, ts) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: col('orders').snapshots(),
+        builder: (context, os) {
+          final t0 = today();
+          var due = 0;
+          for (final d in ts.data?.docs ?? <Doc>[]) {
+            final t = d.data();
+            final date = s(t['date']);
+            final isDue = t['daily'] == true ||
+                (date.isNotEmpty && date.compareTo(t0) <= 0);
+            if (isDue && !taskDone(t, t0)) due++;
+          }
+          var dispatch = 0;
+          for (final d in os.data?.docs ?? <Doc>[]) {
+            final st = s(d.data()['status']);
+            if (st == 'Pending' || st == 'Ready to ship') dispatch++;
+          }
+          return builder({1: due, 4: dispatch});
+        },
+      ),
+    );
+  }
+}
+
+/// Floating white side menu for PC.
+class _Rail extends StatelessWidget {
+  const _Rail(
+      {required this.index, required this.onSelect, required this.onSettings});
+  final int index;
+  final ValueChanged<int> onSelect;
+  final VoidCallback onSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final email = FirebaseAuth.instance.currentUser?.email;
+    return Container(
+      width: 96,
+      margin: const EdgeInsets.fromLTRB(14, 14, 0, 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.border),
+        boxShadow: [
+          BoxShadow(
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 18,
+              offset: const Offset(0, 6)),
+        ],
+      ),
+      child: _Badges(
+        builder: (badges) => Column(children: [
+          const SizedBox(height: 18),
+          const LogoMark(size: 42),
+          const SizedBox(height: 22),
+          for (var i = 0; i < _pages.length; i++)
+            _RailItem(
+              page: _pages[i],
+              selected: i == index,
+              badge: badges[i] ?? 0,
+              onTap: () => onSelect(i),
+            ),
+          const Spacer(),
+          IconButton(
+            tooltip: 'Settings',
+            onPressed: onSettings,
+            icon: const Icon(Icons.tune, color: AppColors.muted),
+          ),
+          const SizedBox(height: 6),
+          Tooltip(
+            message: email ?? '',
+            child: CircleAvatar(
+              radius: 18,
+              backgroundColor: AppColors.mint,
+              child: Text(nameFromEmail(email)[0],
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.primaryDark)),
+            ),
+          ),
+          const SizedBox(height: 18),
+        ]),
+      ),
+    );
+  }
+}
+
+class _RailItem extends StatelessWidget {
+  const _RailItem(
+      {required this.page,
+      required this.selected,
+      required this.badge,
+      required this.onTap});
+  final _Page page;
+  final bool selected;
+  final int badge;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.ink : Colors.transparent,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(children: [
+            Badge(
+              isLabelVisible: badge > 0,
+              label: Text('$badge'),
+              backgroundColor: AppColors.red,
+              child: Icon(selected ? page.iconOn : page.icon,
+                  color: selected ? const Color(0xFF34D399) : AppColors.muted),
+            ),
+            const SizedBox(height: 4),
+            Text(page.label,
+                style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: selected ? Colors.white : AppColors.muted)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// "+ New" menu: add a task, order, product or sales entry from anywhere.
+class _NewMenu extends StatelessWidget {
+  const _NewMenu({required this.onDone, this.big = false});
+  final ValueChanged<int> onDone;
+  final bool big;
+
+  @override
+  Widget build(BuildContext context) {
+    return AccountsBuilder(builder: (context, accounts) {
+      Future<void> pick(String v) async {
+        switch (v) {
+          case 'task':
+            await addOrEditTask(context, accounts);
+            onDone(1);
+          case 'order':
+            await addOrEditOrder(context, accounts);
+            onDone(4);
+          case 'product':
+            await addOrEditProduct(context, accounts);
+            onDone(3);
+          case 'sale':
+            await addOrEditPnl(context, accounts);
+            onDone(2);
+        }
+      }
+
+      final items = <PopupMenuEntry<String>>[
+        const PopupMenuItem(
+            value: 'task',
+            child: ListTile(
+                leading: Icon(Icons.event_note_outlined), title: Text('Task'))),
+        const PopupMenuItem(
+            value: 'order',
+            child: ListTile(
+                leading: Icon(Icons.local_shipping_outlined),
+                title: Text('Order'))),
+        const PopupMenuItem(
+            value: 'product',
+            child: ListTile(
+                leading: Icon(Icons.inventory_2_outlined),
+                title: Text('Product'))),
+        const PopupMenuItem(
+            value: 'sale',
+            child: ListTile(
+                leading: Icon(Icons.account_balance_wallet_outlined),
+                title: Text('Sales entry'))),
+      ];
+      if (!big) {
+        return PopupMenuButton<String>(
+          tooltip: 'New',
+          icon: const Icon(Icons.add_circle_outline),
+          onSelected: pick,
+          itemBuilder: (_) => items,
+        );
+      }
+      return PopupMenuButton<String>(
+        tooltip: 'New',
+        onSelected: pick,
+        itemBuilder: (_) => items,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+          decoration: BoxDecoration(
+            color: AppColors.ink,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: const Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.add, color: Colors.white, size: 18),
+            SizedBox(width: 6),
+            Text('New',
+                style: TextStyle(
+                    color: Colors.white, fontWeight: FontWeight.w700)),
+          ]),
+        ),
       );
     });
   }
