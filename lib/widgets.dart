@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import 'data.dart';
+import 'ui.dart';
 
 /// Live list of account names.
 class AccountsBuilder extends StatelessWidget {
@@ -85,7 +86,7 @@ Color orderStatusColor(String st) => switch (st) {
       _ => Colors.red, // RTO, Customer return
     };
 
-/// Small figure box used on Home and summaries.
+/// Figure tile: coloured left edge, tinted icon box, big number.
 class StatCard extends StatelessWidget {
   const StatCard(
       {super.key,
@@ -93,36 +94,60 @@ class StatCard extends StatelessWidget {
       required this.value,
       this.icon,
       this.color,
-      this.onTap});
+      this.onTap,
+      this.width = 210});
   final String label;
   final String value;
   final IconData? icon;
   final Color? color;
   final VoidCallback? onTap;
+  final double? width;
 
   @override
   Widget build(BuildContext context) {
-    final c = color ?? Theme.of(context).colorScheme.primary;
+    final c = color ?? AppColors.primary;
     return SizedBox(
-      width: 170,
+      width: width,
       child: Card(
+        margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (icon != null) Icon(icon, color: c, size: 22),
-                const SizedBox(height: 6),
-                Text(value,
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleLarge
-                        ?.copyWith(color: c, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 2),
-                Text(label, style: Theme.of(context).textTheme.bodySmall),
+                Row(children: [
+                  Expanded(
+                    child: Text(label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.muted)),
+                  ),
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: c.withValues(alpha: 0.12),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(icon ?? Icons.insights, color: c, size: 16),
+                  ),
+                ]),
+                const SizedBox(height: 10),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(value,
+                      style: const TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.text)),
+                ),
               ],
             ),
           ),
