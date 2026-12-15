@@ -45,15 +45,16 @@ jobs:
       - name: Prepare project
         shell: bash
         run: bash tool/prepare.sh
-      - name: Build PC app
-        run: flutter build windows --release
-      - name: Zip
+      - name: Make installer
         shell: pwsh
-        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath SellOrganise-Windows.zip
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc tool\installer.iss
       - uses: actions/upload-artifact@v4
         with:
           name: SellOrganise-windows
-          path: SellOrganise-Windows.zip
+          path: installer-out/SellOrganise-Setup.exe
 
   web:
     runs-on: ubuntu-latest
@@ -95,7 +96,7 @@ jobs:
           name: SellOrganise v1.0.${{ github.run_number }}
           body: |
             Android: download SellOrganise.apk and open it on the phone.
-            PC: download SellOrganise-Windows.zip, unzip, run sellorganise.exe.
+            PC: download SellOrganise-Setup.exe and run it. It always opens the newest version.
           files: |
             out/SellOrganise.apk
-            out/SellOrganise-Windows.zip
+            out/SellOrganise-Setup.exe
