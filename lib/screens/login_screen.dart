@@ -102,14 +102,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       strokeWidth: 2, color: Colors.white))
               : const Text('Sign in'),
         ),
-        const SizedBox(height: 10),
-        OutlinedButton(
-          onPressed: _busy
-              ? null
-              : () => _run(() => auth.createUserWithEmailAndPassword(
-                  email: _email.text.trim(), password: _pass.text)),
-          child: const Text('Create account'),
-        ),
+        const SizedBox(height: 14),
+        const Text('No login yet? Ask the owner to add you.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
         if (_msg != null)
           Container(
             margin: const EdgeInsets.only(top: 14),
