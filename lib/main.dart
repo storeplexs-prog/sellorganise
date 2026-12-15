@@ -6,6 +6,7 @@ import 'firebase_options.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
 import 'screens/verify_email_screen.dart';
+import 'team.dart';
 import 'ui.dart';
 
 Future<void> main() async {
@@ -53,11 +54,19 @@ class _FreshToken extends StatefulWidget {
 class _FreshTokenState extends State<_FreshToken> {
   late final Future<void> _ready = _refresh();
 
+  String? _error;
+
   Future<void> _refresh() async {
     try {
       await FirebaseAuth.instance.currentUser?.getIdToken(true);
     } catch (_) {
       // Offline: carry on with the cached token.
+    }
+    try {
+      me = await loadMe();
+    } catch (e) {
+      me = null;
+      _error = '$e';
     }
   }
 
@@ -65,9 +74,66 @@ class _FreshTokenState extends State<_FreshToken> {
   Widget build(BuildContext context) {
     return FutureBuilder<void>(
       future: _ready,
-      builder: (context, snap) => snap.connectionState == ConnectionState.done
-          ? const HomeShell()
-          : const Scaffold(body: Center(child: CircularProgressIndicator())),
+      builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) {
+          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        }
+        if (me == null) return _NoAccess(error: _error);
+        return const HomeShell();
+      },
+    );
+  }
+}
+
+/// Signed in, but not on the team (or switched off).
+class _NoAccess extends StatelessWidget {
+  const _NoAccess({this.error});
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) {
+    final email = FirebaseAuth.instance.currentUser?.email ?? '';
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Icon(Icons.lock_person_outlined,
+                        size: 44, color: AppColors.amber),
+                    const SizedBox(height: 14),
+                    const Text('No access yet',
+                        style: TextStyle(
+                            fontSize: 22, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 6),
+                    Text(
+                        '$email is not on the team, or was switched off. Ask an admin to add you in Team & logins.',
+                        style: const TextStyle(color: AppColors.muted)),
+                    if (error != null) ...[
+                      const SizedBox(height: 8),
+                      Text(error!,
+                          style: const TextStyle(
+                              fontSize: 11, color: AppColors.muted)),
+                    ],
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      onPressed: () => FirebaseAuth.instance.signOut(),
+                      child: const Text('Sign out'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
