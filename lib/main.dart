@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'firebase_options.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
+import 'screens/verify_email_screen.dart';
 import 'ui.dart';
 
 Future<void> main() async {
@@ -23,13 +24,17 @@ class SellOrganiseApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: appTheme(),
       home: StreamBuilder<User?>(
-        stream: FirebaseAuth.instance.authStateChanges(),
+        // userChanges also fires after reload(), so a verified email opens the app.
+        stream: FirebaseAuth.instance.userChanges(),
         builder: (context, snap) {
           if (snap.connectionState == ConnectionState.waiting) {
             return const Scaffold(
                 body: Center(child: CircularProgressIndicator()));
           }
-          return snap.data == null ? const LoginScreen() : const HomeShell();
+          final user = snap.data;
+          if (user == null) return const LoginScreen();
+          if (!user.emailVerified) return const VerifyEmailScreen();
+          return const HomeShell();
         },
       ),
     );
