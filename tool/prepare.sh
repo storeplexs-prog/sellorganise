@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Adds the platform folders and packages, then sets Android/Windows details.
+# Adds the platform folders and packages, then sets Android/Windows/Web details.
 set -e
-flutter create --platforms=android,windows --org com.sellorganise --project-name sellorganise .
+flutter create --platforms=android,windows,web --org com.sellorganise --project-name sellorganise .
 rm -rf test
 flutter pub add firebase_core cloud_firestore firebase_auth intl dev:flutter_lints
 
@@ -27,5 +27,15 @@ w=windows/runner/main.cpp
 if [ -f "$w" ]; then
   sed -i.bak 's/L"sellorganise"/L"SellOrganise"/' "$w"
   rm -f "$w.bak"
+fi
+
+# Web app name, colours and title (installable from Chrome)
+if [ -f web/manifest.json ]; then
+  sed -i.bak -E 's/"name": *"[^"]*"/"name": "SellOrganise"/; s/"short_name": *"[^"]*"/"short_name": "SellOrganise"/; s/"background_color": *"[^"]*"/"background_color": "#F6F6F2"/; s/"theme_color": *"[^"]*"/"theme_color": "#111827"/; s/"description": *"[^"]*"/"description": "Run all your seller accounts in one place"/' web/manifest.json
+  rm -f web/manifest.json.bak
+fi
+if [ -f web/index.html ]; then
+  sed -i.bak 's#<title>[^<]*</title>#<title>SellOrganise</title>#' web/index.html
+  rm -f web/index.html.bak
 fi
 echo "prepare done"
