@@ -155,33 +155,17 @@ class _PanelCard extends StatelessWidget {
             ],
             const SizedBox(height: 14),
             if (!kIsWeb)
-              Row(children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => PanelBrowser(
-                                account: account, analyse: false))),
-                    icon: const Icon(Icons.login, size: 18),
-                    label: const Text('Log in'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: info.canAnalyse
-                        ? () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (_) =>
-                                    PanelBrowser(account: account, analyse: true)))
-                        : null,
-                    icon: const Icon(Icons.auto_awesome, size: 18),
-                    label: const Text('Done – analyse'),
-                  ),
-                ),
-              ]),
+              FilledButton.icon(
+                onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) =>
+                            PanelBrowser(account: account, analyse: false))),
+                icon: const Icon(Icons.open_in_browser, size: 18),
+                label: Text(info.canAnalyse
+                    ? 'Open panel  ·  log in, then tap Done'
+                    : 'Open panel'),
+              ),
           ],
         ),
       ),
@@ -247,8 +231,18 @@ class _PanelBrowserState extends State<PanelBrowser> {
           _step = st.label;
           _progress = i / steps.length;
         });
-        await _open(origin + st.path.replaceAll('{sid}', sid));
-        final r = await _run(st);
+        Map<String, dynamic> r;
+        if (i == 0) {
+          // Use the page you are logged in on; no new page, so no logout.
+          r = await _run(st);
+          if (s(r['sid']).isEmpty) {
+            await _open(_info.home);
+            r = await _run(st);
+          }
+        } else {
+          await _open(origin + st.path.replaceAll('{sid}', sid));
+          r = await _run(st);
+        }
         if (i == 0) {
           if (r['login'] == false || s(r['sid']).isEmpty) {
             if (mounted) {
