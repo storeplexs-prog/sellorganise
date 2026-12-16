@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../data.dart';
 import '../team.dart';
+import '../otp.dart';
 import '../ui.dart';
 import '../widgets.dart';
 
@@ -175,10 +176,13 @@ class _MemberTile extends StatelessWidget {
                     }
                   case 'reset':
                     try {
-                      await FirebaseAuth.instance
-                          .sendPasswordResetEmail(email: email);
+                      final r = await mailService(
+                          {'action': 'reset', 'email': email},
+                          withToken: false);
                       if (context.mounted) {
-                        toast(context, 'Password reset email sent to $email');
+                        toast(context, r['ok'] == true
+                            ? 'Password reset email sent to $email'
+                            : '${r['error']}');
                       }
                     } on FirebaseAuthException catch (e) {
                       if (context.mounted) toast(context, e.message ?? e.code);

@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../otp.dart';
 import '../ui.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -85,8 +86,12 @@ class _LoginScreenState extends State<LoginScreen> {
             onPressed: _busy
                 ? null
                 : () => _run(() async {
-                      await auth.sendPasswordResetEmail(email: _email.text.trim());
-                      setState(() => _msg = 'Password reset email sent.');
+                      final r = await mailService(
+                          {'action': 'reset', 'email': _email.text.trim()},
+                          withToken: false);
+                      setState(() => _msg = r['ok'] == true
+                          ? 'If this email has a login, a reset link was sent from sellorganise@gmail.com.'
+                          : '${r['error']}');
                     }),
             child: const Text('Forgot password?'),
           ),
