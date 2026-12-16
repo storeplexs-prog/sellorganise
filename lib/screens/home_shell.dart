@@ -8,6 +8,8 @@ import '../ui.dart';
 import '../widgets.dart';
 import 'dashboard_screen.dart';
 import 'orders_screen.dart';
+import 'panels_screen.dart';
+import '../update_check.dart';
 import 'pnl_screen.dart';
 import 'products_screen.dart';
 import 'search.dart';
@@ -36,6 +38,8 @@ const _pages = [
       Icons.inventory_2_outlined, Icons.inventory_2_rounded),
   _Page('Orders', 'Orders, returns and RTO across channels',
       Icons.local_shipping_outlined, Icons.local_shipping_rounded),
+  _Page('Panels', 'Log in to each seller panel, press Done, get the numbers',
+      Icons.hub_outlined, Icons.hub_rounded),
 ];
 
 class HomeShell extends StatefulWidget {
@@ -54,6 +58,8 @@ class _HomeShellState extends State<HomeShell> {
     seedIfEmpty().catchError((Object e) {
       debugPrint('Seed failed: $e');
     });
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => checkForUpdate(context));
   }
 
   void _go(int i) => setState(() => _index = i);
@@ -71,6 +77,7 @@ class _HomeShellState extends State<HomeShell> {
       const PnlScreen(),
       const ProductsScreen(),
       const OrdersScreen(),
+      const PanelsScreen(),
     ];
     final page = _pages[_index];
 
