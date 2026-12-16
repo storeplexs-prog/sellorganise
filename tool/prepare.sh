@@ -3,7 +3,7 @@
 set -e
 flutter create --platforms=android,windows,web --org com.sellorganise --project-name sellorganise .
 rm -rf test
-flutter pub add firebase_core cloud_firestore firebase_auth intl dev:flutter_lints
+flutter pub add firebase_core cloud_firestore firebase_auth intl flutter_inappwebview http url_launcher dev:flutter_lints
 
 # Firebase needs Android 6.0+ (minSdk 23)
 for f in android/app/build.gradle.kts android/app/build.gradle; do
