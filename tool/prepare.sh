@@ -4,6 +4,18 @@ set -e
 flutter create --platforms=android,windows,web --org com.sellorganise --project-name sellorganise .
 rm -rf test
 flutter pub add firebase_core cloud_firestore firebase_auth intl flutter_inappwebview http url_launcher dev:flutter_lints
+flutter pub get
+
+# The built-in browser package still asks for an old Android shrink setting
+# that new build tools refuse; switch it to the supported one.
+for d in "${PUB_CACHE:-}" "$HOME/.pub-cache" "${LOCALAPPDATA:-}/Pub/Cache"; do
+  if [ -n "$d" ] && [ -d "$d" ]; then
+    find "$d" -path '*flutter_inappwebview_android*' -name 'build.gradle*' 2>/dev/null | while read -r g; do
+      sed -i.bak "s/proguard-android\.txt/proguard-android-optimize.txt/g" "$g" && rm -f "$g.bak"
+      echo "patched $g"
+    done
+  fi
+done
 
 # Firebase needs Android 6.0+ (minSdk 23)
 for f in android/app/build.gradle.kts android/app/build.gradle; do
