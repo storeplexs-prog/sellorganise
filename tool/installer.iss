@@ -30,4 +30,4 @@ Name: "{autodesktop}\SellOrganise"; Filename: "{app}\sellorganise.exe"; Tasks: d
 Name: "{group}\Uninstall SellOrganise"; Filename: "{uninstallexe}"
 
 [Run]
-Filename: "{app}\sellorganise.exe"; Description: "Open SellOrganise now"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\sellorganise.exe"; Description: "Open SellOrganise now"; Flags: postinstall nowait

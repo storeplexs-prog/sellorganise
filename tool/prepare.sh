@@ -3,7 +3,7 @@
 set -e
 flutter create --platforms=android,windows,web --org com.sellorganise --project-name sellorganise .
 rm -rf test
-flutter pub add firebase_core cloud_firestore firebase_auth intl flutter_inappwebview http url_launcher dev:flutter_lints
+flutter pub add firebase_core cloud_firestore firebase_auth intl flutter_inappwebview http url_launcher open_filex path_provider dev:flutter_lints
 flutter pub get
 
 # The built-in browser package still asks for an old Android shrink setting
@@ -29,6 +29,10 @@ done
 m=android/app/src/main/AndroidManifest.xml
 if ! grep -q 'android.permission.INTERNET' "$m"; then
   sed -i.bak 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' "$m"
+  rm -f "$m.bak"
+fi
+if ! grep -q 'REQUEST_INSTALL_PACKAGES' "$m"; then
+  sed -i.bak 's#<application#<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n    <application#' "$m"
   rm -f "$m.bak"
 fi
 sed -i.bak 's/android:label="sellorganise"/android:label="SellOrganise"/' "$m"
