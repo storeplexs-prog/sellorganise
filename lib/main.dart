@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'firebase_options.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
-import 'screens/verify_email_screen.dart';
+import 'otp.dart';
 import 'team.dart';
 import 'ui.dart';
 
@@ -34,7 +34,6 @@ class SellOrganiseApp extends StatelessWidget {
           }
           final user = snap.data;
           if (user == null) return const LoginScreen();
-          if (!user.emailVerified) return const VerifyEmailScreen();
           return _FreshToken(key: ValueKey(user.uid));
         },
       ),
@@ -52,11 +51,15 @@ class _FreshToken extends StatefulWidget {
 }
 
 class _FreshTokenState extends State<_FreshToken> {
-  late final Future<void> _ready = _refresh();
+  late Future<void> _ready = _refresh();
 
   String? _error;
+  bool _needCode = false;
 
   Future<void> _refresh() async {
+    // Every login needs the emailed code (valid 12 hours).
+    _needCode = !await otpStillValid();
+    if (_needCode) return;
     try {
       await FirebaseAuth.instance.currentUser?.getIdToken(true);
     } catch (_) {
@@ -77,6 +80,10 @@ class _FreshTokenState extends State<_FreshToken> {
       builder: (context, snap) {
         if (snap.connectionState != ConnectionState.done) {
           return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        }
+        if (_needCode) {
+          return OtpScreen(
+              onDone: () => setState(() => _ready = _refresh()));
         }
         if (me == null) return _NoAccess(error: _error);
         return const HomeShell();

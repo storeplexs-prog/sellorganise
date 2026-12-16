@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 
 import 'data.dart';
 import 'firebase_options.dart';
+import 'otp.dart';
 
 /// The owner login. Always an Admin and can never be switched off.
 const String ownerEmail = 'storeplexs@gmail.com';
@@ -63,11 +64,11 @@ Future<String> createMember({
         name: 'memberMaker', options: DefaultFirebaseOptions.currentPlatform);
   }
   final auth2 = FirebaseAuth.instanceFor(app: app);
-  var note = 'Login created. A verification email was sent to $e.';
+  var note = 'Login created.';
   try {
     final c = await auth2.createUserWithEmailAndPassword(
         email: e, password: password);
-    await c.user?.sendEmailVerification();
+    await c.user?.getIdToken();
     await auth2.signOut();
   } on FirebaseAuthException catch (x) {
     if (x.code == 'email-already-in-use') {
@@ -84,5 +85,10 @@ Future<String> createMember({
     'createdAt': FieldValue.serverTimestamp(),
     'addedBy': FirebaseAuth.instance.currentUser?.email,
   });
+  // Welcome email with set-password link, from sellorganise@gmail.com.
+  final r = await mailService({'action': 'invite', 'email': e, 'name': name.trim()});
+  note += r['ok'] == true
+      ? ' Welcome email sent to $e from sellorganise@gmail.com.'
+      : ' Welcome email failed: ${r['error']}';
   return note;
 }
