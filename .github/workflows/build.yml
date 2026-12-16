@@ -26,7 +26,7 @@ jobs:
       - name: Check code
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Build Android app
-        run: flutter build apk --release
+        run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }}
       - name: Rename
         run: cp build/app/outputs/flutter-apk/app-release.apk SellOrganise.apk
       - uses: actions/upload-artifact@v4
@@ -45,6 +45,8 @@ jobs:
       - name: Prepare project
         shell: bash
         run: bash tool/prepare.sh
+      - name: Build PC app
+        run: flutter build windows --release --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }}
       - name: Make installer
         shell: pwsh
         run: |
@@ -74,7 +76,9 @@ jobs:
       - name: Prepare project
         run: bash tool/prepare.sh
       - name: Build web app
-        run: flutter build web --release --base-href /sellorganise/
+        run: |
+          flutter build web --release --base-href /sellorganise/ --dart-define=BUILD=${{ github.run_number }}
+          echo '{"build": ${{ github.run_number }}}' > build/web/version.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
@@ -96,7 +100,7 @@ jobs:
           name: SellOrganise v1.0.${{ github.run_number }}
           body: |
             Android: download SellOrganise.apk and open it on the phone.
-            PC: download SellOrganise-Setup.exe and run it. It always opens the newest version.
+            PC: download SellOrganise-Setup.exe and run it. The app tells you when a new version is ready.
           files: |
             out/SellOrganise.apk
             out/SellOrganise-Setup.exe
