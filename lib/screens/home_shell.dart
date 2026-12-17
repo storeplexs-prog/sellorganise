@@ -7,6 +7,7 @@ import '../data.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'dashboard_screen.dart';
+import 'labels_screen.dart';
 import 'orders_screen.dart';
 import 'panels_screen.dart';
 import '../update_check.dart';
@@ -40,6 +41,8 @@ const _pages = [
       Icons.local_shipping_outlined, Icons.local_shipping_rounded),
   _Page('Panels', 'Log in to each seller panel, press Done, get the numbers',
       Icons.hub_outlined, Icons.hub_rounded),
+  _Page('Labels', 'Sort Meesho labels by courier and SKU, ready to print',
+      Icons.sell_outlined, Icons.sell_rounded),
 ];
 
 class HomeShell extends StatefulWidget {
@@ -78,6 +81,7 @@ class _HomeShellState extends State<HomeShell> {
       const ProductsScreen(),
       const OrdersScreen(),
       const PanelsScreen(),
+      const LabelsScreen(),
     ];
     final page = _pages[_index];
 
