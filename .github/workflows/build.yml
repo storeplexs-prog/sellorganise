@@ -72,6 +72,9 @@ jobs:
           path: installer-out/SellOrganise-Setup.exe
 
   web:
+    # Goes live only after the PC/phone installers are released, so the
+    # "Update now" popup never points to a file that is not there yet.
+    needs: [release]
     runs-on: ubuntu-latest
     permissions:
       contents: read
