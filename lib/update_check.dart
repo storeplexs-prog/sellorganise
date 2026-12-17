@@ -9,7 +9,7 @@ import 'update/installer.dart';
 /// Build number baked in at build time (--dart-define=BUILD=...).
 const int appBuild = int.fromEnvironment('BUILD', defaultValue: 0);
 
-const _versionUrl = 'https://storeplexs-prog.github.io/sellorganise/version.json';
+const _versionUrl = 'https://app.sellorganise.online/version.json';
 const _apkUrl =
     'https://github.com/storeplexs-prog/sellorganise/releases/latest/download/SellOrganise.apk';
 const _setupUrl =
