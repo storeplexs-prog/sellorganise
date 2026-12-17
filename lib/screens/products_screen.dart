@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../data.dart';
 import '../widgets.dart';
+import 'master_screen.dart';
 import 'tasks_screen.dart' show AccountFilter;
 
 List<FieldSpec> productFields(List<String> accounts) => [
@@ -86,6 +87,12 @@ class _ProductsScreenState extends State<ProductsScreen> {
                   accounts: accounts,
                   value: _account,
                   onChanged: (v) => setState(() => _account = v),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.account_tree_outlined, size: 18),
+                  label: const Text('Master SKUs'),
+                  onPressed: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const MasterScreen())),
                 ),
                 FilterChip(
                   label: const Text('Low stock only'),
