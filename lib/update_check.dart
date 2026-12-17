@@ -10,15 +10,24 @@ import 'update/installer.dart';
 const int appBuild = int.fromEnvironment('BUILD', defaultValue: 0);
 
 const _versionUrl = 'https://app.sellorganise.online/version.json';
-const _apkUrl =
-    'https://github.com/storeplexs-prog/sellorganise/releases/latest/download/SellOrganise.apk';
-const _setupUrl =
-    'https://github.com/storeplexs-prog/sellorganise/releases/latest/download/SellOrganise-Setup.exe';
+const _releases = 'https://github.com/storeplexs-prog/sellorganise/releases';
+
+/// The exact installer for that build (not "latest"), so the app never
+/// re-installs an older copy and asks again.
+String _installerUrl(int build) {
+  final file = defaultTargetPlatform == TargetPlatform.android
+      ? 'SellOrganise.apk'
+      : 'SellOrganise-Setup.exe';
+  return '$_releases/download/v1.0.$build/$file';
+}
+
+/// Only one popup per app run.
+bool _shown = false;
 
 /// Phone/PC apps: if a newer build exists, shows an "Update now" popup that
 /// downloads it and installs it over this app. The web app is always new.
 Future<void> checkForUpdate(BuildContext context) async {
-  if (kIsWeb || appBuild == 0) return;
+  if (kIsWeb || appBuild == 0 || _shown) return;
   num latest;
   try {
     final r = await http
@@ -32,9 +41,9 @@ Future<void> checkForUpdate(BuildContext context) async {
     return; // No internet: try next time.
   }
   if (latest <= appBuild || !context.mounted) return;
+  _shown = true;
 
-  final url =
-      defaultTargetPlatform == TargetPlatform.android ? _apkUrl : _setupUrl;
+  final url = _installerUrl(latest.toInt());
   await showDialog<void>(
     context: context,
     barrierDismissible: false,
