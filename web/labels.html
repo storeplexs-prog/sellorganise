@@ -136,7 +136,9 @@ async function buildGroupPdf(PDFLib, pages, size) {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-let files=[],groups=[],zipBlob=null;
+const MASTER_OF={"BB-CycleLock-01":"MS-LOCK1","BB-CycleLock-02":"MS-LOCK1","BB-CycleLock-03":"MS-LOCK1","BB-CycleLock-04":"MS-LOCK1","BB-CycleLock-05":"MS-LOCK1","BB-CycleLock-06":"MS-LOCK1","BB-CycleLock-07":"MS-LOCK1","BB-CycleLock-08":"MS-LOCK1","BB-CycleLock-09":"MS-LOCK1","BB-CycleLock-10":"MS-LOCK1","BB-LockPack2-01":"MS-LOCK2","BB-LockPack2-02":"MS-LOCK2","BB-LockPack2-03":"MS-LOCK2","BB-LockPack2-04":"MS-LOCK2","BB-LockPack2-05":"MS-LOCK2","BB-LockPack2-06":"MS-LOCK2","BB-LockPack2-07":"MS-LOCK2","BB-LockPack2-08":"MS-LOCK2","BB-LockPack2-09":"MS-LOCK2","BB-LockPack2-10":"MS-LOCK2","BB-MultiLight-01":"MS-LIGHT-MC","BB-MultiLight-02":"MS-LIGHT-MC","BB-MultiLight-03":"MS-LIGHT-MC","BB-MultiLight-04":"MS-LIGHT-MC","BB-MultiLight-05":"MS-LIGHT-MC","BB-MultiLight-06":"MS-LIGHT-MC","BB-MultiLight-07":"MS-LIGHT-MC","BB-MultiLight-08":"MS-LIGHT-MC","BB-MultiLight-09":"MS-LIGHT-MC","BB-MultiLight-10":"MS-LIGHT-MC","BB-BlueLight-01":"MS-LIGHT-BL","BB-BlueLight-02":"MS-LIGHT-BL","BB-BlueLight-03":"MS-LIGHT-BL","BB-BlueLight-04":"MS-LIGHT-BL","BB-BlueLight-05":"MS-LIGHT-BL","BB-BlueLight-06":"MS-LIGHT-BL","BB-BlueLight-07":"MS-LIGHT-BL","BB-BlueLight-08":"MS-LIGHT-BL","BB-BlueLight-09":"MS-LIGHT-BL","BB-BlueLight-10":"MS-LIGHT-BL","BB-LockLight-Combo1-M-01":"MS-C1-M","BB-LockLight-Combo1-M-02":"MS-C1-M","BB-LockLight-Combo1-M-03":"MS-C1-M","BB-LockLight-Combo1-M-04":"MS-C1-M","BB-LockLight-Combo1-M-05":"MS-C1-M","BB-LockLight-Combo1-M-06":"MS-C1-M","BB-LockLight-Combo1-M-07":"MS-C1-M","BB-LockLight-Combo1-M-08":"MS-C1-M","BB-LockLight-Combo1-M-09":"MS-C1-M","BB-LockLight-Combo1-M-10":"MS-C1-M","BB-LockLight-Combo2-M-01":"MS-C2-M","BB-LockLight-Combo2-M-02":"MS-C2-M","BB-LockLight-Combo2-M-03":"MS-C2-M","BB-LockLight-Combo2-M-04":"MS-C2-M","BB-LockLight-Combo2-M-05":"MS-C2-M","BB-LockLight-Combo2-M-06":"MS-C2-M","BB-LockLight-Combo2-M-07":"MS-C2-M","BB-LockLight-Combo2-M-08":"MS-C2-M","BB-LockLight-Combo2-M-09":"MS-C2-M","BB-LockLight-Combo2-M-10":"MS-C2-M","BB-LockLight-Combo3-M-01":"MS-C3-M","BB-LockLight-Combo3-M-02":"MS-C3-M","BB-LockLight-Combo3-M-03":"MS-C3-M","BB-LockLight-Combo3-M-04":"MS-C3-M","BB-LockLight-Combo3-M-05":"MS-C3-M","BB-LockLight-Combo3-M-06":"MS-C3-M","BB-LockLight-Combo3-M-07":"MS-C3-M","BB-LockLight-Combo3-M-08":"MS-C3-M","BB-LockLight-Combo3-M-09":"MS-C3-M","BB-LockLight-Combo3-M-10":"MS-C3-M","BB-LockLight-Combo4-M-01":"MS-C4-M","BB-LockLight-Combo4-M-02":"MS-C4-M","BB-LockLight-Combo4-M-03":"MS-C4-M","BB-LockLight-Combo4-M-04":"MS-C4-M","BB-LockLight-Combo4-M-05":"MS-C4-M","BB-LockLight-Combo4-M-06":"MS-C4-M","BB-LockLight-Combo4-M-07":"MS-C4-M","BB-LockLight-Combo4-M-08":"MS-C4-M","BB-LockLight-Combo4-M-09":"MS-C4-M","BB-LockLight-Combo4-M-10":"MS-C4-M","BB-LockLight-Combo1-B-01":"MS-C1-B","BB-LockLight-Combo1-B-02":"MS-C1-B","BB-LockLight-Combo1-B-03":"MS-C1-B","BB-LockLight-Combo1-B-04":"MS-C1-B","BB-LockLight-Combo1-B-05":"MS-C1-B","BB-LockLight-Combo1-B-06":"MS-C1-B","BB-LockLight-Combo1-B-07":"MS-C1-B","BB-LockLight-Combo1-B-08":"MS-C1-B","BB-LockLight-Combo1-B-09":"MS-C1-B","BB-LockLight-Combo1-B-10":"MS-C1-B","BB-LockLight-Combo2-B-01":"MS-C2-B","BB-LockLight-Combo2-B-02":"MS-C2-B","BB-LockLight-Combo2-B-03":"MS-C2-B","BB-LockLight-Combo2-B-04":"MS-C2-B","BB-LockLight-Combo2-B-05":"MS-C2-B","BB-LockLight-Combo2-B-06":"MS-C2-B","BB-LockLight-Combo2-B-07":"MS-C2-B","BB-LockLight-Combo2-B-08":"MS-C2-B","BB-LockLight-Combo2-B-09":"MS-C2-B","BB-LockLight-Combo2-B-10":"MS-C2-B","BB-LockPack2-02-N":"MS-LOCK2","BB-LockPack2-07-N":"MS-LOCK2","BB-LockLight-Combo1-M-03-N":"MS-C1-M","BB-LockLight-Combo1-M-05-N":"MS-C1-M","BB-LockLight-Combo1-M-07-N":"MS-C1-M","BB-LockLight-Combo2-M-04-N":"MS-C2-M","BB-LockLight-Combo2-M-05-N":"MS-C2-M","BB-LockLight-Combo2-M-07-N":"MS-C2-M","BB-LockLight-Combo3-M-01-N":"MS-C3-M","BB-LockLight-Combo3-M-06-N":"MS-C3-M","BB-LockLight-Combo3-M-08-N":"MS-C3-M","BB-LockLight-Combo3-M-10-N":"MS-C3-M","BB-LockLight-Combo4-M-01-N":"MS-C4-M","BB-CableLock-1":"MS-LOCK1","BB-CableLockPack-2":"MS-LOCK2"};
+const MASTERS={"MS-LOCK1":["1 lock",1,0],"MS-LOCK2":["2 locks",2,0],"MS-LIGHT-MC":["2 multicolour lights",0,2],"MS-LIGHT-BL":["2 blue lights",0,2],"MS-C1-M":["1 lock + 2 multicolour lights",1,2],"MS-C2-M":["2 locks + 2 multicolour lights",2,2],"MS-C3-M":["1 lock + 4 multicolour lights",1,4],"MS-C4-M":["2 locks + 4 multicolour lights",2,4],"MS-C1-B":["1 lock + 2 blue lights",1,2],"MS-C2-B":["2 locks + 2 blue lights",2,2]};
+let files=[],groups=[],zipBlob=null,packing={rows:[],o:0,l:0,t:0};
 const setFiles=fl=>{files=[...fl].filter(f=>/pdf$/i.test(f.name)||f.type==="application/pdf");
  $("files").textContent=files.length?files.map(f=>f.name).join(", "):"No PDF chosen";$("run").disabled=!files.length};
 $("seg").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;e.preventDefault();
@@ -168,11 +170,13 @@ $("run").addEventListener("click",async()=>{
     map.get(k).p.push({doc:src,index:i-1,box:r.box});
    }}
   groups=[...map.values()].sort((a,b)=>a.c.localeCompare(b.c)||a.s.localeCompare(b.s));
-  const zip=new JSZip(),csv=[["Courier","SKU","Orders"]];
+  const zip=new JSZip(),csv=[["Courier","SKU","Orders","Master SKU","Contents"]];
   for(let j=0;j<groups.length;j++){const g=groups[j];
    prog(`Making PDF ${j+1} of ${groups.length}`,0.5+(j+1)/groups.length*0.45);
-   g.bytes=await buildGroupPdf(PDFLib,g.p,size);zip.file(fname(g),g.bytes);csv.push([g.c,g.s,g.p.length])}
+   g.bytes=await buildGroupPdf(PDFLib,g.p,size);zip.file(fname(g),g.bytes);csv.push([g.c,g.s,g.p.length,MASTER_OF[g.s]||"",(MASTERS[MASTER_OF[g.s]]||[""])[0]])}
   const n=groups.reduce((a,g)=>a+g.p.length,0);csv.push(["TOTAL","",n]);
+  packing=packList(groups);
+  zip.file("packing-list.csv",[["Master SKU","Contents","Orders","Locks to pack","Lights to pack"]].concat(packing.rows.map(r=>[r.m,r.c,r.o,r.l,r.t])).concat([["TOTAL","",packing.o,packing.l,packing.t]]).map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n"));
   zip.file("summary.csv",csv.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n"));
   zipBlob=await zip.generateAsync({type:"blob"});
   render(n);prog(`Done. ${n} labels sorted into ${groups.length} PDFs.`,1);
@@ -181,6 +185,11 @@ $("run").addEventListener("click",async()=>{
  $("run").disabled=false;
 });
 
+function packList(gs){const by={};
+ gs.forEach(g=>{const m=MASTER_OF[g.s]||"Not mapped";const x=by[m]||(by[m]={m,c:(MASTERS[m]||["Add this SKU to the master list"])[0],o:0,l:0,t:0});
+  const mm=MASTERS[m]||[0,0,0];x.o+=g.p.length;x.l+=g.p.length*mm[1];x.t+=g.p.length*mm[2]});
+ const rows=Object.values(by).sort((a,b)=>a.m.localeCompare(b.m));
+ return {rows,o:rows.reduce((a,r)=>a+r.o,0),l:rows.reduce((a,r)=>a+r.l,0),t:rows.reduce((a,r)=>a+r.t,0)}}
 function render(n){
  $("tot").textContent=n;
  const byC={};groups.forEach(g=>byC[g.c]=(byC[g.c]||0)+g.p.length);
@@ -188,7 +197,11 @@ function render(n){
  let h="",last="";
  groups.forEach((g,i)=>{if(g.c!==last){h+=`<tr class="c"><td colspan="3">${esc(g.c)}</td></tr>`;last=g.c}
   h+=`<tr><td>${esc(g.s)}</td><td class="n">${g.p.length}</td><td class="n"><button class="dl" data-i="${i}">PDF</button></td></tr>`});
- $("rows").innerHTML=h;$("out").style.display="block";$("dlmsg").textContent="";
+ $("rows").innerHTML=h;
+ let ph=`<tr class="c"><td colspan="3">Packing list by master SKU</td></tr>`;
+ packing.rows.forEach(r=>{ph+=`<tr><td>${esc(r.m)}<br><small>${esc(r.c)}</small></td><td class="n">${r.o}</td><td class="n">${r.l} locks, ${r.t} lights</td></tr>`});
+ ph+=`<tr><td><b>Total to pack</b></td><td class="n"><b>${packing.o}</b></td><td class="n"><b>${packing.l} locks, ${packing.t} lights</b></td></tr>`;
+ $("rows").innerHTML+=ph;$("out").style.display="block";$("dlmsg").textContent="";
 }
 function b64(bytes){let s="";const c=0x8000;for(let i=0;i<bytes.length;i+=c)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+c));return btoa(s)}
 async function save(name,blob){

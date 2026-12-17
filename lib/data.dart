@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
 
+import 'master_data.dart';
+
 /// Shared data helpers for SellOrganise.
 final FirebaseFirestore db = FirebaseFirestore.instance;
 
@@ -110,6 +112,29 @@ Future<void> seedIfEmpty() async {
         'stock': null,
         'lowStock': 5,
         'createdAt': FieldValue.serverTimestamp(),
+      });
+    }
+    await b.commit();
+  }
+
+  final masters = await col('masterSkus').limit(1).get();
+  if (masters.docs.isEmpty) {
+    final b = db.batch();
+    for (final m in masterSkuSeed) {
+      b.set(col('masterSkus').doc('${m[0]}'), {
+        'code': m[0],
+        'name': m[1],
+        'contents': m[2],
+        'locks': m[3],
+        'lights': m[4],
+        'account': 'Meesho (BALAK BAZAAR)',
+      });
+    }
+    for (final l in listingMapSeed) {
+      b.set(col('listingMap').doc(l[0]), {
+        'sku': l[0],
+        'master': l[1],
+        'account': 'Meesho (BALAK BAZAAR)',
       });
     }
     await b.commit();
