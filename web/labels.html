@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meesho label sorter · SellOrganise</title>
+<style>
+:root{--bg:#F6F6F2;--ink:#111827;--mut:#6B7280;--brand:#059669;--brandDark:#047857;--line:#E7E5E0;--card:#fff;--mint:#E7F6EF}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",Roboto,system-ui,sans-serif;overflow-x:clip}
+main{max-width:980px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:26px;font-weight:800;margin:0}
+header p{margin:4px 0 16px;color:var(--mut)}
+button,select{font:inherit;min-height:44px;border-radius:12px;cursor:pointer}
+#drop{position:relative;display:grid;place-items:center;text-align:center;min-height:200px;padding:24px;background:var(--card);border:2px dashed var(--brand);border-radius:18px;cursor:pointer}
+#drop.over{background:var(--mint)}
+#drop .big{font-size:24px;font-weight:800;color:var(--brandDark)}
+#drop p{margin:6px 0 0;color:var(--mut)}
+#drop input{position:absolute;opacity:0;width:1px;height:1px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:14px 0}
+select{padding:0 12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.go{background:var(--brand);color:#fff;border:0;padding:0 22px;font-weight:700}
+.go:disabled{opacity:.4;cursor:default}
+#files{color:var(--mut);font-size:14px}
+#status{min-height:22px;font-size:14px;color:var(--mut)}
+#bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:6px 0 0}
+#bar i{display:block;height:100%;width:0;background:var(--brand)}
+#out{margin-top:22px;display:none;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+.sum{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:baseline;margin-bottom:10px}
+.sum .big{font-size:40px;font-weight:800;color:var(--brand)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--mint);border-radius:999px;padding:4px 12px;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:var(--mut);font-weight:600;border-bottom:2px solid var(--ink);padding:8px 6px}
+td{border-bottom:1px solid var(--line);padding:6px}
+td.n,th.n{text-align:right}
+td.n{font-weight:600}
+tr.c td{background:var(--bg);font-weight:700;padding-top:10px}
+.dl{background:none;border:1px solid var(--line);color:var(--ink);padding:0 14px;min-height:34px}
+.zip{background:var(--ink);color:#fff;border:0;padding:0 22px;font-weight:700}
+.note{color:var(--mut);font-size:13px;margin-top:12px}
+@media(max-width:600px){table{font-size:13px}td,th{padding:6px 4px}}
+.embed header{display:none}.embed main{padding-top:12px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 1px 2px rgba(17,24,39,.04)}
+.steps{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px;color:var(--mut);font-size:13px}
+.steps span{display:flex;align-items:center;gap:6px}.steps b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--mint);color:var(--brandDark);font-size:12px}
+.seg{display:inline-flex;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:3px}
+.seg button{border:0;background:none;min-height:38px;padding:0 14px;border-radius:9px;color:var(--mut);font-weight:600}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:6px 0 14px}
+.cc{background:var(--bg);border-radius:14px;padding:12px}.cc .n{font-size:26px;font-weight:800}.cc .l{color:var(--mut);font-size:13px}
+#drop .ic{width:56px;height:56px;border-radius:50%;background:var(--mint);display:grid;place-items:center;margin:0 auto 10px;color:var(--brandDark);font-size:26px}
+</style></head><body><script>if(/embed=1/.test(location.search))document.body.classList.add('embed')</script><main>
+<header><h1>Meesho label sorter</h1><p>Sorts labels by courier and SKU, crops them to label size, and packs them in one ZIP.</p></header>
+<div class="panel"><div class="steps"><span><b>1</b>Add label PDFs</span><span><b>2</b>Pick label size</span><span><b>3</b>Sort and print</span></div>
+<label id="drop" tabindex="0"><input id="inp" type="file" accept="application/pdf" multiple>
+<div><div class="ic">&#8595;</div><div class="big">Drop label PDFs here</div><p>or tap to choose files · you can add more than one</p></div></label>
+<div class="row">
+<div class="seg" id="seg" role="radiogroup" aria-label="Label size"><button data-v="3x5" class="on">3 x 5 in</button><button data-v="4x6">4 x 6 in</button><button data-v="a4">A4 full</button></div><input type="hidden" id="size" value="3x5">
+<button class="go" id="run" disabled>Sort labels</button>
+<span id="files">No file chosen</span></div>
+<div id="status" aria-live="polite"></div><div id="bar"><i></i></div></div>
+<section id="out">
+<div class="sum"><div><span class="big" id="tot">0</span> labels sorted</div></div><div class="cards" id="chips"></div>
+<div class="row"><button class="zip" id="zip">Download ZIP</button><span id="dlmsg" class="note" style="margin:0"></span></div>
+<table><thead><tr><th>SKU</th><th class="n">Orders</th><th class="n">PDF</th></tr></thead><tbody id="rows"></tbody></table>
+<p class="note">Files are read on this device and are not uploaded anywhere. Labels with more than one SKU go in a MULTI SKU file. Labels where the courier or SKU can't be read go in an Unknown file, so no label is lost.</p>
+</section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const COURIERS = [
+  ["Xpress Bees", /xpress\s*bees/i], ["Delhivery", /delhivery/i],
+  ["Shadowfax", /shadow\s*fax/i], ["Ecom Express", /ecom\s*express/i],
+  ["Valmo", /valmo/i], ["Ekart", /ekart/i], ["DTDC", /dtdc/i],
+  ["Bluedart", /blue\s*dart/i], ["Shiprocket", /shiprocket/i],
+  ["Amazon Shipping", /amazon\s*(shipping|transportation)/i],
+];
+const SIZES = { "3x5": [216, 360], "4x6": [288, 432] };
+
+function readPage(items, view) {
+  const its = items.filter(i => i.str && i.str.trim()).map(i => ({
+    s: i.str.trim(), x: i.transform[4], y: i.transform[5], w: i.width, h: i.height || 8,
+  }));
+  const [, , W, H] = view;
+  const tax = its.find(i => /^(TAX INVOICE|BILL OF SUPPLY)/i.test(i.s));
+  const cut = tax ? tax.y + tax.h + 2 : H * 0.55;
+  const lab = its.filter(i => i.y > cut);
+  const text = lab.map(i => i.s).join(" ");
+  const courier = (COURIERS.find(c => c[1].test(text)) || ["Unknown Courier"])[0];
+  let skus = [];
+  const hd = lab.find(i => i.s === "SKU");
+  if (hd) {
+    skus = lab.filter(i => i.y < hd.y - 1 && Math.abs(i.x - hd.x) < 4)
+      .sort((a, b) => b.y - a.y).map(i => i.s.split(/\s{2,}/)[0]);
+  }
+  if (!skus.length) {
+    const m = text.match(/SKU\s+Size\s+Qty\s+Color\s+Order No\.?\s+(\S+)/i);
+    if (m) skus = [m[1]];
+  }
+  skus = [...new Set(skus)];
+  let left = W, top = 0;
+  for (const i of lab) { left = Math.min(left, i.x); top = Math.max(top, i.y + i.h); }
+  left = Math.max(0, left - 6);
+  const box = lab.length
+    ? { left, right: Math.min(W, W - left + 4), bottom: cut, top: Math.min(H, top + 6) }
+    : { left: 0, right: W, bottom: cut, top: H };
+  return { courier, skus: skus.length ? skus : ["Unknown SKU"], box, empty: !its.length };
+}
+function groupKey(p) { return p.skus.length > 1 ? "MULTI SKU" : p.skus[0]; }
+function safeName(s) { return (s.replace(/[^A-Za-z0-9 ._-]+/g, "_").replace(/^[ ._]+|[ ._]+$/g, "") || "NA").slice(0, 80); }
+
+async function buildGroupPdf(PDFLib, pages, size) {
+  const out = await PDFLib.PDFDocument.create();
+  for (const p of pages) {
+    const src = p.doc.getPage(p.index);
+    if (size === "a4") { const [cp] = await out.copyPages(p.doc, [p.index]); out.addPage(cp); continue; }
+    const [PW, PH] = SIZES[size];
+    const b = p.box;
+    const emb = await out.embedPage(src, b);
+    const w = b.right - b.left, h = b.top - b.bottom;
+    const sN = Math.min(PW / w, PH / h), sR = Math.min(PW / h, PH / w);
+    const page = out.addPage([PW, PH]);
+    if (sR > sN * 1.05) {
+      const s = sR, dw = h * s, dh = w * s, ox = (PW - dw) / 2, oy = (PH - dh) / 2;
+      page.drawPage(emb, { x: ox + dw, y: oy, xScale: s, yScale: s, rotate: PDFLib.degrees(90) });
+    } else {
+      const s = sN;
+      page.drawPage(emb, { x: (PW - w * s) / 2, y: (PH - h * s) / 2, xScale: s, yScale: s });
+    }
+  }
+  return out.save();
+}
+
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+let files=[],groups=[],zipBlob=null;
+const setFiles=fl=>{files=[...fl].filter(f=>/pdf$/i.test(f.name)||f.type==="application/pdf");
+ $("files").textContent=files.length?files.map(f=>f.name).join(", "):"No PDF chosen";$("run").disabled=!files.length};
+$("seg").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;e.preventDefault();
+ [...$("seg").children].forEach(x=>x.classList.toggle("on",x===b));$("size").value=b.dataset.v});
+$("inp").addEventListener("change",e=>setFiles(e.target.files));
+const d=$("drop");
+["dragenter","dragover"].forEach(t=>d.addEventListener(t,e=>{e.preventDefault();d.classList.add("over")}));
+["dragleave","drop"].forEach(t=>d.addEventListener(t,e=>{e.preventDefault();d.classList.remove("over")}));
+d.addEventListener("drop",e=>setFiles(e.dataTransfer.files));
+d.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$("inp").click()}});
+const prog=(t,p)=>{$("status").textContent=t;$("bar").firstChild.style.width=(p*100)+"%"};
+const fname=g=>`${safeName(g.c)}/${safeName(g.s)} - ${g.p.length} order${g.p.length>1?"s":""}.pdf`;
+
+$("run").addEventListener("click",async()=>{
+ if(!window.pdfjsLib||!window.PDFLib||!window.JSZip){prog("The PDF tools did not load. Check your internet and reload.",0);return}
+ $("run").disabled=true;$("out").style.display="none";zipBlob=null;
+ try{
+  const size=$("size").value,map=new Map();let total=0,done=0;const docs=[];
+  for(const f of files){const b=new Uint8Array(await f.arrayBuffer());
+   const pd=await pdfjsLib.getDocument({data:b.slice()}).promise;const src=await PDFLib.PDFDocument.load(b);
+   docs.push({pd,src});total+=pd.numPages}
+  for(const {pd,src} of docs){
+   for(let i=1;i<=pd.numPages;i++){
+    const pg=await pd.getPage(i),tc=await pg.getTextContent(),r=readPage(tc.items,pg.view);
+    done++;prog(`Reading label ${done} of ${total}`,done/total*0.5);
+    if(r.empty)continue;
+    const k=r.courier+"\u0000"+groupKey(r);
+    if(!map.has(k))map.set(k,{c:r.courier,s:groupKey(r),p:[]});
+    map.get(k).p.push({doc:src,index:i-1,box:r.box});
+   }}
+  groups=[...map.values()].sort((a,b)=>a.c.localeCompare(b.c)||a.s.localeCompare(b.s));
+  const zip=new JSZip(),csv=[["Courier","SKU","Orders"]];
+  for(let j=0;j<groups.length;j++){const g=groups[j];
+   prog(`Making PDF ${j+1} of ${groups.length}`,0.5+(j+1)/groups.length*0.45);
+   g.bytes=await buildGroupPdf(PDFLib,g.p,size);zip.file(fname(g),g.bytes);csv.push([g.c,g.s,g.p.length])}
+  const n=groups.reduce((a,g)=>a+g.p.length,0);csv.push(["TOTAL","",n]);
+  zip.file("summary.csv",csv.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n"));
+  zipBlob=await zip.generateAsync({type:"blob"});
+  render(n);prog(`Done. ${n} labels sorted into ${groups.length} PDFs.`,1);
+  if(window.flutter_inappwebview){try{window.flutter_inappwebview.callHandler("summary",groups.map(g=>({courier:g.c,sku:g.s,orders:g.p.length})))}catch(e){}}
+ }catch(e){console.error(e);prog("Could not read this file. Is it a Meesho label PDF?",0)}
+ $("run").disabled=false;
+});
+
+function render(n){
+ $("tot").textContent=n;
+ const byC={};groups.forEach(g=>byC[g.c]=(byC[g.c]||0)+g.p.length);
+ $("chips").innerHTML=Object.entries(byC).map(([c,v])=>`<div class="cc"><div class="n">${v}</div><div class="l">${esc(c)}</div></div>`).join("");
+ let h="",last="";
+ groups.forEach((g,i)=>{if(g.c!==last){h+=`<tr class="c"><td colspan="3">${esc(g.c)}</td></tr>`;last=g.c}
+  h+=`<tr><td>${esc(g.s)}</td><td class="n">${g.p.length}</td><td class="n"><button class="dl" data-i="${i}">PDF</button></td></tr>`});
+ $("rows").innerHTML=h;$("out").style.display="block";$("dlmsg").textContent="";
+}
+function b64(bytes){let s="";const c=0x8000;for(let i=0;i<bytes.length;i+=c)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+c));return btoa(s)}
+async function save(name,blob){
+ try{
+  if(window.flutter_inappwebview){
+   const bytes=new Uint8Array(await blob.arrayBuffer());
+   const r=await window.flutter_inappwebview.callHandler("saveFile",name,b64(bytes));
+   $("dlmsg").textContent=r?("Saved: "+r):"Could not save the file.";return}
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);$("dlmsg").textContent="Downloaded "+name;
+ }catch(e){$("dlmsg").textContent="Download did not work. Try again."}
+}
+$("zip").addEventListener("click",()=>zipBlob&&save("Meesho Labels Sorted.zip",zipBlob));
+$("rows").addEventListener("click",e=>{const b=e.target.closest(".dl");if(!b)return;const g=groups[+b.dataset.i];
+ save(`${safeName(g.c)} - ${safeName(g.s)} - ${g.p.length} order${g.p.length>1?"s":""}.pdf`,new Blob([g.bytes],{type:"application/pdf"}))});
+}
+</script></body></html>
