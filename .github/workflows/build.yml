@@ -90,7 +90,7 @@ jobs:
         run: bash tool/prepare.sh
       - name: Build web app
         run: |
-          flutter build web --release --base-href /sellorganise/ --dart-define=BUILD=${{ github.run_number }}
+          flutter build web --release --base-href / --dart-define=BUILD=${{ github.run_number }}
           echo '{"build": ${{ github.run_number }}}' > build/web/version.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
