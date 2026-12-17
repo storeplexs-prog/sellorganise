@@ -13,7 +13,7 @@ import '../widgets.dart';
 /// 3x5 / 4x6 or keeps A4, and saves one PDF per courier + SKU (or a ZIP).
 /// The PDFs are read on this device; nothing is uploaded.
 const labelSorterUrl =
-    'https://storeplexs-prog.github.io/sellorganise/labels.html?embed=1';
+    'https://app.sellorganise.online/labels.html?embed=1';
 
 class LabelsScreen extends StatelessWidget {
   const LabelsScreen({super.key});
