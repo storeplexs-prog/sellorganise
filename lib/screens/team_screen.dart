@@ -187,6 +187,29 @@ class _MemberTile extends StatelessWidget {
                     } on FirebaseAuthException catch (e) {
                       if (context.mounted) toast(context, e.message ?? e.code);
                     }
+                  case 'welcome':
+                    final r = await mailService({
+                      'action': 'invite',
+                      'email': email,
+                      'name': s(m['name']),
+                    });
+                    if (context.mounted) {
+                      toast(context, r['ok'] == true
+                          ? 'Welcome email sent to $email'
+                          : '${r['error']}');
+                    }
+                  case 'remove':
+                    if (!await confirm(context,
+                        'Remove $email? Their login is deleted and they lose access right away.')) {
+                      return;
+                    }
+                    final r = await mailService({'action': 'remove', 'email': email});
+                    await doc.reference.delete();
+                    if (context.mounted) {
+                      toast(context, r['ok'] == true
+                          ? '$email removed'
+                          : 'Removed from team. Login delete failed: ${r['error']}');
+                    }
                 }
               },
               itemBuilder: (_) => [
@@ -197,6 +220,13 @@ class _MemberTile extends StatelessWidget {
                 const PopupMenuItem(value: 'rename', child: Text('Rename')),
                 const PopupMenuItem(
                     value: 'reset', child: Text('Send password reset email')),
+                const PopupMenuItem(
+                    value: 'welcome', child: Text('Send welcome email again')),
+                const PopupMenuDivider(),
+                const PopupMenuItem(
+                    value: 'remove',
+                    child: Text('Remove user',
+                        style: TextStyle(color: Colors.red))),
               ],
             ),
           ] else if (!on)
