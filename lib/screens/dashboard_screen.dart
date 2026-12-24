@@ -191,7 +191,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Hero(
+                Appear(
+                    child: _Hero(
                   toDispatch: toDispatch,
                   todayOpen: todayOpen,
                   sales: sales,
@@ -199,9 +200,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   returnRate: returnRate,
                   onOpen: open,
                   wide: wide,
-                ),
+                )),
                 const SizedBox(height: gap),
-                twoCols(
+                Appear(order: 2, child: twoCols(
                   AppCard(
                     title: 'Needs attention',
                     subtitle: attention.isEmpty
@@ -243,11 +244,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                   fa: 3,
                   fb: 2,
-                ),
+                )),
                 const SizedBox(height: 26),
                 const _SectionTitle('Channels', 'Orders and results for every seller account'),
                 const SizedBox(height: 10),
-                channels,
+                Appear(order: 4, child: channels),
                 const SizedBox(height: 26),
                 twoCols(
                   AppCard(
@@ -385,11 +386,8 @@ class _Hero extends StatelessWidget {
       padding: EdgeInsets.all(wide ? 26 : 18),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.ink, Color(0xFF0F3B33)],
-        ),
+        gradient: AppColors.night,
+        boxShadow: AppColors.softShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

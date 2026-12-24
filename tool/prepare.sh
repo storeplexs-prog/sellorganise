@@ -49,7 +49,7 @@ fi
 
 # Web app name, colours and title (installable from Chrome)
 if [ -f web/manifest.json ]; then
-  sed -i.bak -E 's/"name": *"[^"]*"/"name": "SellOrganise"/; s/"short_name": *"[^"]*"/"short_name": "SellOrganise"/; s/"background_color": *"[^"]*"/"background_color": "#F6F6F2"/; s/"theme_color": *"[^"]*"/"theme_color": "#111827"/; s/"description": *"[^"]*"/"description": "Run all your seller accounts in one place"/' web/manifest.json
+  sed -i.bak -E 's/"name": *"[^"]*"/"name": "SellOrganise"/; s/"short_name": *"[^"]*"/"short_name": "SellOrganise"/; s/"background_color": *"[^"]*"/"background_color": "#F4F5FB"/; s/"theme_color": *"[^"]*"/"theme_color": "#111827"/; s/"description": *"[^"]*"/"description": "Run all your seller accounts in one place"/' web/manifest.json
   rm -f web/manifest.json.bak
 fi
 if [ -f web/index.html ]; then

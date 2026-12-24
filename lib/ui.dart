@@ -2,23 +2,88 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// SellOrganise look: warm off-white canvas, white floating panels,
-/// emerald accent, dark ink text, channel colours for each marketplace.
+/// SellOrganise look: cool light canvas, deep navy menu, indigo to violet
+/// accent, soft shadows and short animations.
 class AppColors {
-  static const ink = Color(0xFF111827);
-  static const ink2 = Color(0xFF1F2937);
-  static const primary = Color(0xFF059669); // emerald
-  static const primaryDark = Color(0xFF065F46);
-  static const mint = Color(0xFFD1FAE5);
-  static const bg = Color(0xFFF6F6F2);
-  static const border = Color(0xFFE7E5E0);
-  static const text = Color(0xFF111827);
-  static const muted = Color(0xFF6B7280);
+  static const ink = Color(0xFF0F1230);
+  static const ink2 = Color(0xFF1B1F4B);
+  static const primary = Color(0xFF4F46E5); // indigo
+  static const primaryDark = Color(0xFF3730A3);
+  static const accent = Color(0xFF22D3EE); // cyan, on dark surfaces
+  static const mint = Color(0xFFE6E7FF); // soft tint of the accent
+  static const bg = Color(0xFFF4F5FB);
+  static const border = Color(0xFFE4E6F1);
+  static const text = Color(0xFF14163A);
+  static const muted = Color(0xFF686D8C);
   static const green = Color(0xFF059669);
   static const amber = Color(0xFFD97706);
   static const red = Color(0xFFE11D48);
   static const blue = Color(0xFF2563EB);
   static const violet = Color(0xFF7C3AED);
+
+  static const brand = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [primary, violet]);
+  static const night = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [ink, Color(0xFF2A2270)]);
+  static const softShadow = [
+    BoxShadow(color: Color(0x14232A6B), blurRadius: 22, offset: Offset(0, 8)),
+  ];
+}
+
+/// Fades and slides its child in once, when it first appears.
+class Appear extends StatelessWidget {
+  const Appear({super.key, required this.child, this.order = 0});
+  final Widget child;
+
+  /// Later items start a little later.
+  final int order;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.of(context).disableAnimations) return child;
+    final wait = 60 * order.clamp(0, 8);
+    final total = 320 + wait;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: total),
+      curve: Interval(wait / total, 1, curve: Curves.easeOutCubic),
+      child: child,
+      builder: (_, v, child) => Opacity(
+        opacity: v,
+        child: Transform.translate(
+            offset: Offset(0, 16 * (1 - v)), child: child),
+      ),
+    );
+  }
+}
+
+/// Lifts a little when the mouse is over it.
+class HoverLift extends StatefulWidget {
+  const HoverLift({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<HoverLift> createState() => _HoverLiftState();
+}
+
+class _HoverLiftState extends State<HoverLift> {
+  bool _on = false;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+        onEnter: (_) => setState(() => _on = true),
+        onExit: (_) => setState(() => _on = false),
+        child: AnimatedSlide(
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOut,
+          offset: Offset(0, _on ? -0.025 : 0),
+          child: widget.child,
+        ),
+      );
 }
 
 /// Colour per marketplace, picked from the account name.
@@ -54,6 +119,14 @@ ThemeData appTheme() {
     colorScheme: scheme,
     scaffoldBackgroundColor: AppColors.bg,
     dividerColor: AppColors.border,
+    splashFactory: InkSparkle.splashFactory,
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+      TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+      TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
+      TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
+      TargetPlatform.iOS: FadeForwardsPageTransitionsBuilder(),
+    }),
     dividerTheme: const DividerThemeData(color: AppColors.border, space: 1),
     appBarTheme: const AppBarTheme(
       backgroundColor: AppColors.bg,
@@ -90,7 +163,7 @@ ThemeData appTheme() {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: AppColors.ink,
+        backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: radius),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
@@ -105,7 +178,7 @@ ThemeData appTheme() {
       ),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
-      backgroundColor: AppColors.ink,
+      backgroundColor: AppColors.primary,
       foregroundColor: Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
@@ -139,12 +212,12 @@ class LogoMark extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: AppColors.ink,
+        gradient: AppColors.brand,
         borderRadius: BorderRadius.circular(size * 0.32),
       ),
       child: Center(
         child: Icon(Icons.layers_rounded,
-            color: const Color(0xFF34D399), size: size * 0.6),
+            color: Colors.white, size: size * 0.6),
       ),
     );
   }
@@ -325,11 +398,18 @@ class BarList extends StatelessWidget {
               const SizedBox(height: 6),
               ClipRRect(
                 borderRadius: BorderRadius.circular(6),
-                child: LinearProgressIndicator(
-                  value: maxV == 0 ? 0 : (r.$2.abs() / maxV).toDouble(),
-                  minHeight: 9,
-                  color: r.$3,
-                  backgroundColor: AppColors.bg,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(
+                      begin: 0,
+                      end: maxV == 0 ? 0 : (r.$2.abs() / maxV).toDouble()),
+                  duration: const Duration(milliseconds: 700),
+                  curve: Curves.easeOutCubic,
+                  builder: (_, v, __) => LinearProgressIndicator(
+                    value: v,
+                    minHeight: 9,
+                    color: r.$3,
+                    backgroundColor: AppColors.bg,
+                  ),
                 ),
               ),
             ],
@@ -357,8 +437,12 @@ class Gauge extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size * 0.62,
-      child: CustomPaint(
-        painter: _GaugePainter(percent.clamp(0, 100) / 100, color),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: percent.clamp(0, 100) / 100),
+        duration: const Duration(milliseconds: 900),
+        curve: Curves.easeOutCubic,
+        builder: (_, v, child) =>
+            CustomPaint(painter: _GaugePainter(v, color), child: child),
         child: Align(
           alignment: Alignment.bottomCenter,
           child: Column(mainAxisSize: MainAxisSize.min, children: [

@@ -108,8 +108,11 @@ class StatCard extends StatelessWidget {
     final c = color ?? AppColors.primary;
     return SizedBox(
       width: width,
-      child: Card(
+      child: HoverLift(
+          child: Card(
         margin: EdgeInsets.zero,
+        elevation: 3,
+        shadowColor: const Color(0x33232A6B),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -133,7 +136,7 @@ class StatCard extends StatelessWidget {
                     height: 30,
                     decoration: BoxDecoration(
                       color: c.withValues(alpha: 0.12),
-                      shape: BoxShape.circle,
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(icon ?? Icons.insights, color: c, size: 16),
                   ),
@@ -142,17 +145,34 @@ class StatCard extends StatelessWidget {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
-                  child: Text(value,
-                      style: const TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.text)),
+                  child: _CountText(value),
                 ),
               ],
             ),
           ),
         ),
-      ),
+      )),
+    );
+  }
+}
+
+/// Big figure; whole numbers count up.
+class _CountText extends StatelessWidget {
+  const _CountText(this.value);
+  final String value;
+
+  static const _style = TextStyle(
+      fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.text);
+
+  @override
+  Widget build(BuildContext context) {
+    final x = int.tryParse(value);
+    if (x == null) return Text(value, style: _style);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: x.toDouble()),
+      duration: const Duration(milliseconds: 650),
+      curve: Curves.easeOutCubic,
+      builder: (_, v, __) => Text('${v.round()}', style: _style),
     );
   }
 }

@@ -132,7 +132,7 @@ class _LoginScreenState extends State<LoginScreen> {
         final wide = box.maxWidth >= 900;
         final formCard = ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 400),
-          child: _form(),
+          child: Appear(order: 2, child: _form()),
         );
         if (!wide) {
           return SafeArea(
@@ -163,11 +163,7 @@ class _LoginScreenState extends State<LoginScreen> {
               padding: const EdgeInsets.all(44),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(28),
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [AppColors.ink, Color(0xFF0F3B33)],
-                ),
+                gradient: AppColors.night,
               ),
               child: const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -234,7 +230,7 @@ class _Feature extends StatelessWidget {
         border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, color: const Color(0xFF34D399), size: 16),
+        Icon(icon, color: AppColors.accent, size: 16),
         const SizedBox(width: 6),
         Text(label, style: const TextStyle(color: Colors.white)),
       ]),

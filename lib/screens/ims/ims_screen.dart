@@ -159,7 +159,7 @@ class _ImsScreenState extends State<ImsScreen> {
         ? EmptyNote('Could not load data:\n$_error')
         : d == null
             ? const Center(child: CircularProgressIndicator())
-            : _body(d);
+            : Appear(key: ValueKey(_page), child: _body(d));
     return LayoutBuilder(builder: (context, box) {
       if (box.maxWidth >= 860) {
         return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -256,8 +256,9 @@ class _SideMenu extends StatelessWidget {
         margin: const EdgeInsets.fromLTRB(28, 12, 0, 16),
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: AppColors.ink,
+          gradient: AppColors.night,
           borderRadius: BorderRadius.circular(20),
+          boxShadow: AppColors.softShadow,
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -272,7 +273,7 @@ class _SideMenu extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 18, vertical: 12),
                     child: Row(children: [
-                      Icon(icon, color: const Color(0xFF34D399), size: 20),
+                      Icon(icon, color: AppColors.accent, size: 20),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(g,

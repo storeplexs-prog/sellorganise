@@ -90,6 +90,10 @@ class _HomeShellState extends State<HomeShell> {
       const LabelsScreen(),
       const ImsScreen(),
     ];
+    // Panels and Labels hold web views, which must not be faded or moved.
+    final body = _index == 5 || _index == 6
+        ? pages[_index]
+        : Appear(key: ValueKey(_index), child: pages[_index]);
     final page = _pages[_index];
 
     return CallbackShortcuts(
@@ -121,7 +125,7 @@ class _HomeShellState extends State<HomeShell> {
                       icon: const Icon(Icons.tune)),
                 ],
               ),
-              body: pages[_index],
+              body: body,
               bottomNavigationBar: _Badges(
                 builder: (badges) => NavigationBar(
                   selectedIndex: _menuOrder.indexOf(_index),
@@ -180,7 +184,7 @@ class _HomeShellState extends State<HomeShell> {
                       _NewMenu(onDone: _go, big: true),
                     ]),
                   ),
-                  Expanded(child: pages[_index]),
+                  Expanded(child: body),
                 ]),
               ),
             ]),
@@ -239,15 +243,9 @@ class _Rail extends StatelessWidget {
       width: 96,
       margin: const EdgeInsets.fromLTRB(14, 14, 0, 14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        gradient: AppColors.night,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.border),
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 18,
-              offset: const Offset(0, 6)),
-        ],
+        boxShadow: AppColors.softShadow,
       ),
       child: _Badges(
         builder: (badges) => Column(children: [
@@ -273,12 +271,12 @@ class _Rail extends StatelessWidget {
               onPressed: () => Navigator.push(context,
                   MaterialPageRoute(builder: (_) => const TeamScreen())),
               icon: const Icon(Icons.admin_panel_settings_outlined,
-                  color: AppColors.muted),
+                  color: Colors.white70),
             ),
           IconButton(
             tooltip: 'Settings',
             onPressed: onSettings,
-            icon: const Icon(Icons.tune, color: AppColors.muted),
+            icon: const Icon(Icons.tune, color: Colors.white70),
           ),
           const SizedBox(height: 6),
           Tooltip(
@@ -322,7 +320,7 @@ class _RailItem extends StatelessWidget {
           width: double.infinity,
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
-            color: selected ? AppColors.ink : Colors.transparent,
+            gradient: selected ? AppColors.brand : null,
             borderRadius: BorderRadius.circular(16),
           ),
           child: Column(children: [
@@ -331,14 +329,14 @@ class _RailItem extends StatelessWidget {
               label: Text('$badge'),
               backgroundColor: AppColors.red,
               child: Icon(selected ? page.iconOn : page.icon,
-                  color: selected ? const Color(0xFF34D399) : AppColors.muted),
+                  color: selected ? Colors.white : Colors.white60),
             ),
             const SizedBox(height: 4),
             Text(page.label,
                 style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
-                    color: selected ? Colors.white : AppColors.muted)),
+                    color: selected ? Colors.white : Colors.white60)),
           ]),
         ),
       ),
@@ -408,8 +406,9 @@ class _NewMenu extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
           decoration: BoxDecoration(
-            color: AppColors.ink,
+            gradient: AppColors.brand,
             borderRadius: BorderRadius.circular(14),
+            boxShadow: AppColors.softShadow,
           ),
           child: const Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(Icons.add, color: Colors.white, size: 18),

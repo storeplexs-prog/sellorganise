@@ -254,6 +254,8 @@ class RowCard extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: right);
     return Card(
+      elevation: 2,
+      shadowColor: const Color(0x22232A6B),
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
