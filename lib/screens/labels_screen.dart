@@ -9,6 +9,7 @@ import '../labels/save.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import '../import_orders.dart';
+import '../label_store.dart';
 
 /// Meesho label sorter: sorts label PDFs by courier and SKU, crops to
 /// 3x5 / 4x6 or keeps A4, and saves one PDF per courier + SKU (or a ZIP).
@@ -105,6 +106,17 @@ class _AppLabelsState extends State<_AppLabels>
                 if (context.mounted) toast(context, 'Orders not saved: $e');
               }
               return null;
+            },
+          );
+          c.addJavaScriptHandler(
+            handlerName: 'labels',
+            callback: (args) async {
+              try {
+                return await saveLabels(args[0] as List);
+              } catch (e) {
+                if (context.mounted) toast(context, 'Labels not saved: $e');
+                return null;
+              }
             },
           );
           c.addJavaScriptHandler(

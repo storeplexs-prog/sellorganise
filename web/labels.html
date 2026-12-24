@@ -62,7 +62,7 @@ tr.c td{background:var(--bg);font-weight:700;padding-top:10px}
 <div class="sum"><div><span class="big" id="tot">0</span> labels sorted</div></div><div class="cards" id="chips"></div>
 <div class="row"><button class="zip" id="zip">Download ZIP</button><span id="dlmsg" class="note" style="margin:0"></span></div>
 <table><thead><tr><th>Master SKU / courier</th><th class="n">Orders</th><th class="n">PDF</th></tr></thead><tbody id="rows"></tbody></table>
-<p class="note">Files are read on this device and are not uploaded anywhere. Labels with more than one SKU go in a MULTI SKU file. Labels where the courier or SKU can't be read go in an Unknown file, so no label is lost.</p>
+<p class="note">Each sorted label is saved to your account for 60 days, under Saved Labels. Labels with more than one SKU go in a MULTI SKU file. Labels where the courier or SKU can't be read go in an Unknown file, so no label is lost.</p>
 </section>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -217,6 +217,39 @@ function safeName(s) { return (s.replace(/[^A-Za-z0-9 ._-]+/g, "_").replace(/^[ 
 
 const MASTER_OF={"BB-CycleLock-01":"MS-LOCK1","BB-CycleLock-02":"MS-LOCK1","BB-CycleLock-03":"MS-LOCK1","BB-CycleLock-04":"MS-LOCK1","BB-CycleLock-05":"MS-LOCK1","BB-CycleLock-06":"MS-LOCK1","BB-CycleLock-07":"MS-LOCK1","BB-CycleLock-08":"MS-LOCK1","BB-CycleLock-09":"MS-LOCK1","BB-CycleLock-10":"MS-LOCK1","BB-LockPack2-01":"MS-LOCK2","BB-LockPack2-02":"MS-LOCK2","BB-LockPack2-03":"MS-LOCK2","BB-LockPack2-04":"MS-LOCK2","BB-LockPack2-05":"MS-LOCK2","BB-LockPack2-06":"MS-LOCK2","BB-LockPack2-07":"MS-LOCK2","BB-LockPack2-08":"MS-LOCK2","BB-LockPack2-09":"MS-LOCK2","BB-LockPack2-10":"MS-LOCK2","BB-MultiLight-01":"MS-LIGHT-MC","BB-MultiLight-02":"MS-LIGHT-MC","BB-MultiLight-03":"MS-LIGHT-MC","BB-MultiLight-04":"MS-LIGHT-MC","BB-MultiLight-05":"MS-LIGHT-MC","BB-MultiLight-06":"MS-LIGHT-MC","BB-MultiLight-07":"MS-LIGHT-MC","BB-MultiLight-08":"MS-LIGHT-MC","BB-MultiLight-09":"MS-LIGHT-MC","BB-MultiLight-10":"MS-LIGHT-MC","BB-BlueLight-01":"MS-LIGHT-BL","BB-BlueLight-02":"MS-LIGHT-BL","BB-BlueLight-03":"MS-LIGHT-BL","BB-BlueLight-04":"MS-LIGHT-BL","BB-BlueLight-05":"MS-LIGHT-BL","BB-BlueLight-06":"MS-LIGHT-BL","BB-BlueLight-07":"MS-LIGHT-BL","BB-BlueLight-08":"MS-LIGHT-BL","BB-BlueLight-09":"MS-LIGHT-BL","BB-BlueLight-10":"MS-LIGHT-BL","BB-LockLight-Combo1-M-01":"MS-C1-M","BB-LockLight-Combo1-M-02":"MS-C1-M","BB-LockLight-Combo1-M-03":"MS-C1-M","BB-LockLight-Combo1-M-04":"MS-C1-M","BB-LockLight-Combo1-M-05":"MS-C1-M","BB-LockLight-Combo1-M-06":"MS-C1-M","BB-LockLight-Combo1-M-07":"MS-C1-M","BB-LockLight-Combo1-M-08":"MS-C1-M","BB-LockLight-Combo1-M-09":"MS-C1-M","BB-LockLight-Combo1-M-10":"MS-C1-M","BB-LockLight-Combo2-M-01":"MS-C2-M","BB-LockLight-Combo2-M-02":"MS-C2-M","BB-LockLight-Combo2-M-03":"MS-C2-M","BB-LockLight-Combo2-M-04":"MS-C2-M","BB-LockLight-Combo2-M-05":"MS-C2-M","BB-LockLight-Combo2-M-06":"MS-C2-M","BB-LockLight-Combo2-M-07":"MS-C2-M","BB-LockLight-Combo2-M-08":"MS-C2-M","BB-LockLight-Combo2-M-09":"MS-C2-M","BB-LockLight-Combo2-M-10":"MS-C2-M","BB-LockLight-Combo3-M-01":"MS-C3-M","BB-LockLight-Combo3-M-02":"MS-C3-M","BB-LockLight-Combo3-M-03":"MS-C3-M","BB-LockLight-Combo3-M-04":"MS-C3-M","BB-LockLight-Combo3-M-05":"MS-C3-M","BB-LockLight-Combo3-M-06":"MS-C3-M","BB-LockLight-Combo3-M-07":"MS-C3-M","BB-LockLight-Combo3-M-08":"MS-C3-M","BB-LockLight-Combo3-M-09":"MS-C3-M","BB-LockLight-Combo3-M-10":"MS-C3-M","BB-LockLight-Combo4-M-01":"MS-C4-M","BB-LockLight-Combo4-M-02":"MS-C4-M","BB-LockLight-Combo4-M-03":"MS-C4-M","BB-LockLight-Combo4-M-04":"MS-C4-M","BB-LockLight-Combo4-M-05":"MS-C4-M","BB-LockLight-Combo4-M-06":"MS-C4-M","BB-LockLight-Combo4-M-07":"MS-C4-M","BB-LockLight-Combo4-M-08":"MS-C4-M","BB-LockLight-Combo4-M-09":"MS-C4-M","BB-LockLight-Combo4-M-10":"MS-C4-M","BB-LockLight-Combo1-B-01":"MS-C1-B","BB-LockLight-Combo1-B-02":"MS-C1-B","BB-LockLight-Combo1-B-03":"MS-C1-B","BB-LockLight-Combo1-B-04":"MS-C1-B","BB-LockLight-Combo1-B-05":"MS-C1-B","BB-LockLight-Combo1-B-06":"MS-C1-B","BB-LockLight-Combo1-B-07":"MS-C1-B","BB-LockLight-Combo1-B-08":"MS-C1-B","BB-LockLight-Combo1-B-09":"MS-C1-B","BB-LockLight-Combo1-B-10":"MS-C1-B","BB-LockLight-Combo2-B-01":"MS-C2-B","BB-LockLight-Combo2-B-02":"MS-C2-B","BB-LockLight-Combo2-B-03":"MS-C2-B","BB-LockLight-Combo2-B-04":"MS-C2-B","BB-LockLight-Combo2-B-05":"MS-C2-B","BB-LockLight-Combo2-B-06":"MS-C2-B","BB-LockLight-Combo2-B-07":"MS-C2-B","BB-LockLight-Combo2-B-08":"MS-C2-B","BB-LockLight-Combo2-B-09":"MS-C2-B","BB-LockLight-Combo2-B-10":"MS-C2-B","BB-LockPack2-02-N":"MS-LOCK2","BB-LockPack2-07-N":"MS-LOCK2","BB-LockLight-Combo1-M-03-N":"MS-C1-M","BB-LockLight-Combo1-M-05-N":"MS-C1-M","BB-LockLight-Combo1-M-07-N":"MS-C1-M","BB-LockLight-Combo2-M-04-N":"MS-C2-M","BB-LockLight-Combo2-M-05-N":"MS-C2-M","BB-LockLight-Combo2-M-07-N":"MS-C2-M","BB-LockLight-Combo3-M-01-N":"MS-C3-M","BB-LockLight-Combo3-M-06-N":"MS-C3-M","BB-LockLight-Combo3-M-08-N":"MS-C3-M","BB-LockLight-Combo3-M-10-N":"MS-C3-M","BB-LockLight-Combo4-M-01-N":"MS-C4-M","BB-CableLock-1":"MS-LOCK1","BB-CableLockPack-2":"MS-LOCK2"};
 const MASTERS={"MS-LOCK1":["1 lock",1,0],"MS-LOCK2":["2 locks",2,0],"MS-LIGHT-MC":["2 multicolour lights",0,2],"MS-LIGHT-BL":["2 blue lights",0,2],"MS-C1-M":["1 lock + 2 multicolour lights",1,2],"MS-C2-M":["2 locks + 2 multicolour lights",2,2],"MS-C3-M":["1 lock + 4 multicolour lights",1,4],"MS-C4-M":["2 locks + 4 multicolour lights",2,4],"MS-C1-B":["1 lock + 2 blue lights",1,2],"MS-C2-B":["2 locks + 2 blue lights",2,2]};
+// The order and tracking numbers on a label, to find it again later.
+function searchKeys(text) {
+  const out = [];
+  for (const m of text.toUpperCase().match(/[A-Z0-9][A-Z0-9_-]{9,}/g) || []) {
+    if (m.replace(/\D/g, "").length < 8 || /^\d{2}[A-Z]{5}\d{4}[A-Z]\w{3}$/.test(m)) continue;
+    for (const k of [m, m.replace(/_\d+$/, "")]) if (!out.includes(k)) out.push(k);
+  }
+  return out.slice(0, 20);
+}
+const orderOf = keys => keys.find(k => /^(OD\d{15,}|\d{3}-\d{7}-\d{7}|\d{15,}_\d+)$/.test(k)) || keys[0] || "";
+async function gzip(bytes) {
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+}
+// Each label is kept on its own, compressed, so it can be downloaded again.
+async function keepLabels(PDFLib, pages, size) {
+  let rows = [];
+  const send = () => {
+    if (!rows.length) return;
+    if (window.flutter_inappwebview) window.flutter_inappwebview.callHandler("labels", rows);
+    else if (window.parent !== window) window.parent.postMessage(JSON.stringify({ so: "labels", rows }), location.origin);
+    rows = [];
+  };
+  for (const p of pages) {
+    const keys = searchKeys(p.text || "");
+    if (!keys.length) continue;
+    const orderId = orderOf(keys);
+    rows.push({ id: p.pf + "_" + orderId, orderId, keys, platform: PLATFORMS[p.pf], sku: p.skus.join(" + "),
+      data: b64(await gzip(await buildGroupPdf(PDFLib, [p], size))) });
+    if (rows.length === 8) send();
+  }
+  send();
+}
+
 // The strip under each label: master SKU and the items in it (no titles).
 const loose = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
 function mskuOf(sku) {
@@ -323,10 +356,11 @@ $("run").addEventListener("click",async()=>{
     if(r.invoice){invoices++;
      // Amazon prints the SKU on the invoice that follows its label.
      const last=pages[pages.length-1];
+     if(last&&last.doc===src&&last.pf==="amazon")last.text+=" "+tc.items.map(x=>x.str).join(" ");
      if(last&&last.doc===src&&last.pf==="amazon"&&r.skus.length){last.skus=[...new Set(last.skus.concat(r.skus))];last.qty=r.qty}
      continue}
     if(r.empty)continue;
-    pages.push({pf:platform,doc:src,index:i-1,box:r.box,skus:r.skus.filter(s=>s!=="Unknown SKU"),qty:r.qty,courier:r.courier,orderId:r.orderId});
+    pages.push({pf:platform,text:tc.items.map(x=>x.str).join(" "),doc:src,index:i-1,box:r.box,skus:r.skus.filter(s=>s!=="Unknown SKU"),qty:r.qty,courier:r.courier,orderId:r.orderId});
    }}
   if(!pages.length){prog("No label found in this file.",0);$("run").disabled=false;return}
   for(const p of pages){
@@ -351,6 +385,7 @@ $("run").addEventListener("click",async()=>{
   const bare=groups.reduce((a,g)=>a+g.p.filter(p=>!p.skus.some(mskuOf)).length,0);
   render(n);prog(`Done. ${n} ${seen.join(" + ")} labels sorted into ${groups.length} PDFs.`+(bare?` ${bare} are not linked to a master SKU: link them in the app.`:"")+(invoices?` ${invoices} invoice pages left out.`:""),1);
   if(window.flutter_inappwebview){try{window.flutter_inappwebview.callHandler("summary",groups.map(g=>({courier:g.c,sku:g.s,orders:g.p.length})))}catch(e){}}
+  await keepLabels(PDFLib,pages,size).catch(e=>console.error("labels not kept",e));
   if(found.length){
    if(window.flutter_inappwebview){try{window.flutter_inappwebview.callHandler("orders",found)}catch(e){}}
    else if(window.parent!==window)window.parent.postMessage(JSON.stringify({so:"orders",rows:found}),location.origin);

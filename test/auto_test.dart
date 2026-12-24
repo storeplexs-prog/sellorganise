@@ -11,6 +11,7 @@ import 'package:sellorganise/screens/ops_board.dart' show stageOf, dayTotals;
 import 'package:sellorganise/screens/batch_page.dart' show groupBatches, batchOpen;
 import 'package:sellorganise/screens/returns_page.dart' show returnTab;
 import 'package:sellorganise/screens/dashboard_screen.dart' show topSkus;
+import 'package:sellorganise/label_store.dart' show labelKey, labelDaysLeft;
 import 'package:sellorganise/processor.dart';
 import 'package:sellorganise/screens/putaway_page.dart' show putawayTab;
 import 'package:sellorganise/screens/dispatch_page.dart' show toVerify;
@@ -159,5 +160,14 @@ void main() {
     expect(putawayTab({'status': 'RTO', 'received': 'x', 'putaway': 'y'}),
         'Completed');
     expect(putawayTab({'status': 'RTO'}), null);
+  });
+
+  test('saved label search key and days left', () {
+    expect(labelKey(' fmpc 689 '), 'FMPC689');
+    final now = DateTime(2026, 12, 25);
+    expect(
+        labelDaysLeft(
+            DateTime(2026, 12, 15).millisecondsSinceEpoch, now),
+        50);
   });
 }

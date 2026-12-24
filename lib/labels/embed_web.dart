@@ -5,6 +5,7 @@ import 'dart:ui_web' as ui_web;
 
 import 'package:flutter/widgets.dart';
 import '../import_orders.dart';
+import '../label_store.dart';
 
 bool _registered = false;
 
@@ -26,6 +27,9 @@ Widget labelSorterFrame(String url) {
         if (e.origin != html.window.location.origin || d is! String) return;
         try {
           final m = jsonDecode(d);
+          if (m is Map && m['so'] == 'labels') {
+            await saveLabels(m['rows'] as List);
+          }
           if (m is Map && m['so'] == 'orders') {
             await saveLabelOrders(m['rows'] as List);
           }

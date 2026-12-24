@@ -24,6 +24,7 @@ import 'process_screen.dart';
 import 'processor_page.dart';
 import 'putaway_page.dart';
 import 'returns_page.dart';
+import 'saved_labels_page.dart';
 import 'scan_page.dart';
 import 'search.dart';
 import 'settings_screen.dart';
@@ -35,6 +36,7 @@ const appMenu = <(String, IconData, List<String>)>[
   ('Orders', Icons.shopping_bag_outlined, [
     'Shipments', 'Auto Processor', 'All Orders', 'Picklists', 'Manifests', 'Scan & Pack',
     'Pack Verification', 'Dispatch Verification', 'Labels',
+    'Saved Labels',
   ]),
   ('Returns', Icons.assignment_return_outlined, ['Channel Returns', 'Putaway']),
   ('Inventory', Icons.warehouse_outlined, [
@@ -134,6 +136,7 @@ class _HomeShellState extends State<HomeShell> {
           const ScanPage(key: ValueKey('verify'), verify: true),
         'Dispatch Verification' => const DispatchPage(),
         'Labels' => const LabelsScreen(),
+        'Saved Labels' => const SavedLabelsPage(),
         'Channel Returns' => const ReturnsPage(),
         'Putaway' => const PutawayPage(),
         'Order Reports' => const OrderReportsPage(),
