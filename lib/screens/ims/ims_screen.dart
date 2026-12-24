@@ -7,7 +7,9 @@ import '../../data.dart';
 import '../../ims/logic.dart';
 import '../../ims/store.dart';
 import '../../ui.dart';
+import 'bins_page.dart';
 import 'categories_page.dart';
+import 'low_stock_page.dart';
 import 'common.dart';
 import 'inventory_page.dart';
 import 'kit_page.dart';
@@ -160,6 +162,8 @@ class _ImsScreenState extends State<ImsScreen> {
             key: const ValueKey('bundles'), bundles: true, go: _go),
         'Link Channel SKUs' => LinksPage(d, go: _go),
         'Product Category' => CategoriesPage(d),
+        'Bins' => BinsPage(d),
+        'Low Stock' => LowStockPage(d, go: _go),
         'Reports Dashboard' => ReportsPage(d),
         _ => UploadsPage(d, _page, key: ValueKey(_page)),
       };

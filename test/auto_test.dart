@@ -12,6 +12,7 @@ import 'package:sellorganise/screens/batch_page.dart' show groupBatches, batchOp
 import 'package:sellorganise/screens/returns_page.dart' show returnTab;
 import 'package:sellorganise/screens/dashboard_screen.dart' show topSkus;
 import 'package:sellorganise/processor.dart';
+import 'package:sellorganise/screens/putaway_page.dart' show putawayTab;
 import 'package:sellorganise/screens/dispatch_page.dart' show toVerify;
 import 'package:sellorganise/ims/shelf_labels.dart' show shelfLabelsHtml;
 import 'package:sellorganise/screens/api_screen.dart' show channelState;
@@ -151,5 +152,12 @@ void main() {
     final html = shelfLabelsHtml(['A<1', 'Main']);
     expect(html, contains('<svg'));
     expect(html, contains('A&lt;1'));
+  });
+
+  test('putaway tabs', () {
+    expect(putawayTab({'status': 'RTO', 'received': '2026-12-25'}), 'Pending');
+    expect(putawayTab({'status': 'RTO', 'received': 'x', 'putaway': 'y'}),
+        'Completed');
+    expect(putawayTab({'status': 'RTO'}), null);
   });
 }

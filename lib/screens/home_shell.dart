@@ -22,6 +22,7 @@ import 'order_reports_page.dart';
 import 'orders_screen.dart';
 import 'process_screen.dart';
 import 'processor_page.dart';
+import 'putaway_page.dart';
 import 'returns_page.dart';
 import 'scan_page.dart';
 import 'search.dart';
@@ -35,10 +36,10 @@ const appMenu = <(String, IconData, List<String>)>[
     'Shipments', 'Auto Processor', 'All Orders', 'Picklists', 'Manifests', 'Scan & Pack',
     'Pack Verification', 'Dispatch Verification', 'Labels',
   ]),
-  ('Returns', Icons.assignment_return_outlined, ['Channel Returns']),
+  ('Returns', Icons.assignment_return_outlined, ['Channel Returns', 'Putaway']),
   ('Inventory', Icons.warehouse_outlined, [
     'Inventory', 'Update Inventory', 'Inventory Adjustment Logs',
-    'Shelf Mapping', 'Kit Production',
+    'Shelf Mapping', 'Bins', 'Low Stock', 'Kit Production',
   ]),
   ('Products', Icons.sell_outlined,
       ['Products', 'Bundles', 'Link Channel SKUs', 'Product Category']),
@@ -134,6 +135,7 @@ class _HomeShellState extends State<HomeShell> {
         'Dispatch Verification' => const DispatchPage(),
         'Labels' => const LabelsScreen(),
         'Channel Returns' => const ReturnsPage(),
+        'Putaway' => const PutawayPage(),
         'Order Reports' => const OrderReportsPage(),
         'Channels' => me?.isAdmin == true
             ? const ApiScreen(embedded: true)

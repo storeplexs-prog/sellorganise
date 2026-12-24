@@ -37,6 +37,7 @@ class ProcessScreen extends StatefulWidget {
 
 class _ProcessScreenState extends State<ProcessScreen> {
   String _account = allAccounts;
+  String _find = '';
   final _picked = <String>{};
   Map<String, Msku> _masters = const {};
   Map<String, String> _links = const {};
@@ -136,7 +137,12 @@ class _ProcessScreenState extends State<ProcessScreen> {
               builder: (context, docs) {
                 final mine = [
                   for (final d in docs)
-                    if (_account == allAccounts || s(d.data()['account']) == _account) d
+                    if ((_account == allAccounts ||
+                            s(d.data()['account']) == _account) &&
+                        '${s(d.data()['orderId'])} ${s(d.data()['sku'])}'
+                            .toLowerCase()
+                            .contains(_find))
+                      d
                 ]..sort((a, b) => s(a.data()['date']).compareTo(s(b.data()['date'])));
                 return Column(children: [
                   Padding(
@@ -149,6 +155,18 @@ class _ProcessScreenState extends State<ProcessScreen> {
                                 _account = v;
                                 _picked.clear();
                               })),
+                      SizedBox(
+                        width: 220,
+                        child: TextField(
+                          decoration: const InputDecoration(
+                              prefixIcon: Icon(Icons.filter_list),
+                              hintText: 'Filter by SKU or order ID'),
+                          onChanged: (v) => setState(() {
+                            _find = v.trim().toLowerCase();
+                            _picked.clear();
+                          }),
+                        ),
+                      ),
                       SizedBox(
                         width: 260,
                         child: TextField(
