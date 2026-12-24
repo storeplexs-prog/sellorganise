@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'data.dart';
+import 'ims/logic.dart';
 import 'ims/order_logic.dart';
 
 /// Adds new orders and updates the status of known ones.
@@ -94,13 +95,21 @@ Future<int> saveLabelOrders(List<dynamic> found) async {
   return added;
 }
 
+/// What is inside one master SKU, for printing on its label: the items only,
+/// never the product title. Empty when the app has not been told.
+String labelItems(String code, Map<String, dynamic> m) {
+  if (s(m['contents']).isNotEmpty) return s(m['contents']);
+  final parts = Msku.fromMap(code, m).parts;
+  return parts.entries.map((e) => '${e.value} x ${e.key}').join(' + ');
+}
+
 /// Master SKU names and links for the label sorter's packing list.
 Future<Map<String, Object>> labelMasters() async {
   final masters = <String, List<Object>>{};
   for (final d in (await col('masterSkus').get()).docs) {
     final m = d.data();
     final text = s(m['contents']).isNotEmpty ? s(m['contents']) : s(m['name']);
-    masters[d.id] = [text, n(m['locks']), n(m['lights'])];
+    masters[d.id] = [text, n(m['locks']), n(m['lights']), labelItems(d.id, m)];
   }
   final of = <String, String>{};
   for (final d in (await col('listingMap').get()).docs) {
