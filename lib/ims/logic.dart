@@ -773,7 +773,7 @@ Map<String, String>? readListingFile(List<List<List<String>>> sheets) {
       // Shopify writes the title only on the first row of a product.
       final h = t.cell(r, ['handle']);
       final own = t.cell(r, titleCols);
-      if (own.isNotEmpty || h != handle) title = own;
+      if (own.isNotEmpty || h.isEmpty || h != handle) title = own;
       handle = h;
       final cell = t.cell(r, skuCols);
       // Etsy puts the SKUs of all variations in one cell.
