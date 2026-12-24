@@ -250,5 +250,5 @@ Uint8List writeXlsx(List<List<Object?>> rows, {String sheet = 'Sheet1'}) {
           '<cellStyleXfs count="1"><xf/></cellStyleXfs>'
           '<cellXfs count="2"><xf xfId="0"/><xf xfId="0" fontId="1" applyFont="1"/></cellXfs></styleSheet>');
   add('xl/worksheets/sheet1.xml', b.toString());
-  return Uint8List.fromList(ZipEncoder().encode(zip) as List<int>);
+  return Uint8List.fromList(ZipEncoder().encode(zip));
 }

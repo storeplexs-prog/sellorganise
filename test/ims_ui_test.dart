@@ -85,11 +85,14 @@ void main() {
           } else {
             await t.tap(find.byIcon(Icons.menu));
             await t.pumpAndSettle();
-            final tile = find.widgetWithText(ListTile, p).last;
-            await t.scrollUntilVisible(tile, 100,
+            final tile = find.descendant(
+                of: find.byType(BottomSheet),
+                matching: find.widgetWithText(ListTile, p));
+            await t.scrollUntilVisible(tile, 80,
                 scrollable: find.descendant(
                     of: find.byType(BottomSheet),
-                    matching: find.byType(Scrollable)).first);
+                    matching: find.byType(Scrollable)));
+            await t.pumpAndSettle();
             await t.tap(tile);
           }
           await t.pumpAndSettle();
@@ -118,7 +121,10 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Master SKU *'));
     await t.pumpAndSettle();
-    await t.tap(find.widgetWithText(ListTile, 'MS-LOCK1').first);
+    // The list is long: search in it first.
+    await t.enterText(find.widgetWithText(TextField, 'Search'), 'lock1');
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(ListTile, 'MS-LOCK1'));
     await t.pumpAndSettle();
     await t.enterText(find.widgetWithText(TextField, 'Quantity *'), '25');
     await t.tap(find.text('Save'));
