@@ -168,7 +168,8 @@ List<List<String>> readCsv(String text) {
       } else {
         cell.write(c);
       }
-    } else if (c == '"') {
+    } else if (c == '"' && cell.isEmpty) {
+      // Only at the start of a cell: an inch mark (12") is just a letter.
       quoted = true;
     } else if (c == sep) {
       row.add(cell.toString());

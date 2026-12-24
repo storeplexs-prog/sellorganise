@@ -133,8 +133,15 @@ num profitOf(Map<String, dynamic> e) =>
 /// First-time data: accounts, the 7-day plan, known results.
 Future<void> seedIfEmpty() async {
   await fixAccountNames();
+  // Sample data is for a new app only. Deleting it must not bring it back.
+  final flag = col('settings').doc('seed');
+  if ((await flag.get()).data()?['done'] == true) return;
   final acc = await col('accounts').limit(1).get();
-  if (acc.docs.isEmpty) {
+  if (acc.docs.isNotEmpty) {
+    await flag.set({'done': true});
+    return;
+  }
+  {
     final b = db.batch();
     for (var i = 0; i < defaultAccounts.length; i++) {
       b.set(col('accounts').doc(), {'name': defaultAccounts[i], 'order': i});
@@ -195,6 +202,7 @@ Future<void> seedIfEmpty() async {
     });
     await b.commit();
   }
+  await flag.set({'done': true});
 }
 
 // [title, account, date (null = every day), priority, notes]

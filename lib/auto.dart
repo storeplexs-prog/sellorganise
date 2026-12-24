@@ -77,10 +77,15 @@ Future<void> runAutoStock() async {
     } else {
       final note = 'Order ${s(o['orderId'])}';
       final plan = planEntries([
-        step == 'damage'
-            ? Entry(AdjType.stockTransfer, m.code, qty, note: note)
-            : Entry(step == 'out' ? AdjType.remove : AdjType.add, m.code, qty,
-                good: !(step == 'in' && o['damaged'] == true), note: note),
+        // A bundle without its own stock is damaged part by part.
+        if (step == 'damage' && m.isBundle && !m.kit)
+          for (final p in m.parts.entries)
+            Entry(AdjType.stockTransfer, p.key, qty * p.value, note: note)
+        else if (step == 'damage')
+          Entry(AdjType.stockTransfer, m.code, qty, note: note)
+        else
+          Entry(step == 'out' ? AdjType.remove : AdjType.add, m.code, qty,
+              good: !(step == 'in' && o['damaged'] == true), note: note),
       ], all);
       if (plan.errors.isNotEmpty) {
         problems.add('${s(o['orderId'])}: ${plan.errors.first}');

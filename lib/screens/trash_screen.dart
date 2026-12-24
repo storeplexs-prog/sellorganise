@@ -13,6 +13,11 @@ const _kinds = {
   'listingMap': 'Channel SKU',
   'categories': 'Category',
   'accounts': 'Account',
+  'products': 'Product',
+  'shelves': 'Shelf',
+  'stockMoves': 'Stock log',
+  'kitJobs': 'Kit job',
+  'imsUploads': 'Upload history',
 };
 
 class TrashScreen extends StatefulWidget {

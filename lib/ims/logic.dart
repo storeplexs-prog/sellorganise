@@ -750,6 +750,12 @@ class LinkRow {
   return (out, errors);
 }
 
+/// Flipkart reports wrap a SKU as """SKU:abc""".
+String cleanSku(String v) {
+  final t = v.replaceAll('"', '').trim();
+  return t.startsWith('SKU:') ? t.substring(4).trim() : t;
+}
+
 /// A listing file from a seller panel -> channel SKU : product title.
 /// Null when no sheet has a SKU column.
 Map<String, String>? readListingFile(List<List<List<String>>> sheets) {
@@ -778,9 +784,7 @@ Map<String, String>? readListingFile(List<List<List<String>>> sheets) {
       final cell = t.cell(r, skuCols);
       // Etsy puts the SKUs of all variations in one cell.
       for (var sku in etsy ? cell.split(',') : [cell]) {
-        // Flipkart reports wrap it as """SKU:abc""".
-        sku = sku.replaceAll('"', '').trim();
-        if (sku.startsWith('SKU:')) sku = sku.substring(4).trim();
+        sku = cleanSku(sku);
         // The help line under the headings is not a SKU.
         final low = sku.toLowerCase();
         if (sku.isEmpty ||

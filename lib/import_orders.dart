@@ -4,34 +4,98 @@ import 'data.dart';
 import 'ims/logic.dart';
 import 'ims/order_logic.dart';
 
+/// How far an order has got. A file never moves an order backwards.
+const _rank = {
+  'Pending': 0,
+  'Ready to ship': 1,
+  'Shipped': 2,
+  'Delivered': 3,
+  'RTO': 4,
+  'Customer return': 4,
+  'Cancelled': 4,
+};
+
 /// Adds new orders and updates the status of known ones.
 /// Returns (added, updated).
 Future<(int, int)> saveOrders(List<OrderRow> rows, String account) async {
-  final have = <String, DocumentSnapshot<Map<String, dynamic>>>{};
+  // Known order lines, by "order|sku" and by order alone. Files name an order
+  // by its order ID or by the ID of one item.
+  final line = <String, DocumentSnapshot<Map<String, dynamic>>>{};
+  final whole = <String, List<DocumentSnapshot<Map<String, dynamic>>>>{};
   for (final d in (await col('orders').get()).docs) {
-    final id = s(d.data()['orderId']);
-    have['$id|${s(d.data()['sku'])}'.toLowerCase()] = d;
-    have.putIfAbsent(id.toLowerCase(), () => d);
+    final sku = s(d.data()['sku']);
+    for (final id in {s(d.data()['orderId']), s(d.data()['itemId'])}) {
+      if (id.isEmpty) continue;
+      line['$id|$sku'.toLowerCase()] = d;
+      (whole[id.toLowerCase()] ??= []).add(d);
+    }
   }
-  var added = 0, updated = 0, inBatch = 0;
-  var b = db.batch();
-  final fresh = <String>{};
+
+  // Two items with the same SKU in one order become one line.
+  final merged = <String, OrderRow>{};
+  final items = <String>{};
   for (final r in rows) {
     final key = '${r.orderId}|${r.sku}'.toLowerCase();
-    final old = have[key] ?? (r.sku.isEmpty ? have[r.orderId.toLowerCase()] : null);
-    if (old != null) {
-      // An older file must never put a packed order back to Pending.
-      if (r.status == null ||
-          r.status == 'Pending' ||
-          r.status == s(old.data()?['status'])) {
-        continue;
+    final old = merged[key];
+    final newItem =
+        r.itemId.isEmpty || items.add('$key|${r.itemId}'.toLowerCase());
+    if (old == null) {
+      merged[key] = r;
+    } else if (newItem && r.itemId.isNotEmpty) {
+      merged[key] = OrderRow(old.orderId, old.sku, old.qty + r.qty,
+          amount: old.amount == null && r.amount == null
+              ? null
+              : (old.amount ?? 0) + (r.amount ?? 0),
+          date: old.date,
+          status: old.status,
+          itemId: old.itemId);
+    }
+  }
+
+  var added = 0, updated = 0, inBatch = 0;
+  var b = db.batch();
+  Future<void> wrote() async {
+    if (++inBatch < 400) return;
+    await b.commit();
+    b = db.batch();
+    inBatch = 0;
+  }
+
+  final done = <String>{};
+  for (final e in merged.entries) {
+    final r = e.value;
+    final ids = [r.itemId, r.orderId]
+        .where((id) => id.isNotEmpty)
+        .map((id) => id.toLowerCase());
+    var found = <DocumentSnapshot<Map<String, dynamic>>>[
+      for (final id in ids)
+        if (line['$id|${r.sku}'.toLowerCase()] != null)
+          line['$id|${r.sku}'.toLowerCase()]!
+    ].take(1).toList();
+    // A return file without SKUs means the whole order.
+    if (found.isEmpty && r.sku.isEmpty) {
+      for (final id in ids) {
+        if (whole[id] != null) {
+          found = whole[id]!;
+          break;
+        }
       }
-      b.update(old.reference, {'status': r.status});
-      updated++;
+    }
+    if (found.isNotEmpty) {
+      final next = r.status;
+      if (next == null || next == 'Pending') continue;
+      for (final old in found) {
+        final now = s(old.data()?['status']);
+        if (next == now || (_rank[next] ?? 0) < (_rank[now] ?? 0)) continue;
+        if (!done.add(old.id)) continue;
+        b.update(old.reference, {'status': next});
+        updated++;
+        await wrote();
+      }
     } else {
-      if (!fresh.add(key)) continue;
-      b.set(col('orders').doc(Uri.encodeComponent('$account|$key')), {
+      b.set(col('orders').doc(Uri.encodeComponent('$account|${e.key}')), {
         'orderId': r.orderId,
+        if (r.itemId.isNotEmpty) 'itemId': r.itemId,
         'account': account,
         'sku': r.sku,
         'qty': r.qty,
@@ -42,11 +106,7 @@ Future<(int, int)> saveOrders(List<OrderRow> rows, String account) async {
         'createdAt': FieldValue.serverTimestamp(),
       });
       added++;
-    }
-    if (++inBatch == 400) {
-      await b.commit();
-      b = db.batch();
-      inBatch = 0;
+      await wrote();
     }
   }
   if (inBatch > 0) await b.commit();

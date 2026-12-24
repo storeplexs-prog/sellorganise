@@ -59,12 +59,25 @@ AutoResult planAuto(
 
   num qtyOf(Map<String, dynamic> o) => n(o['qty']) <= 0 ? 1 : n(o['qty']);
 
-  final used = <String, num>{};
+  // Stock already promised. A bundle holds the stock of its parts.
+  final blocked = <String, num>{};
+  final own = <String, num>{}; // packed kits promised
+  void reserve(Msku m, num qty) {
+    if (!m.isBundle) {
+      blocked[m.code] = (blocked[m.code] ?? 0) + qty;
+      return;
+    }
+    final free = m.good - (own[m.code] ?? 0);
+    final packed = free <= 0 ? 0 : (free < qty ? free : qty);
+    own[m.code] = (own[m.code] ?? 0) + packed;
+    for (final p in m.parts.entries) {
+      blocked[p.key] = (blocked[p.key] ?? 0) + p.value * (qty - packed);
+    }
+  }
+
   for (final o in orders.values) {
     final m = find(o);
-    if (m != null && s(o['picklist']).isNotEmpty) {
-      used[m.code] = (used[m.code] ?? 0) + qtyOf(o);
-    }
+    if (m != null && s(o['picklist']).isNotEmpty) reserve(m, qtyOf(o));
   }
 
   final waiting = [
@@ -82,17 +95,17 @@ AutoResult planAuto(
       out.held[e.key] = 'SKU not linked';
       continue;
     }
-    final have = sellable(m, masters, const {});
+    final have = sellable(m, masters, blocked);
     if (have == null) {
       out.held[e.key] = 'Stock not counted';
       continue;
     }
     final need = qtyOf(e.value);
-    if (have - (used[m.code] ?? 0) < need) {
+    if (have - (m.isBundle ? own[m.code] ?? 0 : 0) < need) {
       out.held[e.key] = 'Not enough stock';
       continue;
     }
-    used[m.code] = (used[m.code] ?? 0) + need;
+    reserve(m, need);
     out.changes[e.key] = {
       'picklist': picklist,
       'auto': true,

@@ -35,10 +35,17 @@ class SettingsScreen extends StatelessWidget {
       onDelete: doc == null ? null : () => trashDocs([doc.reference]),
     );
     if (out == null) return;
+    final name = '${out['name']}'.trim();
+    if (name.isEmpty) return;
     if (doc == null) {
-      await col('accounts').add({'name': out['name'], 'order': order});
+      final same = await col('accounts').where('name', isEqualTo: name).get();
+      if (same.docs.isNotEmpty) {
+        if (context.mounted) toast(context, '$name is already there');
+        return;
+      }
+      await col('accounts').add({'name': name, 'order': order});
     } else {
-      await renameAccount(s(doc.data()?['name']), '${out['name']}'.trim());
+      await renameAccount(s(doc.data()?['name']), name);
     }
   }
 

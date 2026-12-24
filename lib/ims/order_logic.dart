@@ -11,6 +11,8 @@ String? stockStep(String status, String done, {bool damaged = false}) {
   const leaves = {'Ready to ship', 'Shipped', 'Delivered'};
   const comesBack = {'RTO', 'Customer return', 'Cancelled'};
   if (done == '' && leaves.contains(status)) return 'out';
+  // Came back by mistake (or cancel undone) and then left again.
+  if (done == 'in' && !damaged && leaves.contains(status)) return 'out';
   if (done == 'out' && comesBack.contains(status)) return 'in';
   if (done == 'in' && damaged) return 'damage';
   return null;
@@ -23,10 +25,19 @@ String? mapStatus(String t) {
   if (k.contains('rto')) return 'RTO';
   if (k.contains('return')) return 'Customer return';
   if (k.contains('cancel')) return 'Cancelled';
+  // "Unshipped" has "shipped" in it, but the parcel is still here.
+  if (const ['unshipped', 'notshipped', 'notyetshipped', 'tobeshipped', 'yettoship', 'awaiting']
+      .any(k.contains)) {
+    return 'Pending';
+  }
   if (k.contains('readytoship') || k.contains('readytodispatch') || k == 'packed') {
     return 'Ready to ship';
   }
-  if (k.contains('deliver') && !k.contains('undeliver')) return 'Delivered';
+  if (k.contains('outfordeliver')) return 'Shipped';
+  if (k.contains('fail') || k.contains('undeliver') || k.contains('notdeliver')) {
+    return null;
+  }
+  if (k.contains('deliver')) return 'Delivered';
   if (k.contains('shipped') || k.contains('intransit') || k.contains('dispatched')) {
     return 'Shipped';
   }
@@ -38,16 +49,19 @@ String? mapStatus(String t) {
 
 class OrderRow {
   const OrderRow(this.orderId, this.sku, this.qty,
-      {this.amount, this.date, this.status});
+      {this.amount, this.date, this.status, this.itemId = ''});
   final String orderId, sku;
+
+  /// Flipkart and Amazon also number each item of an order.
+  final String itemId;
   final num qty;
   final num? amount;
   final String? date, status;
 }
 
 const _idCols = [
-  'suborderno', 'suborderid', 'orderitemid', 'orderid', 'amazonorderid',
-  'ordernumber', 'orderno', 'name'
+  'suborderno', 'suborderid', 'orderid', 'amazonorderid', 'ordernumber',
+  'orderno', 'orderitemid', 'name'
 ];
 const _skuCols = ['sku', 'suppliersku', 'sellersku', 'skuid', 'lineitemsku'];
 const _qtyNames = ['quantity', 'qty', 'lineitemquantity', 'quantitypurchased'];
@@ -78,16 +92,34 @@ String? sheetDate(String t) {
   final out = <OrderRow>[];
   final errors = <String>[];
   for (final (row, cells) in t.rows) {
-    final id = t.cell(cells, _idCols).replaceAll("'", '');
+    String clean(String v) => v.replaceAll(RegExp('[\'"]'), '').trim();
+    final id = clean(t.cell(cells, _idCols));
     if (id.isEmpty) {
       errors.add('Row $row: no order ID');
       continue;
     }
     final q = parseNum(t.cell(cells, _qtyNames)) ?? 1;
-    out.add(OrderRow(id, t.cell(cells, _skuCols), q > 0 ? q : 1,
+    out.add(OrderRow(id, cleanSku(t.cell(cells, _skuCols)), q > 0 ? q : 1,
+        itemId: clean(t.cell(cells, const ['orderitemid'])),
         amount: parseNum(t.cell(cells, _amountCols)),
         date: sheetDate(t.cell(cells, _dateCols)),
         status: mapStatus(t.cell(cells, _statusCols))));
   }
   return (out, errors);
+}
+
+/// The order sheet of a file. Reports often start with a help sheet.
+(List<OrderRow>, List<String>) readOrderFile(List<List<List<String>>> sheets) {
+  (List<OrderRow>, List<String>)? best;
+  var score = -1;
+  for (final data in sheets) {
+    final got = readOrderSheet(data);
+    final withSku = got.$1.where((r) => r.sku.isNotEmpty).length;
+    final mine = withSku * 100000 + got.$1.length;
+    if (mine > score) {
+      best = got;
+      score = mine;
+    }
+  }
+  return best ?? (const <OrderRow>[], const ['No "Order ID" column found']);
 }

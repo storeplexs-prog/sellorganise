@@ -241,4 +241,93 @@ void main() {
     expect((await data.col('orders').get()).docs.first['account'],
         'Flipkart (Storeplexs)');
   });
+  test('marketplace status words', () {
+    expect(mapStatus('Unshipped'), 'Pending');
+    expect(mapStatus('Not yet shipped'), 'Pending');
+    expect(mapStatus('Out for delivery'), 'Shipped');
+    expect(mapStatus('Delivery failed'), null);
+    expect(mapStatus('UNDELIVERED'), null);
+    expect(mapStatus('DELIVERED'), 'Delivered');
+    expect(mapStatus('SHIPPED'), 'Shipped');
+    expect(mapStatus('READY_TO_SHIP'), 'Ready to ship');
+  });
+
+  test('cancel undone takes the stock out again', () {
+    expect(stockStep('Shipped', 'in'), 'out');
+    expect(stockStep('Shipped', 'in', damaged: true), 'damage');
+    expect(stockStep('RTO', 'in'), null);
+  });
+
+  test('Flipkart order report: help sheet, wrapped SKU, order and item ID', () {
+    final (rows, _) = readOrderFile([
+      [
+        ['How to read this report']
+      ],
+      [
+        ['order_item_id', 'order_id', 'sku', 'quantity', 'order_item_status'],
+        ['OI:1', 'OD9', '"""SKU:grill-1"""', '1', 'READY_TO_SHIP'],
+        ['OI:2', 'OD9', '"""SKU:grill-1"""', '2', 'READY_TO_SHIP'],
+      ],
+    ]);
+    expect(rows.map((r) => r.orderId), ['OD9', 'OD9']);
+    expect(rows.map((r) => r.itemId), ['OI:1', 'OI:2']);
+    expect(rows.first.sku, 'grill-1');
+  });
+
+  test('order files: items add up, no step back, return of a whole order',
+      () async {
+    data.db = FakeFirebaseFirestore();
+    Future<List<Map<String, dynamic>>> all() async =>
+        [for (final d in (await data.col('orders').get()).docs) d.data()];
+    expect(
+        await saveOrders(const [
+          OrderRow('OD9', 'A', 1, itemId: 'OI:1', status: 'Delivered'),
+          OrderRow('OD9', 'A', 2, itemId: 'OI:2', status: 'Delivered'),
+          OrderRow('OD9', 'B', 1, itemId: 'OI:3', status: 'Delivered'),
+        ], 'F'),
+        (2, 0));
+    expect((await all()).firstWhere((o) => o['sku'] == 'A')['qty'], 3);
+    expect(
+        await saveOrders(
+            const [OrderRow('OD9', 'A', 1, status: 'Shipped')], 'F'),
+        (0, 0));
+    expect(
+        await saveOrders(const [OrderRow('OD9', '', 1, status: 'RTO')], 'F'),
+        (0, 2));
+    expect((await all()).map((o) => o['status']).toSet(), {'RTO'});
+  });
+
+  test('stock promised to a bundle is not promised again as singles', () {
+    final masters = {
+      'ONE': Msku(code: 'ONE', inv: {
+        'Main': {'good': 2, 'bad': 0}
+      }),
+      'TWO': Msku(code: 'TWO', parts: {'ONE': 2}),
+    };
+    final r = planAuto({
+      'a': {'sku': 'TWO', 'qty': 1, 'status': 'Pending', 'date': '1'},
+      'b': {'sku': 'ONE', 'qty': 1, 'status': 'Pending', 'date': '2'},
+    }, masters, {}, const AutoRules(on: true), 'P');
+    expect(r.changes.keys, ['a']);
+    expect(r.held, {'b': 'Not enough stock'});
+  });
+
+  test('deleted sample tasks stay deleted', () async {
+    data.db = FakeFirebaseFirestore();
+    await data.seedIfEmpty();
+    for (final d in (await data.col('tasks').get()).docs) {
+      await d.reference.delete();
+    }
+    await data.seedIfEmpty();
+    expect((await data.col('tasks').get()).docs, isEmpty);
+  });
+
+  test('an inch mark does not swallow the next rows', () {
+    expect(readCsv('sku\ttitle\nA\t12" rack\nB\tpan'), [
+      ['sku', 'title'],
+      ['A', '12" rack'],
+      ['B', 'pan'],
+    ]);
+  });
+
 }

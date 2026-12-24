@@ -242,7 +242,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       if (account == null) return;
       final file = await pickSheet();
       if (file == null || !context.mounted) return;
-      final (rows, errors) = readOrderSheet(readSheet(file.$2));
+      final (rows, errors) = readOrderFile(readSheets(file.$2));
       if (rows.isEmpty) {
         toast(context, errors.isEmpty ? 'No orders in this file' : errors.first);
         return;
