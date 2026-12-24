@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data.dart';
 import '../ui.dart';
+import 'order_detail_page.dart';
 
 /// Search across products and orders. [go] opens a page by its name.
 Future<void> openGlobalSearch(
@@ -25,6 +26,13 @@ Future<void> openGlobalSearch(
     context: context,
     builder: (ctx) {
       var q = '';
+      var typed = '';
+      void openOrder(String id) {
+        Navigator.pop(ctx);
+        Navigator.push(context,
+            MaterialPageRoute(builder: (_) => OrderDetailPage(id)));
+      }
+
       return StatefulBuilder(builder: (ctx, setS) {
         final found = q.isEmpty
             ? <(String, IconData, String, String)>[]
@@ -44,12 +52,26 @@ Future<void> openGlobalSearch(
                   autofocus: true,
                   decoration: const InputDecoration(
                     prefixIcon: Icon(Icons.search),
-                    hintText: 'Search SKUs and order IDs…',
+                    hintText: 'Search SKU, order ID or tracking ID…',
                   ),
-                  onChanged: (v) => setS(() => q = v.trim().toLowerCase()),
+                  onChanged: (v) => setS(() {
+                    typed = v.trim();
+                    q = typed.toLowerCase();
+                  }),
+                  onSubmitted: (v) {
+                    if (v.trim().length >= 8) openOrder(v.trim());
+                  },
                 ),
               ),
               const Divider(height: 1),
+              // A tracking ID is only on the saved label, so offer to look.
+              if (typed.length >= 8)
+                ListTile(
+                  leading: const Icon(Icons.receipt_long_outlined,
+                      color: AppColors.primary),
+                  title: Text('Open order or tracking ID $typed'),
+                  onTap: () => openOrder(typed),
+                ),
               Flexible(
                 child: q.isEmpty
                     ? const Padding(
@@ -74,8 +96,12 @@ Future<void> openGlobalSearch(
                                       overflow: TextOverflow.ellipsis),
                                   subtitle: Text(f.$4),
                                   onTap: () {
-                                    Navigator.pop(ctx);
-                                    go(f.$1);
+                                    if (f.$1 == 'All Orders') {
+                                      openOrder(f.$3);
+                                    } else {
+                                      Navigator.pop(ctx);
+                                      go(f.$1);
+                                    }
                                   },
                                 ),
                             ],

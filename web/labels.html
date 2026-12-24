@@ -206,7 +206,7 @@ async function readOther(platform, pg, items) {
     }
   }
   const box = await inkBox(pg, vp, bottom);
-  return { courier, skus, qty, box, empty: !box };
+  return { courier, skus, qty, box, empty: !box, cut: head && box ? box.bottom - 1 : 0 };
 }
 // Labels are grouped by master SKU; a SKU that is not linked keeps its own name.
 function groupKey(p) {
@@ -221,7 +221,7 @@ const MASTERS={"MS-LOCK1":["1 lock",1,0],"MS-LOCK2":["2 locks",2,0],"MS-LIGHT-MC
 function searchKeys(text) {
   const out = [];
   for (const m of text.toUpperCase().match(/[A-Z0-9][A-Z0-9_-]{9,}/g) || []) {
-    if (m.replace(/\D/g, "").length < 8 || /^\d{2}[A-Z]{5}\d{4}[A-Z]\w{3}$/.test(m)) continue;
+    if (m.replace(/\D/g, "").length < 8 || /^\d{2}-\d{2}-\d{4}$/.test(m) || /^\d{2}[A-Z]{5}\d{4}[A-Z]\w{3}$/.test(m)) continue;
     for (const k of [m, m.replace(/_\d+$/, "")]) if (!out.includes(k)) out.push(k);
   }
   return out.slice(0, 20);
@@ -229,6 +229,18 @@ function searchKeys(text) {
 const orderOf = keys => keys.find(k => /^(OD\d{15,}|\d{3}-\d{7}-\d{7}|\d{15,}_\d+)$/.test(k)) || keys[0] || "";
 async function gzip(bytes) {
   return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+}
+// The invoice: Amazon's own pages, else the part of the page under the label.
+async function invoicePdf(PDFLib, p) {
+  const out = await PDFLib.PDFDocument.create();
+  if (p.invoices) {
+    for (const x of await out.copyPages(p.doc, p.invoices)) out.addPage(x);
+  } else if (p.cut > 40) {
+    const src = p.doc.getPage(p.index), W = src.getWidth();
+    const emb = await out.embedPage(src, { left: 0, right: W, bottom: 0, top: p.cut });
+    out.addPage([W, p.cut]).drawPage(emb, { x: 0, y: 0 });
+  } else return null;
+  return out.save();
 }
 // Each label is kept on its own, compressed, so it can be downloaded again.
 async function keepLabels(PDFLib, pages, size) {
@@ -244,7 +256,13 @@ async function keepLabels(PDFLib, pages, size) {
     if (!keys.length) continue;
     const orderId = orderOf(keys);
     rows.push({ id: p.pf + "_" + orderId, orderId, keys, platform: PLATFORMS[p.pf], sku: p.skus.join(" + "),
-      data: b64(await gzip(await buildGroupPdf(PDFLib, [p], size))) });
+      data: b64(await gzip(await buildGroupPdf(PDFLib, [p], size))), courier: p.courier, qty: p.qty,
+      msku: p.skus.map(mskuOf).filter(Boolean).join(" + "),
+      orderDate: ((p.text.match(/\b(\d{2})[.-](\d{2})[.-](20\d{2})\b/) || []).slice(1).reverse().join("-")),
+      awb: (p.text.match(/FMP[A-Z]\d{8,}/) || [])[0] ||
+        (p.pf === "meesho" ? keys.find(k => k !== orderId && !orderId.startsWith(k)) || "" : "") });
+    const invoice = await invoicePdf(PDFLib, p).catch(() => null);
+    if (invoice) rows[rows.length - 1].invoice = b64(await gzip(invoice));
     if (rows.length === 8) send();
   }
   send();
@@ -262,13 +280,13 @@ function stripLines(p) {
   const out = [];
   for (const sku of p.skus) {
     const m = mskuOf(sku);
-    if (!m) { if (sku !== "Unknown SKU") out.push("SKU: " + sku + (p.qty > 1 ? "  (Qty " + p.qty + ")" : ""), "Not linked to a master SKU"); continue; }
+    if (!m) { if (sku !== "Unknown SKU") out.push("SKU: " + sku + (p.qty > 1 ? " x" + p.qty : "")); continue; }
     const x = MASTERS[m] || [];
     const items = x[3] || x[0] || "";
-    const qty = p.skus.length === 1 && p.qty > 1 ? "  (Qty " + p.qty + ")" : "";
-    out.push("MSKU: " + m + qty, ...(items ? [items] : []));
+    const qty = p.skus.length === 1 && p.qty > 1 ? " x" + p.qty : "";
+    out.push("MSKU: " + m + qty + (items ? " - " + items : ""));
   }
-  return out;
+  return out.length ? [out.join("  |  ")] : out;
 }
 function wrapLines(lines, font, size, width) {
   const out = [];
@@ -289,13 +307,13 @@ async function buildGroupPdf(PDFLib, pages, size) {
   const font = await out.embedFont(PDFLib.StandardFonts.HelveticaBold);
   const write = (page, lines, fs, width) => lines.forEach((t, i) => page.drawText(t, {
     x: Math.max(4, (width - font.widthOfTextAtSize(t, fs)) / 2),
-    y: 5 + (lines.length - 1 - i) * fs * 1.2, size: fs, font }));
+    y: 2.5 + (lines.length - 1 - i) * fs * 1.15, size: fs, font }));
   for (const p of pages) {
     const src = p.doc.getPage(p.index);
     const text = stripLines(p);
     if (size === "a4" && p.pf === "meesho") {
       const [cp] = await out.copyPages(p.doc, [p.index]); out.addPage(cp);
-      write(cp, wrapLines(text, font, 9, cp.getWidth() - 16), 9, cp.getWidth());
+      write(cp, wrapLines(text, font, 7, cp.getWidth() - 16), 7, cp.getWidth());
       continue;
     }
     // The label is never turned: a wide label gets a wide page, so the
@@ -306,13 +324,13 @@ async function buildGroupPdf(PDFLib, pages, size) {
     const to = size === "a4" ? "a4-one" : size;
     let [PW, FULL] = SIZES[to];
     if (to !== "a4-one" && W > H) [PW, FULL] = [FULL, PW];
-    const lines = wrapLines(text, font, 8.5, PW - 10);
-    const strip = lines.length ? lines.length * 8.5 * 1.2 + 8 : 0;
+    const lines = wrapLines(text, font, 6, PW - 8);
+    const strip = lines.length ? lines.length * 6 * 1.15 + 4 : 0;
     const PH = FULL - strip;
     const emb = await out.embedPage(src, b);
     const s = Math.min(PW / W, PH / H), ox = (PW - W * s) / 2, oy = strip + (PH - H * s) / 2;
     const page = out.addPage([PW, FULL]);
-    write(page, lines, 8.5, PW);
+    write(page, lines, 6, PW);
     page.drawPage(emb, {
       x: ox + (turn === 180 || turn === 270 ? W * s : 0), y: oy + (turn === 90 || turn === 180 ? H * s : 0),
       xScale: s, yScale: s, rotate: PDFLib.degrees((360 - turn) % 360) });
@@ -356,11 +374,11 @@ $("run").addEventListener("click",async()=>{
     if(r.invoice){invoices++;
      // Amazon prints the SKU on the invoice that follows its label.
      const last=pages[pages.length-1];
-     if(last&&last.doc===src&&last.pf==="amazon")last.text+=" "+tc.items.map(x=>x.str).join(" ");
+     if(last&&last.doc===src&&last.pf==="amazon"){last.text+=" "+tc.items.map(x=>x.str).join(" ");(last.invoices=last.invoices||[]).push(i-1)}
      if(last&&last.doc===src&&last.pf==="amazon"&&r.skus.length){last.skus=[...new Set(last.skus.concat(r.skus))];last.qty=r.qty}
      continue}
     if(r.empty)continue;
-    pages.push({pf:platform,text:tc.items.map(x=>x.str).join(" "),doc:src,index:i-1,box:r.box,skus:r.skus.filter(s=>s!=="Unknown SKU"),qty:r.qty,courier:r.courier,orderId:r.orderId});
+    pages.push({pf:platform,cut:r.cut!==undefined?r.cut:platform==="meesho"?r.box.bottom:0,text:tc.items.map(x=>x.str).join(" "),doc:src,index:i-1,box:r.box,skus:r.skus.filter(s=>s!=="Unknown SKU"),qty:r.qty,courier:r.courier,orderId:r.orderId});
    }}
   if(!pages.length){prog("No label found in this file.",0);$("run").disabled=false;return}
   for(const p of pages){

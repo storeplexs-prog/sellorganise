@@ -7,6 +7,7 @@ import '../data.dart';
 import '../label_store.dart';
 import '../labels/save.dart';
 import '../widgets.dart';
+import 'order_detail_page.dart';
 
 /// Find an old label by order ID or tracking ID and download it again.
 class SavedLabelsPage extends StatefulWidget {
@@ -78,6 +79,10 @@ class _SavedLabelsPageState extends State<SavedLabelsPage> {
   Widget _row(Map<String, dynamic> m) => Card(
         margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
         child: ListTile(
+          onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                  builder: (_) => OrderDetailPage(s(m['orderId'])))),
           title: Text(s(m['orderId'])),
           subtitle: Text([
             s(m['platform']),

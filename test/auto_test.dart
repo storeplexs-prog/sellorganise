@@ -13,6 +13,7 @@ import 'package:sellorganise/screens/returns_page.dart' show returnTab;
 import 'package:sellorganise/screens/dashboard_screen.dart' show topSkus;
 import 'package:sellorganise/label_store.dart' show labelKey, labelDaysLeft;
 import 'package:sellorganise/processor.dart';
+import 'package:sellorganise/screens/order_detail_page.dart' show orderFacts;
 import 'package:sellorganise/screens/putaway_page.dart' show putawayTab;
 import 'package:sellorganise/screens/dispatch_page.dart' show toVerify;
 import 'package:sellorganise/ims/shelf_labels.dart' show shelfLabelsHtml;
@@ -169,5 +170,17 @@ void main() {
         labelDaysLeft(
             DateTime(2026, 12, 15).millisecondsSinceEpoch, now),
         50);
+  });
+
+  test('order page facts', () {
+    final rows = {
+      for (final (k, v) in orderFacts(
+          {'orderId': 'A1', 'sku': 'X', 'qty': 2}, {'awb': 'T9', 'sku': 'Y'}))
+        k: v
+    };
+    expect(rows['SKU'], 'X');
+    expect(rows['Tracking ID'], 'T9');
+    expect(rows['Quantity'], '2');
+    expect(rows.containsKey('Status'), false);
   });
 }

@@ -31,6 +31,8 @@ Future<int> saveLabels(List<dynamic> rows) async {
     final data = base64Decode(s(x['data']));
     // One database record holds at most 1 MB.
     if (id.isEmpty || data.length > 900000) continue;
+    final invoice =
+        s(x['invoice']).isEmpty ? null : base64Decode(s(x['invoice']));
     batch.set(col('labels').doc(id), {
       'orderId': s(x['orderId']),
       'keys': [for (final k in (x['keys'] as List? ?? const [])) '$k'],
@@ -38,6 +40,11 @@ Future<int> saveLabels(List<dynamic> rows) async {
       'sku': s(x['sku']),
       'at': DateTime.now().millisecondsSinceEpoch,
       'data': Blob(data),
+      if (invoice != null && data.length + invoice.length <= 900000)
+        'invoice': Blob(invoice),
+      for (final f in ['awb', 'courier', 'msku', 'orderDate'])
+        if (s(x[f]).isNotEmpty) f: s(x[f]),
+      'qty': n(x['qty']),
     });
     saved++;
     if (++waiting == 8) {
