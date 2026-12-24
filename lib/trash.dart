@@ -35,6 +35,29 @@ Future<void> trashDocs(Iterable<DocRef> refs,
   }
 }
 
+/// What "Clear inventory & listings" empties. Orders, labels, P&L, tasks and
+/// accounts stay.
+const catalogData = [
+  'masterSkus',
+  'listingMap',
+  'products',
+  'shelves',
+  'stockMoves',
+  'kitJobs',
+  'imsUploads',
+];
+
+/// Moves all inventory and listing data to the bin. Returns how many records.
+Future<int> clearCatalog() async {
+  var count = 0;
+  for (final name in catalogData) {
+    final refs = [for (final d in (await col(name).get()).docs) d.reference];
+    await trashDocs(refs);
+    count += refs.length;
+  }
+  return count;
+}
+
 Future<void> restore(DocumentSnapshot<Map<String, dynamic>> item) async {
   final t = item.data()!;
   final ref = db.doc(s(t['path']));

@@ -1,7 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
 
-import 'master_data.dart';
 
 /// Shared data helpers for SellOrganise.
 FirebaseFirestore db = FirebaseFirestore.instance;
@@ -93,7 +92,7 @@ num profitOf(Map<String, dynamic> e) =>
     n(e['packing']) -
     n(e['ads']);
 
-/// First-time data: accounts, the 7-day plan, known products and known results.
+/// First-time data: accounts, the 7-day plan, known results.
 Future<void> seedIfEmpty() async {
   final acc = await col('accounts').limit(1).get();
   if (acc.docs.isEmpty) {
@@ -118,48 +117,6 @@ Future<void> seedIfEmpty() async {
         'notes': t[4] ?? '',
         'doneDates': <String>[],
         'createdAt': FieldValue.serverTimestamp(),
-      });
-    }
-    await b.commit();
-  }
-
-  final products = await col('products').limit(1).get();
-  if (products.docs.isEmpty) {
-    final b = db.batch();
-    for (final p in _seedProducts) {
-      b.set(col('products').doc(), {
-        'sku': p[0],
-        'name': p[1],
-        'account': p[2],
-        'cost': null,
-        'packing': null,
-        'price': null,
-        'stock': null,
-        'lowStock': 5,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-    }
-    await b.commit();
-  }
-
-  final masters = await col('masterSkus').limit(1).get();
-  if (masters.docs.isEmpty) {
-    final b = db.batch();
-    for (final m in masterSkuSeed) {
-      b.set(col('masterSkus').doc('${m[0]}'), {
-        'code': m[0],
-        'name': m[1],
-        'contents': m[2],
-        'locks': m[3],
-        'lights': m[4],
-        'account': 'Meesho (BALAK BAZAAR)',
-      });
-    }
-    for (final l in listingMapSeed) {
-      b.set(col('listingMap').doc(l[0]), {
-        'sku': l[0],
-        'master': l[1],
-        'account': 'Meesho (BALAK BAZAAR)',
       });
     }
     await b.commit();
@@ -223,13 +180,4 @@ const List<List<String?>> _seedTasks = [
   ['Move Etsy inlay listings to Shopify', 'Shopify (Dreamora Crafts)', '2026-12-21', 'Medium', null],
   ['Check listing health, fix inactive listings', 'Amazon (old account)', '2026-12-21', 'Medium', null],
   ["Check week's sales per account and plan next week", allAccounts, '2026-12-22', 'High', null],
-];
-
-// [sku, name, account]
-const List<List<String>> _seedProducts = [
-  ['BB-CableLock-1', 'Bicycle cable lock with 2 keys (pack of 1)', 'Meesho (BALAK BAZAAR)'],
-  ['BB-CableLockPack-2', 'Cable lock pack of 2', 'Meesho (BALAK BAZAAR)'],
-  ['BB-CableLockPack-2B', '2 steel wire cable locks with 4 keys', 'Meesho (BALAK BAZAAR)'],
-  ['BB-RotiJali-1', 'Roti jali / grill', 'Meesho (BALAK BAZAAR)'],
-  ['BB-CycleTyreLight-1', 'LED tyre valve cap lights (pair of 2)', 'Meesho (BALAK BAZAAR)'],
 ];

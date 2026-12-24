@@ -13,6 +13,19 @@ import 'api_screen.dart';
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
+  Future<void> _clear(BuildContext context) async {
+    final ok = await confirm(context,
+        'Clear all master SKUs, channel SKU links, stock, shelves, kits and upload history? Orders, labels and P&L stay. Cleared records go to the Recycle bin.');
+    if (!ok || !context.mounted) return;
+    toast(context, 'Clearing… keep this page open.');
+    try {
+      final count = await clearCatalog();
+      if (context.mounted) toast(context, 'Cleared $count records.');
+    } catch (e) {
+      if (context.mounted) toast(context, 'Stopped: $e. Press it again.');
+    }
+  }
+
   Future<void> _rename(BuildContext context, Doc? doc, int order) async {
     final out = await showRecordForm(
       context,
@@ -87,6 +100,17 @@ class SettingsScreen extends StatelessWidget {
                     MaterialPageRoute(builder: (_) => const TrashScreen())),
               ),
             ),
+            if (me?.isAdmin == true)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.delete_sweep_outlined,
+                      color: AppColors.red),
+                  title: const Text('Clear inventory & listings'),
+                  subtitle: const Text(
+                      'Master SKUs, channel SKU links, stock and shelves. Orders stay.'),
+                  onTap: () => _clear(context),
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
               child: Row(children: [

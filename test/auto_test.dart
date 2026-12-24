@@ -209,4 +209,15 @@ void main() {
     expect(data.oncePerLine(lines).length, 2);
     expect(dayTotals(lines, '2026-12-25'), (1, 150));
   });
+
+  test('clearing inventory and listings leaves orders', () async {
+    data.db = FakeFirebaseFirestore();
+    await data.col('masterSkus').doc('M1').set({'name': 'a'});
+    await data.col('listingMap').doc('l').set({'sku': 'x', 'master': 'M1'});
+    await data.col('orders').doc('o').set({'orderId': '1'});
+    expect(await clearCatalog(), 2);
+    expect((await data.col('masterSkus').get()).docs, isEmpty);
+    expect((await data.col('orders').get()).docs.length, 1);
+    expect((await data.col('trash').get()).docs.length, 2);
+  });
 }
