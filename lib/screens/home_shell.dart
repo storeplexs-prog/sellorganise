@@ -242,7 +242,7 @@ class _Badges extends StatelessWidget {
   }
 }
 
-/// Floating white side menu for PC.
+/// Floating navy side menu for PC.
 class _Rail extends StatelessWidget {
   const _Rail(
       {required this.index, required this.onSelect, required this.onSettings});
@@ -257,9 +257,8 @@ class _Rail extends StatelessWidget {
       width: 104,
       margin: const EdgeInsets.fromLTRB(14, 14, 0, 14),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: AppColors.border),
-        borderRadius: BorderRadius.circular(24),
+        gradient: AppColors.night,
+        borderRadius: BorderRadius.circular(22),
         boxShadow: AppColors.softShadow,
       ),
       child: _Badges(
@@ -286,12 +285,12 @@ class _Rail extends StatelessWidget {
               onPressed: () => Navigator.push(context,
                   MaterialPageRoute(builder: (_) => const TeamScreen())),
               icon: const Icon(Icons.admin_panel_settings_outlined,
-                  color: AppColors.muted),
+                  color: Colors.white70),
             ),
           IconButton(
             tooltip: 'Settings',
             onPressed: onSettings,
-            icon: const Icon(Icons.tune, color: AppColors.muted),
+            icon: const Icon(Icons.tune, color: Colors.white70),
           ),
           const SizedBox(height: 6),
           Tooltip(
@@ -348,14 +347,14 @@ class _RailItem extends StatelessWidget {
                   duration: const Duration(milliseconds: 260),
                   curve: Curves.easeOutBack,
                   child: Icon(selected ? page.iconOn : page.icon,
-                      color: selected ? Colors.white : AppColors.muted)),
+                      color: selected ? Colors.white : Colors.white70)),
             ),
             const SizedBox(height: 4),
             Text(page.label,
                 style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
-                    color: selected ? Colors.white : AppColors.muted)),
+                    color: selected ? Colors.white : Colors.white70)),
           ]),
         ),
       ),

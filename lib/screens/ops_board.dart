@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../data.dart';
 import '../ui.dart';
-import '../widgets.dart';
 import 'process_screen.dart';
 
 /// Order stages from new to handed over.

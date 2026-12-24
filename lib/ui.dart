@@ -4,14 +4,14 @@ import 'package:flutter/material.dart';
 
 /// SellOrganise look: calm white and cool grey with one deep teal.
 class AppColors {
-  static const ink = Color(0xFF0F2A33);
-  static const ink2 = Color(0xFF173C47);
-  static const primary = Color(0xFF0F766E);
-  static const primaryDark = Color(0xFF115E59);
-  static const accent = Color(0xFF8EE3D6); // on dark
-  static const mint = Color(0xFFE6F4F2);
-  static const bg = Color(0xFFF4F7F9);
-  static const border = Color(0xFFE2E8EE);
+  static const ink = Color(0xFF101828);
+  static const ink2 = Color(0xFF1D2939);
+  static const primary = Color(0xFF2E5BE0);
+  static const primaryDark = Color(0xFF2447B8);
+  static const accent = Color(0xFFA9C1FF); // on dark
+  static const mint = Color(0xFFEBF1FF);
+  static const bg = Color(0xFFF5F6FA);
+  static const border = Color(0xFFE4E7EC);
   static const text = Color(0xFF0F172A);
   static const muted = Color(0xFF64748B);
   static const green = Color(0xFF0F7A55);
@@ -20,15 +20,15 @@ class AppColors {
   static const blue = Color(0xFF2F5FA8);
   static const violet = Color(0xFF6B4FA0);
 
-  /// Teal. Put white text and icons on it.
+  /// Royal blue. Put white text and icons on it.
   static const brand = LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
-      colors: [Color(0xFF14887C), Color(0xFF0F6673)]);
+      colors: [Color(0xFF3A6BF0), Color(0xFF2A4FD0)]);
   static const night = LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
-      colors: [Color(0xFF0C222E), Color(0xFF103A47), Color(0xFF12605E)]);
+      colors: [Color(0xFF0B1634), Color(0xFF152659), Color(0xFF2A47A6)]);
   static const softShadow = [
     BoxShadow(color: Color(0x140F172A), blurRadius: 28, offset: Offset(0, 10)),
   ];
@@ -111,7 +111,7 @@ String channelShort(String account) {
 ThemeData appTheme() {
   const font = 'Jakarta';
   final scheme = ColorScheme.fromSeed(
-    seedColor: const Color(0xFF0F766E),
+    seedColor: const Color(0xFF2E5BE0),
   ).copyWith(
     primary: AppColors.primary,
     onPrimary: Colors.white,
@@ -127,7 +127,7 @@ ThemeData appTheme() {
     surfaceContainerLow: Colors.white,
     surfaceContainer: Colors.white,
     surfaceContainerHigh: Colors.white,
-    surfaceContainerHighest: const Color(0xFFEEF2F5),
+    surfaceContainerHighest: const Color(0xFFEEF0F5),
     surfaceTint: Colors.transparent,
   );
   final radius = BorderRadius.circular(12);
@@ -194,7 +194,7 @@ ThemeData appTheme() {
       floatingLabelStyle: const TextStyle(color: AppColors.primary),
       border: field(AppColors.border),
       enabledBorder: field(AppColors.border),
-      focusedBorder: field(const Color(0xFF0F766E), 1.6),
+      focusedBorder: field(const Color(0xFF2E5BE0), 1.6),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -211,7 +211,7 @@ ThemeData appTheme() {
         backgroundColor: Colors.white,
         textStyle: strong,
         shape: round(12),
-        side: const BorderSide(color: Color(0xFFCBD8DF)),
+        side: const BorderSide(color: Color(0xFFD0D5DD)),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       ),
     ),
@@ -226,7 +226,7 @@ ThemeData appTheme() {
         foregroundColor: AppColors.ink,
         selectedBackgroundColor: AppColors.primary,
         selectedForegroundColor: Colors.white,
-        side: const BorderSide(color: Color(0xFFCBD8DF)),
+        side: const BorderSide(color: Color(0xFFD0D5DD)),
         textStyle: strong,
       ),
     ),
@@ -266,7 +266,7 @@ ThemeData appTheme() {
       fillColor: WidgetStateProperty.resolveWith((s) =>
           s.contains(WidgetState.selected) ? AppColors.primary : null),
       checkColor: const WidgetStatePropertyAll(Colors.white),
-      side: const BorderSide(color: Color(0xFFA8B8C2), width: 1.5),
+      side: const BorderSide(color: Color(0xFFAEB6C4), width: 1.5),
       shape: round(5),
     ),
     switchTheme: SwitchThemeData(
@@ -279,7 +279,7 @@ ThemeData appTheme() {
       trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
     ),
     progressIndicatorTheme:
-        const ProgressIndicatorThemeData(color: Color(0xFF0F766E)),
+        const ProgressIndicatorThemeData(color: Color(0xFF2E5BE0)),
     popupMenuTheme: PopupMenuThemeData(
       color: Colors.white,
       surfaceTintColor: Colors.transparent,
