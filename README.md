@@ -161,6 +161,17 @@ verified email, a valid email code (`otp/{uid}.until` in the future) and an **ac
 
 ---
 
+**IMS tab collections:** `masterSkus/{code}` (`name`, `category`, `shelf`, `active`, `kit`, `cost`, `lowStock`,
+`parts` = bundle part → qty, `inv` = shelf → `good`/`bad` pieces) · `listingMap` (`sku`, `account`, `master`; empty
+master = un-linked) · `stockMoves` (adjustment log) · `shelves` · `categories` (`name`, `gst`) · `kitJobs` · `imsUploads`.
+
+- Screens: `lib/screens/ims/`. Stock rules: `lib/ims/logic.dart`. Saving: `lib/ims/store.dart`. Excel: `lib/ims/xlsx.dart`.
+- A bundle's stock is worked out from its parts; only packed kits (Kit Production) have their own.
+- Change stock only through `planEntries` / `planKit` + `saveChanges`, so the log stays complete.
+- Pushing any branch except `main` runs the tests in `test/` without releasing anything.
+
+---
+
 ## 7. Web addresses and hosting
 
 - `app.sellorganise.online` → GitHub Pages of this repo (CNAME in Hostinger DNS → storeplexs-prog.github.io).
