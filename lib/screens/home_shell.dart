@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../auto.dart';
 import '../data.dart';
+import '../processor.dart';
 import '../team.dart';
 import '../ui.dart';
 import '../update_check.dart';
@@ -16,6 +17,7 @@ import 'labels_screen.dart';
 import 'order_reports_page.dart';
 import 'orders_screen.dart';
 import 'process_screen.dart';
+import 'processor_page.dart';
 import 'returns_page.dart';
 import 'scan_page.dart';
 import 'search.dart';
@@ -26,7 +28,7 @@ import 'team_screen.dart';
 const appMenu = <(String, IconData, List<String>)>[
   ('Dashboard', Icons.space_dashboard_outlined, ['Dashboard']),
   ('Orders', Icons.shopping_bag_outlined, [
-    'Shipments', 'All Orders', 'Picklists', 'Manifests', 'Scan & Pack',
+    'Shipments', 'Auto Processor', 'All Orders', 'Picklists', 'Manifests', 'Scan & Pack',
     'Pack Verification', 'Labels',
   ]),
   ('Returns', Icons.assignment_return_outlined, ['Channel Returns']),
@@ -53,11 +55,13 @@ class _HomeShellState extends State<HomeShell> {
   String _page = 'Dashboard';
   String _open = 'Dashboard';
   final _auto = AutoStock();
+  final _processor = AutoProcessor();
   VoidCallback? _stopUpdates;
 
   @override
   void dispose() {
     _auto.stop();
+    _processor.stop();
     _stopUpdates?.call();
     super.dispose();
   }
@@ -66,7 +70,10 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     seedIfEmpty().then((_) {
-      if (mounted) _auto.start();
+      if (mounted) {
+        _auto.start();
+        _processor.start();
+      }
     }).catchError((Object e) {
       debugPrint('Seed failed: $e');
     });
@@ -88,6 +95,7 @@ class _HomeShellState extends State<HomeShell> {
   Widget _body() => switch (_page) {
         'Dashboard' => DashboardScreen(onOpen: _go),
         'Shipments' => const ProcessScreen(embedded: true),
+        'Auto Processor' => const ProcessorPage(),
         'All Orders' => const OrdersScreen(),
         'Picklists' => const BatchPage(key: ValueKey('pick'), manifests: false),
         'Manifests' => const BatchPage(key: ValueKey('man'), manifests: true),
@@ -104,7 +112,7 @@ class _HomeShellState extends State<HomeShell> {
       };
 
   Widget _menu({bool drawer = false}) => Material(
-        color: Colors.white,
+        color: AppColors.ink,
         child: SafeArea(
           child: ListView(padding: const EdgeInsets.all(12), children: [
             const Padding(
@@ -113,8 +121,10 @@ class _HomeShellState extends State<HomeShell> {
                 LogoMark(size: 34),
                 SizedBox(width: 10),
                 Text('SellOrganise',
-                    style:
-                        TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800)),
               ]),
             ),
             for (final (group, icon, pages) in appMenu) ...[
@@ -153,6 +163,9 @@ class _HomeShellState extends State<HomeShell> {
           ]),
         ),
       );
+
+  /// The menu group of the open page.
+  String get _crumb => appMenu.firstWhere((g) => g.$3.contains(_page)).$1;
 
   Widget _account() {
     final email = FirebaseAuth.instance.currentUser?.email;
@@ -214,25 +227,32 @@ class _HomeShellState extends State<HomeShell> {
           }
           return Scaffold(
             body: Row(children: [
-              Container(
-                width: 240,
-                decoration: const BoxDecoration(
-                    border:
-                        Border(right: BorderSide(color: AppColors.border))),
-                child: _menu(),
-              ),
+              SizedBox(width: 236, child: _menu()),
               Expanded(
                 child: Column(children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+                  Container(
+                    decoration: const BoxDecoration(
+                        color: Colors.white,
+                        border: Border(
+                            bottom: BorderSide(color: AppColors.border))),
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
                     child: Row(children: [
                       Expanded(
-                        child: Text(_page,
-                            style: const TextStyle(
-                                letterSpacing: -0.5,
-                                fontSize: 24,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.text)),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (_crumb != _page)
+                                Text(_crumb,
+                                    style: const TextStyle(
+                                        fontSize: 11.5,
+                                        color: AppColors.muted)),
+                              Text(_page,
+                                  style: const TextStyle(
+                                      letterSpacing: -0.3,
+                                      fontSize: 19,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.text)),
+                            ]),
                       ),
                       OutlinedButton.icon(
                         onPressed: _search,
@@ -273,10 +293,10 @@ class _MenuTile extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: Material(
-          color: selected ? AppColors.mint : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
+          color: selected ? AppColors.primary : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
           child: InkWell(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(8),
             onTap: () {
               onTap();
               // Lets an open drawer show the group that was just opened.
@@ -289,7 +309,7 @@ class _MenuTile extends StatelessWidget {
                 if (icon != null) ...[
                   Icon(icon,
                       size: 20,
-                      color: selected ? AppColors.primary : AppColors.muted),
+                      color: selected ? Colors.white : Colors.white60),
                   const SizedBox(width: 12),
                 ],
                 Expanded(
@@ -298,13 +318,11 @@ class _MenuTile extends StatelessWidget {
                           fontSize: icon == null ? 13.5 : 14.5,
                           fontWeight:
                               selected ? FontWeight.w800 : FontWeight.w600,
-                          color: selected
-                              ? AppColors.primaryDark
-                              : AppColors.text)),
+                          color: selected ? Colors.white : Colors.white70)),
                 ),
                 if (open != null)
                   Icon(open! ? Icons.expand_less : Icons.expand_more,
-                      size: 18, color: AppColors.muted),
+                      size: 18, color: Colors.white38),
               ]),
             ),
           ),

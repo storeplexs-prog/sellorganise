@@ -59,25 +59,44 @@ class OpsBoard extends StatelessWidget {
       LayoutBuilder(builder: (context, box) {
         final w = box.maxWidth >= 600 ? (box.maxWidth - 12) / 2 : box.maxWidth;
         return Wrap(spacing: 12, runSpacing: 12, children: [
-          SizedBox(width: w, child: _Today('Today\'s revenue', t.$2, y.$2, rs)),
           SizedBox(
               width: w,
-              child: _Today('Today\'s orders', t.$1, y.$1,
-                  (v) => v.toStringAsFixed(0))),
+              child: _Today('Today\'s revenue', Icons.currency_rupee,
+                  AppColors.green, t.$2, y.$2, rs)),
+          SizedBox(
+              width: w,
+              child: _Today('Today\'s orders', Icons.shopping_bag_outlined,
+                  AppColors.primary, t.$1, y.$1, (v) => v.toStringAsFixed(0))),
         ]);
       }),
       const SizedBox(height: 12),
       AppCard(
         title: 'Fulfilment',
         subtitle: 'Tap a stage to work on it',
-        child: Wrap(spacing: 10, runSpacing: 10, children: [
-          for (final (i, st) in stages.take(4).indexed)
-            _Stage(st, waiting[st] ?? 0, () {
-              Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => ProcessScreen(initial: i)));
-            }),
+        child: Row(children: [
+          for (final (i, st) in stages.take(4).indexed) ...[
+            if (i > 0) const SizedBox(width: 10),
+            Expanded(
+              child: _Stage(st, waiting[st] ?? 0, () {
+                Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => ProcessScreen(initial: i)));
+              }),
+            ),
+          ],
+        ]),
+      ),
+      const SizedBox(height: 12),
+      AppCard(
+        title: 'Orders',
+        subtitle: 'Last 7 days',
+        child: _Week([
+          for (var i = 6; i >= 0; i--)
+            (
+              '${now.subtract(Duration(days: i)).day}',
+              dayTotals(orders, ymd(now.subtract(Duration(days: i)))).$1
+            )
         ]),
       ),
       if (rows.isNotEmpty) ...[
@@ -96,36 +115,104 @@ class OpsBoard extends StatelessWidget {
 
 /// A number that counts up when it appears.
 class _Today extends StatelessWidget {
-  const _Today(this.label, this.value, this.before, this.format);
+  const _Today(
+      this.label, this.icon, this.color, this.value, this.before, this.format);
   final String label;
+  final IconData icon;
+  final Color color;
   final num value, before;
   final String Function(num) format;
 
   @override
   Widget build(BuildContext context) {
     final up = value >= before;
+    final trend = up ? AppColors.green : AppColors.red;
     return HoverLift(
       child: AppCard(
-        padding: const EdgeInsets.all(18),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, style: const TextStyle(color: AppColors.muted)),
-          Row(children: [
-            TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: value.toDouble()),
-              duration: const Duration(milliseconds: 900),
-              curve: Curves.easeOutCubic,
-              builder: (_, v, __) => Text(format(v.round()),
+        padding: const EdgeInsets.all(16),
+        child: Row(children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10)),
+            child: Icon(icon, color: color),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(label.toUpperCase(),
                   style: const TextStyle(
-                      fontSize: 28, fontWeight: FontWeight.w800)),
-            ),
-            const SizedBox(width: 8),
-            Icon(up ? Icons.trending_up : Icons.trending_down,
-                color: up ? AppColors.green : AppColors.red),
-          ]),
-          Text('Yesterday ${format(before)}',
-              style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                      fontSize: 11,
+                      letterSpacing: 0.8,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.muted)),
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: value.toDouble()),
+                duration: const Duration(milliseconds: 900),
+                curve: Curves.easeOutCubic,
+                builder: (_, v, __) => Text(format(v.round()),
+                    style: const TextStyle(
+                        fontSize: 26, fontWeight: FontWeight.w800)),
+              ),
+              Row(children: [
+                Icon(up ? Icons.arrow_upward : Icons.arrow_downward,
+                    size: 13, color: trend),
+                const SizedBox(width: 3),
+                Flexible(
+                  child: Text('Yesterday ${format(before)}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 12, color: AppColors.muted)),
+                ),
+              ]),
+            ]),
+          ),
         ]),
       ),
+    );
+  }
+}
+
+/// Upright bars, one per day.
+class _Week extends StatelessWidget {
+  const _Week(this.days);
+  final List<(String, num)> days;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = days.fold<num>(1, (a, d) => d.$2 > a ? d.$2 : a);
+    return SizedBox(
+      height: 150,
+      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        for (final (label, v) in days)
+          Expanded(
+            child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+              Text(v.toStringAsFixed(0),
+                  style: const TextStyle(
+                      fontSize: 11, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: (v / top).toDouble()),
+                duration: const Duration(milliseconds: 700),
+                curve: Curves.easeOutCubic,
+                builder: (_, h, __) => Container(
+                  height: 4 + 100 * h,
+                  margin: const EdgeInsets.symmetric(horizontal: 8),
+                  decoration: BoxDecoration(
+                      gradient: AppColors.brand,
+                      borderRadius: BorderRadius.circular(4)),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(label,
+                  style:
+                      const TextStyle(fontSize: 11, color: AppColors.muted)),
+            ]),
+          ),
+      ]),
     );
   }
 }
@@ -137,30 +224,30 @@ class _Stage extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => HoverLift(
-        child: Material(
-          color: count > 0 ? AppColors.mint : AppColors.bg,
-          borderRadius: BorderRadius.circular(14),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: onTap,
-            child: SizedBox(
-              width: 132,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                child: Column(children: [
-                  Text('$count',
-                      style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w800,
-                          color: count > 0 ? AppColors.primary : AppColors.muted)),
-                  Text(label,
-                      style: const TextStyle(
-                          fontSize: 12.5, fontWeight: FontWeight.w600)),
-                ]),
-              ),
-            ),
-          ),
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        child: Container(
+          decoration: BoxDecoration(
+              border: Border(
+                  top: BorderSide(
+                      width: 3,
+                      color:
+                          count > 0 ? AppColors.primary : AppColors.border))),
+          padding: const EdgeInsets.only(top: 10, bottom: 4),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('$count',
+                style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: count > 0 ? AppColors.text : AppColors.muted)),
+            Text(label,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.muted)),
+          ]),
         ),
       );
 }

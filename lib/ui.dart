@@ -4,14 +4,14 @@ import 'package:flutter/material.dart';
 
 /// SellOrganise look: calm white and cool grey with one deep teal.
 class AppColors {
-  static const ink = Color(0xFF17132B);
-  static const ink2 = Color(0xFF241E42);
-  static const primary = Color(0xFF6741D9);
-  static const primaryDark = Color(0xFF5231B5);
-  static const accent = Color(0xFFC9B8FF); // on dark
-  static const mint = Color(0xFFF1EDFD);
-  static const bg = Color(0xFFF7F6FB);
-  static const border = Color(0xFFE4E7EC);
+  static const ink = Color(0xFF0F172A);
+  static const ink2 = Color(0xFF1E293B);
+  static const primary = Color(0xFF1E5EFF);
+  static const primaryDark = Color(0xFF1546C4);
+  static const accent = Color(0xFF9DB8FF); // on dark
+  static const mint = Color(0xFFEAF1FF);
+  static const bg = Color(0xFFF3F5F9);
+  static const border = Color(0xFFE3E8EF);
   static const text = Color(0xFF0F172A);
   static const muted = Color(0xFF64748B);
   static const green = Color(0xFF0F7A55);
@@ -20,17 +20,17 @@ class AppColors {
   static const blue = Color(0xFF2F5FA8);
   static const violet = Color(0xFF6B4FA0);
 
-  /// Violet. Put white text and icons on it.
+  /// Blue. Put white text and icons on it.
   static const brand = LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
-      colors: [Color(0xFF7950F2), Color(0xFF5F3DC4)]);
+      colors: [Color(0xFF2F6BFF), Color(0xFF1A4FD6)]);
   static const night = LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
-      colors: [Color(0xFF17132B), Color(0xFF2B2154), Color(0xFF4C3796)]);
+      colors: [Color(0xFF0F172A), Color(0xFF13203B), Color(0xFF1D3461)]);
   static const softShadow = [
-    BoxShadow(color: Color(0x140F172A), blurRadius: 28, offset: Offset(0, 10)),
+    BoxShadow(color: Color(0x140F172A), blurRadius: 12, offset: Offset(0, 3)),
   ];
 }
 
@@ -111,7 +111,7 @@ String channelShort(String account) {
 ThemeData appTheme() {
   const font = 'Jakarta';
   final scheme = ColorScheme.fromSeed(
-    seedColor: const Color(0xFF6741D9),
+    seedColor: const Color(0xFF1E5EFF),
   ).copyWith(
     primary: AppColors.primary,
     onPrimary: Colors.white,
@@ -130,7 +130,7 @@ ThemeData appTheme() {
     surfaceContainerHighest: const Color(0xFFEEF0F5),
     surfaceTint: Colors.transparent,
   );
-  final radius = BorderRadius.circular(12);
+  final radius = BorderRadius.circular(8);
   RoundedRectangleBorder round(double r, {Color? line}) =>
       RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(r),
@@ -172,9 +172,9 @@ ThemeData appTheme() {
       color: Colors.white,
       surfaceTintColor: Colors.transparent,
       shadowColor: const Color(0x140F172A),
-      elevation: 2,
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      shape: round(16, line: AppColors.border),
+      elevation: 0,
+      margin: const EdgeInsets.symmetric(vertical: 5),
+      shape: round(10, line: AppColors.border),
     ),
     listTileTheme: const ListTileThemeData(
       iconColor: AppColors.primary,
@@ -194,15 +194,15 @@ ThemeData appTheme() {
       floatingLabelStyle: const TextStyle(color: AppColors.primary),
       border: field(AppColors.border),
       enabledBorder: field(AppColors.border),
-      focusedBorder: field(const Color(0xFF6741D9), 1.6),
+      focusedBorder: field(const Color(0xFF1E5EFF), 1.6),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         textStyle: strong,
-        shape: round(12),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        shape: round(8),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -210,9 +210,9 @@ ThemeData appTheme() {
         foregroundColor: AppColors.ink,
         backgroundColor: Colors.white,
         textStyle: strong,
-        shape: round(12),
+        shape: round(8),
         side: const BorderSide(color: Color(0xFFD0D5DD)),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
@@ -234,7 +234,7 @@ ThemeData appTheme() {
       backgroundColor: AppColors.primary,
       foregroundColor: Colors.white,
       extendedTextStyle: strong,
-      shape: round(16),
+      shape: round(10),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: Colors.white,
@@ -279,7 +279,7 @@ ThemeData appTheme() {
       trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
     ),
     progressIndicatorTheme:
-        const ProgressIndicatorThemeData(color: Color(0xFF6741D9)),
+        const ProgressIndicatorThemeData(color: Color(0xFF1E5EFF)),
     popupMenuTheme: PopupMenuThemeData(
       color: Colors.white,
       surfaceTintColor: Colors.transparent,
@@ -297,12 +297,12 @@ ThemeData appTheme() {
       behavior: SnackBarBehavior.floating,
       contentTextStyle: const TextStyle(fontFamily: font, color: Colors.white),
       actionTextColor: AppColors.accent,
-      shape: round(12),
+      shape: round(8),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
-      shape: round(20, line: AppColors.border),
+      shape: round(14, line: AppColors.border),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: Colors.white,

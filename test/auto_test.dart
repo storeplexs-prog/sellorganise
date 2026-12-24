@@ -11,6 +11,8 @@ import 'package:sellorganise/screens/ops_board.dart' show stageOf, dayTotals;
 import 'package:sellorganise/screens/batch_page.dart' show groupBatches, batchOpen;
 import 'package:sellorganise/screens/returns_page.dart' show returnTab;
 import 'package:sellorganise/screens/dashboard_screen.dart' show topSkus;
+import 'package:sellorganise/processor.dart';
+import 'package:sellorganise/ims/logic.dart' show Msku;
 
 void main() {
   setUp(() => data.db = FakeFirebaseFirestore());
@@ -100,5 +102,23 @@ void main() {
       {'sku': 'A', 'date': '2026-12-25', 'amount': 10},
       {'sku': 'A', 'date': '2026-01-01', 'amount': 10},
     ], 7, DateTime(2026, 12, 25)), [('A', 1, 10)]);
+  });
+
+  test('auto processor keeps stock and account rules', () {
+    final masters = {
+      'A': Msku.fromMap('A', {'inv': {'Main': {'good': 1, 'bad': 0}}, 'counted': true})
+    };
+    final orders = <String, Map<String, dynamic>>{
+      '1': {'sku': 'A', 'status': 'Pending', 'date': '1', 'qty': 1},
+      '2': {'sku': 'A', 'status': 'Pending', 'date': '2', 'qty': 1},
+      '3': {'sku': 'Z', 'status': 'Pending', 'date': '3'},
+    };
+    final r = planAuto(orders, masters, {}, const AutoRules(on: true), 'P');
+    expect(r.changes.keys, ['1']);
+    expect(r.changes['1'], {'picklist': 'P', 'auto': true});
+    expect(r.held, {'2': 'Not enough stock', '3': 'SKU not linked'});
+    final packed = planAuto(
+        orders, masters, {}, const AutoRules(on: true, pack: true), 'P');
+    expect(packed.changes['1']!['status'], 'Ready to ship');
   });
 }
