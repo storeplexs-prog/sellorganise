@@ -131,6 +131,16 @@ class _ApiScreenState extends State<ApiScreen> {
     });
   }
 
+  Future<void> _rename(String account) async {
+    final out = await showRecordForm(context,
+        title: 'Change account name',
+        fields: const [FieldSpec('name', 'Account name', required: true)],
+        initial: {'name': account});
+    if (out == null) return;
+    await renameAccount(account, '${out['name']}'.trim());
+    if (mounted) toast(context, 'Name changed');
+  }
+
   Future<void> _add([String? account]) async {
     final note = await showDialog<String>(
         context: context, builder: (_) => _AddDialog(account: account));
@@ -212,7 +222,10 @@ class _ApiScreenState extends State<ApiScreen> {
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
           Pill(label, color),
           if (portal == null) ...[
-            const SizedBox(width: 8),
+            IconButton(
+                tooltip: 'Change name',
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: () => _rename(account)),
             OutlinedButton(
                 onPressed: () => _add(account),
                 child: const Text('Add details')),

@@ -38,7 +38,7 @@ class SettingsScreen extends StatelessWidget {
     if (doc == null) {
       await col('accounts').add({'name': out['name'], 'order': order});
     } else {
-      await doc.reference.update({'name': out['name']});
+      await renameAccount(s(doc.data()?['name']), '${out['name']}'.trim());
     }
   }
 

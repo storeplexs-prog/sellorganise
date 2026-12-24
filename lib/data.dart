@@ -82,6 +82,23 @@ List<Map<String, dynamic>> oncePerLine(Iterable<Map<String, dynamic>> lines) {
   ];
 }
 
+/// Renames an account everywhere it is written, so its orders and links stay
+/// with it.
+Future<void> renameAccount(String from, String to) async {
+  if (from == to || from.isEmpty || to.isEmpty) return;
+  for (final name in ['orders', 'listingMap', 'pnl', 'tasks', 'accounts']) {
+    final field = name == 'accounts' ? 'name' : 'account';
+    final docs = (await col(name).where(field, isEqualTo: from).get()).docs;
+    for (var i = 0; i < docs.length; i += 400) {
+      final b = db.batch();
+      for (final d in docs.skip(i).take(400)) {
+        b.update(d.reference, {field: to});
+      }
+      await b.commit();
+    }
+  }
+}
+
 /// Profit for one sales & P&L entry.
 num profitOf(Map<String, dynamic> e) =>
     n(e['sales']) -

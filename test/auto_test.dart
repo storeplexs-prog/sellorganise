@@ -220,4 +220,13 @@ void main() {
     expect((await data.col('orders').get()).docs.length, 1);
     expect((await data.col('trash').get()).docs.length, 2);
   });
+
+  test('renaming an account takes its orders with it', () async {
+    data.db = FakeFirebaseFirestore();
+    await data.col('accounts').add({'name': 'Amazon (old account)'});
+    await data.col('orders').add({'account': 'Amazon (old account)'});
+    await data.renameAccount('Amazon (old account)', 'Amazon (X)');
+    expect((await data.col('orders').get()).docs.first['account'], 'Amazon (X)');
+    expect((await data.col('accounts').get()).docs.first['name'], 'Amazon (X)');
+  });
 }
