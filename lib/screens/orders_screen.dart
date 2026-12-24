@@ -11,6 +11,7 @@ import '../trash.dart';
 import '../import_orders.dart';
 import '../ims/order_logic.dart';
 import '../ims/xlsx.dart';
+import 'process_screen.dart';
 
 List<FieldSpec> orderFields(List<String> accounts) => [
       const FieldSpec('orderId', 'Order / sub-order ID', required: true),
@@ -119,6 +120,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
                       onChanged: (v) => setState(() => _account = v),
                     ),
                     FilledButton.icon(
+                        onPressed: () => Navigator.push(context,
+                            MaterialPageRoute(builder: (_) => const ProcessScreen())),
+                        icon: const Icon(Icons.inventory_2_outlined, size: 18),
+                        label: const Text('Process orders')),
+                    OutlinedButton.icon(
                         onPressed: () => _upload(context, accounts),
                         icon: const Icon(Icons.upload_file, size: 18),
                         label: const Text('Upload orders / returns')),

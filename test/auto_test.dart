@@ -6,6 +6,7 @@ import 'package:sellorganise/data.dart' as data;
 import 'package:sellorganise/ims/order_logic.dart';
 import 'package:sellorganise/import_orders.dart';
 import 'package:sellorganise/trash.dart';
+import 'package:sellorganise/screens/process_screen.dart' show pickList;
 
 void main() {
   setUp(() => data.db = FakeFirebaseFirestore());
@@ -60,5 +61,13 @@ void main() {
     await restore((await data.col('trash').get()).docs.single);
     expect((await ref.get()).data()!['title'], 'Pack');
     expect((await data.col('trash').get()).docs, isEmpty);
+  });
+
+  test('pick list adds up pieces by SKU', () {
+    expect(pickList([
+      {'sku': 'A', 'qty': 1},
+      {'sku': 'B', 'qty': 5},
+      {'sku': 'A', 'qty': 2},
+    ]), [('B', 5, 1), ('A', 3, 2)]);
   });
 }
