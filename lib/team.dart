@@ -85,10 +85,10 @@ Future<String> createMember({
     'createdAt': FieldValue.serverTimestamp(),
     'addedBy': FirebaseAuth.instance.currentUser?.email,
   });
-  // Welcome email with set-password link, from sellorganise@gmail.com.
+  // Welcome email with set-password link, from support@sellorganise.online.
   final r = await mailService({'action': 'invite', 'email': e, 'name': name.trim()});
   note += r['ok'] == true
-      ? ' Welcome email sent to $e from sellorganise@gmail.com.'
+      ? ' Welcome email sent to $e from support@sellorganise.online.'
       : ' Welcome email failed: ${r['error']}';
   return note;
 }

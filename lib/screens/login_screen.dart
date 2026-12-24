@@ -90,7 +90,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           {'action': 'reset', 'email': _email.text.trim()},
                           withToken: false);
                       setState(() => _msg = r['ok'] == true
-                          ? 'If this email has a login, a reset link was sent from sellorganise@gmail.com.'
+                          ? 'If this email has a login, a reset link was sent from support@sellorganise.online.'
                           : '${r['error']}');
                     }),
             child: const Text('Forgot password?'),

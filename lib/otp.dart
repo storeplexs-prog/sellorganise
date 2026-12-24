@@ -53,7 +53,7 @@ Future<bool> otpStillValid() async {
   }
 }
 
-/// Enter the 6-digit code emailed from sellorganise@gmail.com.
+/// Enter the 6-digit code emailed from support@sellorganise.online.
 class OtpScreen extends StatefulWidget {
   const OtpScreen({super.key, required this.onDone});
   final VoidCallback onDone;
@@ -156,7 +156,7 @@ class _OtpScreenState extends State<OtpScreen> {
                             fontSize: 22, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 6),
                     Text(
-                        'We emailed a 6-digit code to $_email from sellorganise@gmail.com.',
+                        'We emailed a 6-digit code to $_email from support@sellorganise.online.',
                         style: const TextStyle(color: AppColors.muted)),
                     const SizedBox(height: 20),
                     TextField(

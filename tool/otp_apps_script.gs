@@ -191,10 +191,10 @@ function invite_(user, req) {
   mail_({
     to: email,
     subject: 'Welcome to SellOrganise: set up your login',
-    text: 'Welcome to SellOrganise. ' + user.email + ' added you to the team. Set your password: ' + link +
+    text: 'Welcome to SellOrganise. You have been added to the team. Set your password: ' + link +
       '\nThen open ' + APP_URL,
     htmlBody: page_('Set your password to start using SellOrganise.', 'Welcome' + (name ? ', ' + name : ' to SellOrganise'),
-      p_('<b>' + esc_(user.email) + '</b> has added you to their SellOrganise team. You can now work on orders, packing, returns and stock.') +
+      p_('You have been added to the SellOrganise team. You can now work on orders, packing, returns and stock.') +
       step_('1. Set your password') +
       button_(link, 'Set my password') +
       p_('Your login email is <b>' + esc_(email) + '</b>.') +
