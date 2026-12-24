@@ -67,7 +67,7 @@ class _ReturnsPageState extends State<ReturnsPage> {
                   for (final t in returnTabs)
                     Tab(
                         text:
-                            '$t (${docs.where((d) => returnTab(d.data()) == t).length})')
+                            '$t (${orderCount(docs.map((d) => d.data()).where((o) => returnTab(o) == t))})')
                 ]),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),

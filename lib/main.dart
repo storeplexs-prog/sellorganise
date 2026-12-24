@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import 'firebase_options.dart';
@@ -26,6 +27,9 @@ class SellOrganiseApp extends StatelessWidget {
       title: 'SellOrganise',
       debugShowCheckedModeBanner: false,
       theme: appTheme(),
+      // On the PC, lists can also be dragged with the mouse or touchpad.
+      scrollBehavior: const MaterialScrollBehavior()
+          .copyWith(dragDevices: PointerDeviceKind.values.toSet()),
       home: StreamBuilder<User?>(
         // userChanges also fires after reload(), so a verified email opens the app.
         stream: FirebaseAuth.instance.userChanges(),

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
@@ -73,6 +74,11 @@ class _AppLabelsState extends State<_AppLabels>
     }
     return Stack(children: [
       InAppWebView(
+        // Swipes scroll the sorter page, not the screen around it.
+        gestureRecognizers: {
+          Factory<VerticalDragGestureRecognizer>(
+              () => VerticalDragGestureRecognizer()),
+        },
         initialUrlRequest: URLRequest(url: WebUri(labelSorterUrl)),
         initialSettings: InAppWebViewSettings(
           javaScriptEnabled: true,

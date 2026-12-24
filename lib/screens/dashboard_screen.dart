@@ -14,19 +14,19 @@ import 'ops_board.dart';
 List<(String, int, num)> topSkus(
     Iterable<Map<String, dynamic>> orders, int days, DateTime now) {
   final from = ymd(now.subtract(Duration(days: days - 1)));
-  final count = <String, int>{};
+  final of = <String, List<Map<String, dynamic>>>{};
   final money = <String, num>{};
-  for (final o in orders) {
+  for (final o in oncePerLine(orders)) {
     final sku = s(o['sku']);
     if (sku.isEmpty ||
         s(o['status']) == 'Cancelled' ||
         s(o['date']).compareTo(from) < 0) {
       continue;
     }
-    count[sku] = (count[sku] ?? 0) + 1;
+    (of[sku] ??= []).add(o);
     money[sku] = (money[sku] ?? 0) + n(o['amount']);
   }
-  return [for (final k in count.keys) (k, count[k]!, money[k]!)]
+  return [for (final k in of.keys) (k, orderCount(of[k]!), money[k]!)]
     ..sort((a, b) => b.$2 != a.$2 ? b.$2 - a.$2 : b.$3.compareTo(a.$3));
 }
 

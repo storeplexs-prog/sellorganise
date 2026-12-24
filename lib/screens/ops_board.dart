@@ -22,14 +22,12 @@ String? stageOf(Map<String, dynamic> o) {
 
 /// Amount of orders dated [day].
 (int, num) dayTotals(Iterable<Map<String, dynamic>> orders, String day) {
-  var count = 0;
-  num amount = 0;
-  for (final o in orders) {
-    if (s(o['date']) != day || s(o['status']) == 'Cancelled') continue;
-    count++;
-    amount += n(o['amount']);
-  }
-  return (count, amount);
+  final mine = oncePerLine(orders.where(
+      (o) => s(o['date']) == day && s(o['status']) != 'Cancelled'));
+  return (
+    orderCount(mine),
+    mine.fold<num>(0, (a, o) => a + n(o['amount']))
+  );
 }
 
 /// Today against yesterday, orders waiting at each stage, last 7 days by account.
@@ -43,15 +41,17 @@ class OpsBoard extends StatelessWidget {
     final t = dayTotals(orders, today());
     final y = dayTotals(orders, ymd(now.subtract(const Duration(days: 1))));
     final from = ymd(now.subtract(const Duration(days: 6)));
-    final byAccount = <String, num>{};
-    final waiting = <String, int>{};
-    for (final o in orders) {
-      final st = stageOf(o);
-      if (st != null) waiting[st] = (waiting[st] ?? 0) + 1;
-      if (s(o['date']).compareTo(from) >= 0 && s(o['status']) != 'Cancelled') {
-        byAccount[s(o['account'])] = (byAccount[s(o['account'])] ?? 0) + 1;
-      }
-    }
+    final lines = oncePerLine(orders);
+    final waiting = <String, int>{
+      for (final st in stages)
+        st: orderCount(lines.where((o) => stageOf(o) == st))
+    };
+    final recent = lines.where((o) =>
+        s(o['date']).compareTo(from) >= 0 && s(o['status']) != 'Cancelled');
+    final byAccount = <String, num>{
+      for (final a in {for (final o in recent) s(o['account'])})
+        a: orderCount(recent.where((o) => s(o['account']) == a))
+    };
     final rows = byAccount.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
 

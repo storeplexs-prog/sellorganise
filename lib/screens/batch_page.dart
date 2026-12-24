@@ -78,12 +78,14 @@ class BatchPage extends StatelessWidget {
 
   Widget _card(BuildContext context, String id, List<Doc> docs, bool open) {
     final orders = [for (final d in docs) d.data()];
-    final pieces = orders.fold<num>(0, (a, o) => a + n(o['qty']));
+    final count = orderCount(orders);
+    final pieces =
+        oncePerLine(orders).fold<num>(0, (a, o) => a + n(o['qty']));
     return Card(
       child: ListTile(
         title: Text(id, style: const TextStyle(fontWeight: FontWeight.w800)),
         subtitle: Text(
-            '${orders.length} order${orders.length == 1 ? '' : 's'} · ${pieces.toStringAsFixed(0)} pieces'),
+            '$count order${count == 1 ? '' : 's'} · ${pieces.toStringAsFixed(0)} pieces'),
         trailing: Wrap(spacing: 4, children: [
           IconButton(
             tooltip: 'Download sheet',

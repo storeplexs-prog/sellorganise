@@ -58,6 +58,31 @@ DateTime? parseDate(dynamic v) {
   return null;
 }
 
+/// How many different orders these lines are: one order ID counts once,
+/// however many lines it has. Lines without an ID count one each.
+int orderCount(Iterable<Map<String, dynamic>> lines) {
+  final ids = <String>{};
+  var blank = 0;
+  for (final o in lines) {
+    final id = s(o['orderId']).trim().toLowerCase();
+    id.isEmpty ? blank++ : ids.add(id);
+  }
+  return ids.length + blank;
+}
+
+/// The lines without repeats of the same order ID and SKU, so that an order
+/// saved twice adds its amount and pieces only once.
+List<Map<String, dynamic>> oncePerLine(Iterable<Map<String, dynamic>> lines) {
+  final seen = <String>{};
+  return [
+    for (final o in lines)
+      if (s(o['orderId']).trim().isEmpty ||
+          seen.add('${s(o['orderId']).trim()}|${s(o['sku']).trim()}'
+              .toLowerCase()))
+        o
+  ];
+}
+
 /// Profit for one sales & P&L entry.
 num profitOf(Map<String, dynamic> e) =>
     n(e['sales']) -

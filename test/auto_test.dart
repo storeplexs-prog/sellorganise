@@ -198,4 +198,15 @@ void main() {
             ScanMode.receive, {'status': 'RTO', 'received': '2026-12-01'}),
         isNull);
   });
+
+  test('a repeated order ID counts once', () {
+    final lines = [
+      {'orderId': 'A1', 'sku': 'x', 'amount': 100, 'date': '2026-12-25'},
+      {'orderId': 'a1', 'sku': 'x', 'amount': 100, 'date': '2026-12-25'},
+      {'orderId': 'A1', 'sku': 'y', 'amount': 50, 'date': '2026-12-25'},
+    ];
+    expect(data.orderCount(lines), 1);
+    expect(data.oncePerLine(lines).length, 2);
+    expect(dayTotals(lines, '2026-12-25'), (1, 150));
+  });
 }

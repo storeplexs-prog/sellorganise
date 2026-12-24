@@ -75,13 +75,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     _account == allAccounts ||
                     s(d.data()['account']) == _account)
                 .toList();
-            final counts = <String, int>{};
-            num delivered = 0;
-            for (final d in byAccount) {
-              final st = s(d.data()['status']);
-              counts[st] = (counts[st] ?? 0) + 1;
-              if (st == 'Delivered') delivered += n(d.data()['amount']);
-            }
+            final lines = oncePerLine(byAccount.map((d) => d.data()));
+            final counts = <String, int>{
+              for (final st in orderStatuses)
+                st: orderCount(lines.where((o) => s(o['status']) == st))
+            };
+            final delivered = lines
+                .where((o) => s(o['status']) == 'Delivered')
+                .fold<num>(0, (a, o) => a + n(o['amount']));
             final list = byAccount.where((d) {
               final o = d.data();
               if (_status != null && s(o['status']) != _status) return false;
@@ -134,7 +135,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 Wrap(spacing: 4, runSpacing: 4, children: [
                   StatCard(
                       label: 'Orders',
-                      value: '${byAccount.length}',
+                      value: '${orderCount(lines)}',
                       icon: Icons.receipt_long),
                   StatCard(
                       label: 'Delivered amount',

@@ -11,13 +11,13 @@ import 'tasks_screen.dart' show AccountFilter;
 
 /// SKU -> total pieces to pick, biggest first.
 List<(String, num, int)> pickList(Iterable<Map<String, dynamic>> orders) {
-  final qty = <String, num>{}, count = <String, int>{};
-  for (final o in orders) {
+  final qty = <String, num>{}, of = <String, List<Map<String, dynamic>>>{};
+  for (final o in oncePerLine(orders)) {
     final sku = s(o['sku']).isEmpty ? 'No SKU' : s(o['sku']);
     qty[sku] = (qty[sku] ?? 0) + (n(o['qty']) <= 0 ? 1 : n(o['qty']));
-    count[sku] = (count[sku] ?? 0) + 1;
+    (of[sku] ??= []).add(o);
   }
-  return [for (final k in qty.keys) (k, qty[k]!, count[k]!)]
+  return [for (final k in qty.keys) (k, qty[k]!, orderCount(of[k]!))]
     ..sort((a, b) => b.$2.compareTo(a.$2));
 }
 
