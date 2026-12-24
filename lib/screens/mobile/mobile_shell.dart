@@ -1,0 +1,296 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+
+import '../../auto.dart';
+import '../../data.dart';
+import '../../processor.dart';
+import '../../team.dart';
+import '../../ui.dart';
+import '../../update_check.dart';
+import '../../widgets.dart';
+import '../labels_screen.dart';
+import '../order_detail_page.dart';
+import '../returns_page.dart' show returnTab;
+import '../saved_labels_page.dart';
+import '../settings_screen.dart';
+import '../team_screen.dart';
+import 'actions.dart';
+import 'scan_tab.dart';
+
+/// The phone app: only what is done on the move, with the camera in the middle.
+/// Uploads, products and reports stay on the PC and web.
+class MobileShell extends StatefulWidget {
+  const MobileShell({super.key});
+
+  @override
+  State<MobileShell> createState() => _MobileShellState();
+}
+
+const _home = 0, _orders = 1, _scan = 2, _labels = 3, _more = 4;
+
+class _MobileShellState extends State<MobileShell> {
+  int _tab = _home;
+  ScanMode _mode = ScanMode.pack;
+  String _status = 'Pending';
+  // The label sorter is a web view: keep it once opened so work is not lost.
+  bool _labelsOpened = false;
+  final _auto = AutoStock();
+  final _processor = AutoProcessor();
+  VoidCallback? _stopUpdates;
+
+  @override
+  void initState() {
+    super.initState();
+    seedIfEmpty().then((_) {
+      if (mounted) {
+        _auto.start();
+        _processor.start();
+      }
+    }).catchError((Object e) {
+      debugPrint('Seed failed: $e');
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _stopUpdates = watchForUpdates(context);
+    });
+  }
+
+  @override
+  void dispose() {
+    _auto.stop();
+    _processor.stop();
+    _stopUpdates?.call();
+    super.dispose();
+  }
+
+  void _go(int tab) => setState(() {
+        _tab = tab;
+        if (tab == _labels) _labelsOpened = true;
+      });
+
+  void _startScan(ScanMode mode) {
+    _mode = mode;
+    _go(_scan);
+  }
+
+  void _push(Widget w) =>
+      Navigator.push(context, MaterialPageRoute(builder: (_) => w));
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: _tab == _home
+            ? null
+            : AppBar(
+                title: Text(
+                    const ['', 'Orders', 'Scan', 'Label sorter', 'More'][_tab])),
+        body: SafeArea(
+          child: Stack(children: [
+            if (_labelsOpened)
+              Offstage(offstage: _tab != _labels, child: const LabelsScreen()),
+            if (_tab == _home) _homeTab(),
+            if (_tab == _orders) _ordersTab(),
+            // Built only while shown, so the camera is off elsewhere.
+            if (_tab == _scan) ScanTab(key: ValueKey(_mode), start: _mode),
+            if (_tab == _more) _moreTab(),
+          ]),
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _tab,
+          onDestinationSelected: (i) {
+            if (i == _scan) _mode = ScanMode.pack;
+            _go(i);
+          },
+          destinations: const [
+            NavigationDestination(
+                icon: Icon(Icons.home_outlined),
+                selectedIcon: Icon(Icons.home),
+                label: 'Home'),
+            NavigationDestination(
+                icon: Icon(Icons.shopping_bag_outlined),
+                selectedIcon: Icon(Icons.shopping_bag),
+                label: 'Orders'),
+            NavigationDestination(
+                icon: CircleAvatar(
+                    radius: 22,
+                    backgroundColor: AppColors.primary,
+                    child: Icon(Icons.qr_code_scanner, color: Colors.white)),
+                label: 'Scan'),
+            NavigationDestination(
+                icon: Icon(Icons.print_outlined),
+                selectedIcon: Icon(Icons.print),
+                label: 'Labels'),
+            NavigationDestination(icon: Icon(Icons.menu), label: 'More'),
+          ],
+        ),
+      );
+
+  Widget _homeTab() => QueryList(
+        query: col('orders').where('status',
+            whereIn: ['Pending', 'Ready to ship', 'RTO', 'Customer return']),
+        builder: (context, docs) {
+          int ids(bool Function(Map<String, dynamic>) test) => {
+                for (final d in docs)
+                  if (test(d.data())) s(d.data()['orderId'])
+              }.length;
+          final pack = ids((o) => s(o['status']) == 'Pending');
+          final hand = ids((o) => s(o['status']) == 'Ready to ship');
+          final back = ids((o) => returnTab(o) == 'Open');
+          final name =
+              nameFromEmail(FirebaseAuth.instance.currentUser?.email);
+          return ListView(padding: const EdgeInsets.all(16), children: [
+            Container(
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                  gradient: AppColors.night,
+                  borderRadius: BorderRadius.circular(24)),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Hello, $name',
+                        style: const TextStyle(
+                            color: AppColors.accent, fontSize: 13)),
+                    const SizedBox(height: 10),
+                    Text('${pack + hand}',
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 48,
+                            fontWeight: FontWeight.w800)),
+                    const Text('parcels still to send',
+                        style: TextStyle(color: Colors.white70)),
+                  ]),
+            ),
+            const SizedBox(height: 16),
+            _job('Pack orders', pack, Icons.inventory_2_outlined,
+                AppColors.amber, () => _startScan(ScanMode.pack), 1),
+            _job('Hand over to courier', hand, Icons.local_shipping_outlined,
+                AppColors.blue, () => _startScan(ScanMode.handover), 2),
+            _job('Receive returns', back, Icons.assignment_return_outlined,
+                AppColors.red, () => _startScan(ScanMode.receive), 3),
+            _job('Sort labels', null, Icons.print_outlined, AppColors.violet,
+                () => _go(_labels), 4),
+          ]);
+        },
+      );
+
+  Widget _job(String title, int? count, IconData icon, Color color,
+          VoidCallback onTap, int order) =>
+      Appear(
+        order: order,
+        child: Card(
+          margin: const EdgeInsets.only(bottom: 10),
+          child: ListTile(
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            leading: CircleAvatar(
+                backgroundColor: color.withValues(alpha: 0.12),
+                child: Icon(icon, color: color)),
+            title: Text(title,
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+            trailing: count == null
+                ? const Icon(Icons.chevron_right)
+                : Text('$count',
+                    style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: color)),
+            onTap: onTap,
+          ),
+        ),
+      );
+
+  Widget _ordersTab() => Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          child: TextField(
+            textInputAction: TextInputAction.search,
+            onSubmitted: (v) {
+              if (v.trim().isNotEmpty) _push(OrderDetailPage(v.trim()));
+            },
+            decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Order or tracking ID'),
+          ),
+        ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.all(12),
+          child: Row(children: [
+            for (final st in orderStatuses)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                    label: Text(st),
+                    selected: _status == st,
+                    onSelected: (_) => setState(() => _status = st)),
+              ),
+          ]),
+        ),
+        Expanded(
+          child: QueryList(
+            key: ValueKey(_status),
+            query:
+                col('orders').where('status', isEqualTo: _status).limit(200),
+            builder: (context, docs) => docs.isEmpty
+                ? const EmptyState('No orders here.')
+                : ListView.builder(
+                    itemCount: docs.length,
+                    itemBuilder: (context, i) {
+                      final o = docs[i].data();
+                      return Card(
+                        margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                        child: ListTile(
+                          leading: CircleAvatar(
+                              backgroundColor: channelColor(s(o['account']))
+                                  .withValues(alpha: 0.14),
+                              child: Text(channelShort(s(o['account'])),
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color:
+                                          channelColor(s(o['account']))))),
+                          title: Text(
+                              '${s(o['sku'])} × ${n(o['qty']).toStringAsFixed(0)}'),
+                          subtitle: Text(s(o['orderId'])),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () =>
+                              _push(OrderDetailPage(s(o['orderId']))),
+                        ),
+                      );
+                    }),
+          ),
+        ),
+      ]);
+
+  Widget _moreTab() => ListView(padding: const EdgeInsets.all(12), children: [
+        Card(
+          child: Column(children: [
+            ListTile(
+              leading: const Icon(Icons.receipt_long_outlined),
+              title: const Text('Saved labels'),
+              onTap: () => _push(Scaffold(
+                  appBar: AppBar(title: const Text('Saved labels')),
+                  body: const SavedLabelsPage())),
+            ),
+            if (me?.isAdmin == true)
+              ListTile(
+                leading: const Icon(Icons.group_outlined),
+                title: const Text('Team & logins'),
+                onTap: () => _push(const TeamScreen()),
+              ),
+            ListTile(
+              leading: const Icon(Icons.settings_outlined),
+              title: const Text('Settings'),
+              onTap: () => _push(const SettingsScreen()),
+            ),
+          ]),
+        ),
+        const Padding(
+          padding: EdgeInsets.all(16),
+          child: Text(
+              'Uploads, products, inventory and reports are on the PC app and web app.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.muted)),
+        ),
+      ]);
+}

@@ -1,10 +1,12 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'firebase_options.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
+import 'screens/mobile/mobile_shell.dart';
 import 'otp.dart';
 import 'team.dart';
 import 'ui.dart';
@@ -86,7 +88,10 @@ class _FreshTokenState extends State<_FreshToken> {
               onDone: () => setState(() => _ready = _refresh()));
         }
         if (me == null) return _NoAccess(error: _error);
-        return const HomeShell();
+        // The phone has its own, smaller app.
+        return !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+            ? const MobileShell()
+            : const HomeShell();
       },
     );
   }

@@ -3,7 +3,7 @@
 set -e
 flutter create --platforms=android,windows,web --org com.sellorganise --project-name sellorganise .
 rm -f test/widget_test.dart
-flutter pub add firebase_core cloud_firestore firebase_auth intl flutter_inappwebview http url_launcher open_filex path_provider file_selector archive xml barcode dev:flutter_lints
+flutter pub add firebase_core cloud_firestore firebase_auth intl flutter_inappwebview http url_launcher open_filex path_provider file_selector archive xml barcode mobile_scanner dev:flutter_lints
 # For the tests in test/ (not part of the built app).
 flutter pub add 'dev:flutter_test:{"sdk":"flutter"}' dev:fake_cloud_firestore
 flutter pub get
@@ -39,6 +39,12 @@ if ! grep -q 'REQUEST_INSTALL_PACKAGES' "$m"; then
 fi
 sed -i.bak 's/android:label="sellorganise"/android:label="SellOrganise"/' "$m"
 rm -f "$m.bak"
+
+# Camera for the phone's barcode scanner
+if ! grep -q 'android.permission.CAMERA' "$m"; then
+  sed -i.bak 's#<application#<uses-permission android:name="android.permission.CAMERA"/>\n    <uses-feature android:name="android.hardware.camera" android:required="false"/>\n    <application#' "$m"
+  rm -f "$m.bak"
+fi
 
 # Window title on PC
 w=windows/runner/main.cpp

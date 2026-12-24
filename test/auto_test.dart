@@ -1,3 +1,4 @@
+import 'package:sellorganise/screens/mobile/actions.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -182,5 +183,19 @@ void main() {
     expect(rows['Tracking ID'], 'T9');
     expect(rows['Quantity'], '2');
     expect(rows.containsKey('Status'), false);
+  });
+
+  test('phone scan moves an order one step only', () {
+    expect(scanChange(ScanMode.pack, {'status': 'Pending'}),
+        {'status': 'Ready to ship'});
+    expect(scanChange(ScanMode.pack, {'status': 'Shipped'}), isNull);
+    expect(scanChange(ScanMode.handover, {'status': 'Ready to ship'})?['status'],
+        'Shipped');
+    expect(scanChange(ScanMode.receive, {'status': 'RTO'})?['received'],
+        isNotNull);
+    expect(
+        scanChange(
+            ScanMode.receive, {'status': 'RTO', 'received': '2026-12-01'}),
+        isNull);
   });
 }
