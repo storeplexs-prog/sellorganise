@@ -49,7 +49,7 @@ tr.c td{background:var(--bg);font-weight:700;padding-top:10px}
 .cc{background:var(--bg);border-radius:14px;padding:12px}.cc .n{font-size:26px;font-weight:800}.cc .l{color:var(--mut);font-size:13px}
 #drop .ic{width:56px;height:56px;border-radius:50%;background:var(--mint);display:grid;place-items:center;margin:0 auto 10px;color:var(--brandDark);font-size:26px}
 </style></head><body><script>if(/embed=1/.test(location.search))document.body.classList.add('embed')</script><main>
-<header><h1>Label sorter</h1><p>Sorts labels by courier and SKU, crops them to label size, and packs them in one ZIP.</p></header>
+<header><h1>Label sorter</h1><p>Sorts labels by master SKU and courier, crops them to label size, and packs them in one ZIP.</p></header>
 <div class="panel"><div class="steps"><span><b>1</b>Add label PDFs</span><span><b>2</b>Pick label size</span><span><b>3</b>Sort and print</span></div>
 <label id="drop" tabindex="0"><input id="inp" type="file" accept="application/pdf" multiple>
 <div><div class="ic">&#8595;</div><div class="big">Drop label PDFs here</div><p>or tap to choose files · you can add more than one</p></div></label>
@@ -62,7 +62,7 @@ tr.c td{background:var(--bg);font-weight:700;padding-top:10px}
 <section id="out">
 <div class="sum"><div><span class="big" id="tot">0</span> labels sorted</div></div><div class="cards" id="chips"></div>
 <div class="row"><button class="zip" id="zip">Download ZIP</button><span id="dlmsg" class="note" style="margin:0"></span></div>
-<table><thead><tr><th>SKU</th><th class="n">Orders</th><th class="n">PDF</th></tr></thead><tbody id="rows"></tbody></table>
+<table><thead><tr><th>Master SKU / courier</th><th class="n">Orders</th><th class="n">PDF</th></tr></thead><tbody id="rows"></tbody></table>
 <p class="note">Files are read on this device and are not uploaded anywhere. Labels with more than one SKU go in a MULTI SKU file. Labels where the courier or SKU can't be read go in an Unknown file, so no label is lost.</p>
 </section>
 </main>
@@ -185,7 +185,11 @@ async function readOther(platform, pg, items) {
   const box = await inkBox(pg, vp, bottom);
   return { courier, skus, qty, box, empty: !box };
 }
-function groupKey(p) { return p.skus.length > 1 ? "MULTI SKU" : p.skus[0]; }
+// Labels are grouped by master SKU; a SKU that is not linked keeps its own name.
+function groupKey(p) {
+  const keys = [...new Set(p.skus.map(s => mskuOf(s) || s))];
+  return keys.length > 1 ? "MULTI SKU" : keys[0];
+}
 function safeName(s) { return (s.replace(/[^A-Za-z0-9 ._-]+/g, "_").replace(/^[ ._]+|[ ._]+$/g, "") || "NA").slice(0, 80); }
 
 const MASTER_OF={"BB-CycleLock-01":"MS-LOCK1","BB-CycleLock-02":"MS-LOCK1","BB-CycleLock-03":"MS-LOCK1","BB-CycleLock-04":"MS-LOCK1","BB-CycleLock-05":"MS-LOCK1","BB-CycleLock-06":"MS-LOCK1","BB-CycleLock-07":"MS-LOCK1","BB-CycleLock-08":"MS-LOCK1","BB-CycleLock-09":"MS-LOCK1","BB-CycleLock-10":"MS-LOCK1","BB-LockPack2-01":"MS-LOCK2","BB-LockPack2-02":"MS-LOCK2","BB-LockPack2-03":"MS-LOCK2","BB-LockPack2-04":"MS-LOCK2","BB-LockPack2-05":"MS-LOCK2","BB-LockPack2-06":"MS-LOCK2","BB-LockPack2-07":"MS-LOCK2","BB-LockPack2-08":"MS-LOCK2","BB-LockPack2-09":"MS-LOCK2","BB-LockPack2-10":"MS-LOCK2","BB-MultiLight-01":"MS-LIGHT-MC","BB-MultiLight-02":"MS-LIGHT-MC","BB-MultiLight-03":"MS-LIGHT-MC","BB-MultiLight-04":"MS-LIGHT-MC","BB-MultiLight-05":"MS-LIGHT-MC","BB-MultiLight-06":"MS-LIGHT-MC","BB-MultiLight-07":"MS-LIGHT-MC","BB-MultiLight-08":"MS-LIGHT-MC","BB-MultiLight-09":"MS-LIGHT-MC","BB-MultiLight-10":"MS-LIGHT-MC","BB-BlueLight-01":"MS-LIGHT-BL","BB-BlueLight-02":"MS-LIGHT-BL","BB-BlueLight-03":"MS-LIGHT-BL","BB-BlueLight-04":"MS-LIGHT-BL","BB-BlueLight-05":"MS-LIGHT-BL","BB-BlueLight-06":"MS-LIGHT-BL","BB-BlueLight-07":"MS-LIGHT-BL","BB-BlueLight-08":"MS-LIGHT-BL","BB-BlueLight-09":"MS-LIGHT-BL","BB-BlueLight-10":"MS-LIGHT-BL","BB-LockLight-Combo1-M-01":"MS-C1-M","BB-LockLight-Combo1-M-02":"MS-C1-M","BB-LockLight-Combo1-M-03":"MS-C1-M","BB-LockLight-Combo1-M-04":"MS-C1-M","BB-LockLight-Combo1-M-05":"MS-C1-M","BB-LockLight-Combo1-M-06":"MS-C1-M","BB-LockLight-Combo1-M-07":"MS-C1-M","BB-LockLight-Combo1-M-08":"MS-C1-M","BB-LockLight-Combo1-M-09":"MS-C1-M","BB-LockLight-Combo1-M-10":"MS-C1-M","BB-LockLight-Combo2-M-01":"MS-C2-M","BB-LockLight-Combo2-M-02":"MS-C2-M","BB-LockLight-Combo2-M-03":"MS-C2-M","BB-LockLight-Combo2-M-04":"MS-C2-M","BB-LockLight-Combo2-M-05":"MS-C2-M","BB-LockLight-Combo2-M-06":"MS-C2-M","BB-LockLight-Combo2-M-07":"MS-C2-M","BB-LockLight-Combo2-M-08":"MS-C2-M","BB-LockLight-Combo2-M-09":"MS-C2-M","BB-LockLight-Combo2-M-10":"MS-C2-M","BB-LockLight-Combo3-M-01":"MS-C3-M","BB-LockLight-Combo3-M-02":"MS-C3-M","BB-LockLight-Combo3-M-03":"MS-C3-M","BB-LockLight-Combo3-M-04":"MS-C3-M","BB-LockLight-Combo3-M-05":"MS-C3-M","BB-LockLight-Combo3-M-06":"MS-C3-M","BB-LockLight-Combo3-M-07":"MS-C3-M","BB-LockLight-Combo3-M-08":"MS-C3-M","BB-LockLight-Combo3-M-09":"MS-C3-M","BB-LockLight-Combo3-M-10":"MS-C3-M","BB-LockLight-Combo4-M-01":"MS-C4-M","BB-LockLight-Combo4-M-02":"MS-C4-M","BB-LockLight-Combo4-M-03":"MS-C4-M","BB-LockLight-Combo4-M-04":"MS-C4-M","BB-LockLight-Combo4-M-05":"MS-C4-M","BB-LockLight-Combo4-M-06":"MS-C4-M","BB-LockLight-Combo4-M-07":"MS-C4-M","BB-LockLight-Combo4-M-08":"MS-C4-M","BB-LockLight-Combo4-M-09":"MS-C4-M","BB-LockLight-Combo4-M-10":"MS-C4-M","BB-LockLight-Combo1-B-01":"MS-C1-B","BB-LockLight-Combo1-B-02":"MS-C1-B","BB-LockLight-Combo1-B-03":"MS-C1-B","BB-LockLight-Combo1-B-04":"MS-C1-B","BB-LockLight-Combo1-B-05":"MS-C1-B","BB-LockLight-Combo1-B-06":"MS-C1-B","BB-LockLight-Combo1-B-07":"MS-C1-B","BB-LockLight-Combo1-B-08":"MS-C1-B","BB-LockLight-Combo1-B-09":"MS-C1-B","BB-LockLight-Combo1-B-10":"MS-C1-B","BB-LockLight-Combo2-B-01":"MS-C2-B","BB-LockLight-Combo2-B-02":"MS-C2-B","BB-LockLight-Combo2-B-03":"MS-C2-B","BB-LockLight-Combo2-B-04":"MS-C2-B","BB-LockLight-Combo2-B-05":"MS-C2-B","BB-LockLight-Combo2-B-06":"MS-C2-B","BB-LockLight-Combo2-B-07":"MS-C2-B","BB-LockLight-Combo2-B-08":"MS-C2-B","BB-LockLight-Combo2-B-09":"MS-C2-B","BB-LockLight-Combo2-B-10":"MS-C2-B","BB-LockPack2-02-N":"MS-LOCK2","BB-LockPack2-07-N":"MS-LOCK2","BB-LockLight-Combo1-M-03-N":"MS-C1-M","BB-LockLight-Combo1-M-05-N":"MS-C1-M","BB-LockLight-Combo1-M-07-N":"MS-C1-M","BB-LockLight-Combo2-M-04-N":"MS-C2-M","BB-LockLight-Combo2-M-05-N":"MS-C2-M","BB-LockLight-Combo2-M-07-N":"MS-C2-M","BB-LockLight-Combo3-M-01-N":"MS-C3-M","BB-LockLight-Combo3-M-06-N":"MS-C3-M","BB-LockLight-Combo3-M-08-N":"MS-C3-M","BB-LockLight-Combo3-M-10-N":"MS-C3-M","BB-LockLight-Combo4-M-01-N":"MS-C4-M","BB-CableLock-1":"MS-LOCK1","BB-CableLockPack-2":"MS-LOCK2"};
@@ -232,23 +236,23 @@ async function buildGroupPdf(PDFLib, pages, size) {
       write(cp, wrapLines(text, font, 9, cp.getWidth() - 16), 9, cp.getWidth());
       continue;
     }
-    const [PW, FULL] = SIZES[size];
+    // The label is never turned: a wide label gets a wide page, so the
+    // MSKU strip is always under it.
+    const b = p.box, w = b.right - b.left, h = b.top - b.bottom;
+    const turn = ((src.getRotation().angle % 360) + 360) % 360;
+    const W = turn % 180 ? h : w, H = turn % 180 ? w : h;
+    let [PW, FULL] = SIZES[size];
+    if (size !== "a4-one" && W > H) [PW, FULL] = [FULL, PW];
     const lines = wrapLines(text, font, 8.5, PW - 10);
     const strip = lines.length ? lines.length * 8.5 * 1.2 + 8 : 0;
     const PH = FULL - strip;
-    const b = p.box;
     const emb = await out.embedPage(src, b);
-    const w = b.right - b.left, h = b.top - b.bottom;
-    const sN = Math.min(PW / w, PH / h), sR = Math.min(PW / h, PH / w);
+    const s = Math.min(PW / W, PH / H), ox = (PW - W * s) / 2, oy = strip + (PH - H * s) / 2;
     const page = out.addPage([PW, FULL]);
     write(page, lines, 8.5, PW);
-    if (sR > sN * 1.05) {
-      const s = sR, dw = h * s, dh = w * s, ox = (PW - dw) / 2, oy = strip + (PH - dh) / 2;
-      page.drawPage(emb, { x: ox + dw, y: oy, xScale: s, yScale: s, rotate: PDFLib.degrees(90) });
-    } else {
-      const s = sN;
-      page.drawPage(emb, { x: (PW - w * s) / 2, y: strip + (PH - h * s) / 2, xScale: s, yScale: s });
-    }
+    page.drawPage(emb, {
+      x: ox + (turn === 180 || turn === 270 ? W * s : 0), y: oy + (turn === 90 || turn === 180 ? H * s : 0),
+      xScale: s, yScale: s, rotate: PDFLib.degrees((360 - turn) % 360) });
   }
   return out.save();
 }
@@ -271,7 +275,7 @@ const d=$("drop");
 d.addEventListener("drop",e=>setFiles(e.dataTransfer.files));
 d.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$("inp").click()}});
 const prog=(t,p)=>{$("status").textContent=t;$("bar").firstChild.style.width=(p*100)+"%"};
-const fname=g=>`${safeName(g.c)}/${safeName(g.s)} - ${g.p.length} order${g.p.length>1?"s":""}.pdf`;
+const fname=g=>`${safeName(g.s)}/${safeName(g.c)} - ${g.p.length} order${g.p.length>1?"s":""}.pdf`;
 
 $("run").addEventListener("click",async()=>{
  if(!window.pdfjsLib||!window.PDFLib||!window.JSZip){prog("The PDF tools did not load. Check your internet and reload.",0);return}
@@ -303,12 +307,12 @@ $("run").addEventListener("click",async()=>{
    if(!map.has(k))map.set(k,{c:p.courier,s:groupKey(p),p:[]});
    map.get(k).p.push(p);
   }
-  groups=[...map.values()].sort((a,b)=>a.c.localeCompare(b.c)||a.s.localeCompare(b.s));
-  const zip=new JSZip(),csv=[["Courier","SKU","Orders","Master SKU","Contents"]];
+  groups=[...map.values()].sort((a,b)=>a.s.localeCompare(b.s,undefined,{numeric:true})||a.c.localeCompare(b.c));
+  const zip=new JSZip(),csv=[["Master SKU","Courier","Orders","Channel SKUs","Contents"]];
   for(let j=0;j<groups.length;j++){const g=groups[j];
    prog(`Making PDF ${j+1} of ${groups.length}`,0.5+(j+1)/groups.length*0.45);
-   g.bytes=await buildGroupPdf(PDFLib,g.p,platform!=="meesho"&&size==="a4"?"a4-one":size);zip.file(fname(g),g.bytes);csv.push([g.c,g.s,g.p.length,MASTER_OF[g.s]||"",(MASTERS[MASTER_OF[g.s]]||[""])[0]])}
-  const n=groups.reduce((a,g)=>a+g.p.length,0);csv.push(["TOTAL","",n]);
+   g.bytes=await buildGroupPdf(PDFLib,g.p,platform!=="meesho"&&size==="a4"?"a4-one":size);zip.file(fname(g),g.bytes);const m=mskuOf(g.p[0].skus[0])===g.s?g.s:"";csv.push([g.s,g.c,g.p.length,[...new Set(g.p.flatMap(p=>p.skus))].join(" + "),(MASTERS[m]||[""])[0]])}
+  const n=groups.reduce((a,g)=>a+g.p.length,0);csv.push(["TOTAL","",n,"",""]);
   packing=packList(groups);
   zip.file("packing-list.csv",[["Master SKU","Contents","Orders","Locks to pack","Lights to pack"]].concat(packing.rows.map(r=>[r.m,r.c,r.o,r.l,r.t])).concat([["TOTAL","",packing.o,packing.l,packing.t]]).map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n"));
   zip.file("summary.csv",csv.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n"));
@@ -332,7 +336,7 @@ window.addEventListener("message",e=>{if(e.origin!==location.origin||typeof e.da
  try{const m=JSON.parse(e.data);if(m.so==="masters")window.soMasters(m)}catch(x){}});
 
 function packList(gs){const by={};
- gs.forEach(g=>{const m=MASTER_OF[g.s]||"Not mapped";const x=by[m]||(by[m]={m,c:(MASTERS[m]||["Add this SKU to the master list"])[0],o:0,l:0,t:0});
+ gs.forEach(g=>{const m=g.s!=="MULTI SKU"&&mskuOf(g.p[0].skus[0])===g.s?g.s:"Not mapped";const x=by[m]||(by[m]={m,c:(MASTERS[m]||["Add this SKU to the master list"])[0],o:0,l:0,t:0});
   const mm=MASTERS[m]||[0,0,0];x.o+=g.p.length;x.l+=g.p.length*mm[1];x.t+=g.p.length*mm[2]});
  const rows=Object.values(by).sort((a,b)=>a.m.localeCompare(b.m));
  return {rows,o:rows.reduce((a,r)=>a+r.o,0),l:rows.reduce((a,r)=>a+r.l,0),t:rows.reduce((a,r)=>a+r.t,0)}}
@@ -341,8 +345,8 @@ function render(n){
  const byC={};groups.forEach(g=>byC[g.c]=(byC[g.c]||0)+g.p.length);
  $("chips").innerHTML=Object.entries(byC).map(([c,v])=>`<div class="cc"><div class="n">${v}</div><div class="l">${esc(c)}</div></div>`).join("");
  let h="",last="";
- groups.forEach((g,i)=>{if(g.c!==last){h+=`<tr class="c"><td colspan="3">${esc(g.c)}</td></tr>`;last=g.c}
-  h+=`<tr><td>${esc(g.s)}</td><td class="n">${g.p.length}</td><td class="n"><button class="dl" data-i="${i}">PDF</button></td></tr>`});
+ groups.forEach((g,i)=>{if(g.s!==last){h+=`<tr class="c"><td colspan="3">${esc(g.s)}</td></tr>`;last=g.s}
+  h+=`<tr><td>${esc(g.c)}</td><td class="n">${g.p.length}</td><td class="n"><button class="dl" data-i="${i}">PDF</button></td></tr>`});
  $("rows").innerHTML=h;
  let ph=`<tr class="c"><td colspan="3">Packing list by master SKU</td></tr>`;
  packing.rows.forEach(r=>{ph+=`<tr><td>${esc(r.m)}<br><small>${esc(r.c)}</small></td><td class="n">${r.o}</td><td class="n">${r.l} locks, ${r.t} lights</td></tr>`});
@@ -362,6 +366,6 @@ async function save(name,blob){
 }
 $("zip").addEventListener("click",()=>zipBlob&&save(PLATFORMS[$("platform").value]+" Labels Sorted.zip",zipBlob));
 $("rows").addEventListener("click",e=>{const b=e.target.closest(".dl");if(!b)return;const g=groups[+b.dataset.i];
- save(`${safeName(g.c)} - ${safeName(g.s)} - ${g.p.length} order${g.p.length>1?"s":""}.pdf`,new Blob([g.bytes],{type:"application/pdf"}))});
+ save(`${safeName(g.s)} - ${safeName(g.c)} - ${g.p.length} order${g.p.length>1?"s":""}.pdf`,new Blob([g.bytes],{type:"application/pdf"}))});
 }
 </script></body></html>
