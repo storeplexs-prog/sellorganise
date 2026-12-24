@@ -306,7 +306,7 @@ class _SideMenu extends StatelessWidget {
                             style: TextStyle(
                                 fontSize: 13.5,
                                 color: x == page
-                                    ? AppColors.ink
+                                    ? Colors.white
                                     : Colors.white70,
                                 fontWeight: x == page
                                     ? FontWeight.w700

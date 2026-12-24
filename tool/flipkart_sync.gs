@@ -26,13 +26,15 @@ function flipkartSync() {
   const started = Date.now();
   try {
     const props = PropertiesService.getScriptProperties();
-    ['', '_2'].forEach(function (n) {
-      const id = props.getProperty('FK_APP_ID' + n);
-      const secret = props.getProperty('FK_APP_SECRET' + n);
-      if (!id || !secret) return;
-      const account = props.getProperty('FK_ACCOUNT' + n) || 'Flipkart (BalakBazaar)';
-      fkAccount_(props, n, id.trim(), secret.trim(), account.trim(), started);
+    const errors = [];
+    fkConnections_(props).forEach(function (c) {
+      try {
+        fkAccount_(props, c.n, c.id, c.secret, c.account, started);
+      } catch (e) {
+        errors.push(c.account + ': ' + e.message);
+      }
     });
+    if (errors.length) throw new Error(errors.join(' | '));
   } finally {
     lock.releaseLock();
   }
@@ -92,6 +94,89 @@ function fkAccount_(props, n, id, secret, account, started) {
   if (first && !stopped) props.setProperty('FK_STARTED' + n, now.toISOString());
   console.log(account + ': ' + keys.length + ' order items seen, ' + added + ' new, ' +
     updated + ' updated, ' + returned + ' returns' + (stopped ? ' (more on next run)' : ''));
+}
+
+/** Flipkart accounts from the app's API page and from the old properties. */
+function fkConnections_(props) {
+  const out = [];
+  ['', '_2'].forEach(function (n) {
+    const id = props.getProperty('FK_APP_ID' + n);
+    const secret = props.getProperty('FK_APP_SECRET' + n);
+    if (id && secret) {
+      out.push({ n: n, id: id.trim(), secret: secret.trim(),
+        account: (props.getProperty('FK_ACCOUNT' + n) || 'Flipkart (BalakBazaar)').trim() });
+    }
+  });
+  apiAll_(props).forEach(function (c) {
+    if (c.portal !== 'Flipkart') return;
+    if (out.some(function (o) { return o.id === c.fields.appId; })) return;
+    out.push({ n: '_' + c.key, id: c.fields.appId, secret: c.fields.appSecret, account: c.account });
+  });
+  return out;
+}
+
+/* ---------- API connections page of the app ---------- */
+
+// Keys are kept only here, in the script's private properties.
+// The app can add or remove them but can never read them back.
+const API_PORTALS = {
+  Flipkart: ['appId', 'appSecret'],
+  Amazon: ['sellerId', 'clientId', 'clientSecret', 'refreshToken'],
+  Meesho: ['supplierId', 'apiToken'],
+  Shopify: ['storeDomain', 'accessToken'],
+  Etsy: ['shopName', 'apiKey', 'refreshToken'],
+};
+
+function apiAll_(props) {
+  const all = props.getProperties();
+  return Object.keys(all).filter(function (k) { return k.indexOf('API_') === 0; }).map(function (k) {
+    const c = JSON.parse(all[k]);
+    c.key = k;
+    return c;
+  });
+}
+
+function apiAction_(user, req) {
+  if (!isAdmin_(user.email)) return { ok: false, error: 'Only admins can manage API connections.' };
+  const props = PropertiesService.getScriptProperties();
+  if (req.action === 'api_list') {
+    const list = apiAll_(props).map(function (c) {
+      return { key: c.key, portal: c.portal, account: c.account };
+    });
+    if (props.getProperty('FK_APP_ID')) {
+      list.push({ key: '', portal: 'Flipkart',
+        account: props.getProperty('FK_ACCOUNT') || 'Flipkart (BalakBazaar)' });
+    }
+    return { ok: true, list: list };
+  }
+  if (req.action === 'api_remove') {
+    if (String(req.key).indexOf('API_') === 0) props.deleteProperty(String(req.key));
+    return { ok: true };
+  }
+  if (req.action === 'api_save') {
+    const names = API_PORTALS[req.portal];
+    const account = String(req.account || '').trim();
+    if (!names || !account) return { ok: false, error: 'Choose a portal and give the account a name.' };
+    const fields = {};
+    for (let i = 0; i < names.length; i++) {
+      const v = String((req.fields || {})[names[i]] || '').trim();
+      if (!v) return { ok: false, error: 'Fill every box.' };
+      fields[names[i]] = v;
+    }
+    props.setProperty('API_' + Utilities.getUuid(),
+      JSON.stringify({ portal: req.portal, account: account, fields: fields }));
+    fkEnsureAccount_(account);
+    if (req.portal !== 'Flipkart') {
+      return { ok: true, note: 'Saved. Order sync for ' + req.portal + ' is not built yet.' };
+    }
+    try {
+      fkToken_('_new' + Date.now(), fields.appId, fields.appSecret);
+    } catch (e) {
+      return { ok: true, note: 'Saved, but ' + e.message };
+    }
+    return { ok: true, note: 'Connected. Orders will sync.' };
+  }
+  return { ok: false, error: 'Unknown action' };
 }
 
 /* ---------- Flipkart ---------- */

@@ -8,6 +8,7 @@ import '../widgets.dart';
 import 'team_screen.dart';
 import '../trash.dart';
 import 'trash_screen.dart';
+import 'api_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -63,6 +64,17 @@ class SettingsScreen extends StatelessWidget {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.push(context,
                       MaterialPageRoute(builder: (_) => const TeamScreen())),
+                ),
+              ),
+            if (me?.isAdmin == true)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.api_outlined),
+                  title: const Text('API connections'),
+                  subtitle: const Text('Connect seller accounts'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const ApiScreen())),
                 ),
               ),
             Card(

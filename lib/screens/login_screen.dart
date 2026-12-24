@@ -142,7 +142,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Row(children: [
-                    LogoMark(size: 40),
+                    _PopIn(child: LogoMark(size: 40)),
                     SizedBox(width: 10),
                     Text('SellOrganise',
                         style: TextStyle(
@@ -158,18 +158,14 @@ class _LoginScreenState extends State<LoginScreen> {
         return Row(children: [
           Expanded(
             flex: 5,
-            child: Container(
-              margin: const EdgeInsets.all(16),
-              padding: const EdgeInsets.all(44),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(28),
-                gradient: AppColors.night,
-              ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: _LivingPanel(
               child: const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(children: [
-                    LogoMark(size: 44),
+                    _PopIn(child: LogoMark(size: 44)),
                     SizedBox(width: 12),
                     Text('SellOrganise',
                         style: TextStyle(
@@ -199,6 +195,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   Text('Works on PC and Android · data synced live',
                       style: TextStyle(color: Colors.white38, fontSize: 12)),
                 ],
+              ),
               ),
             ),
           ),
@@ -236,4 +233,84 @@ class _Feature extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// The logo springs in when the screen opens.
+class _PopIn extends StatelessWidget {
+  const _PopIn({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 900),
+        curve: Curves.elasticOut,
+        child: child,
+        builder: (_, v, child) => Transform.scale(scale: v, child: child),
+      );
+}
+
+/// Dark panel with soft lights that drift slowly behind the text.
+class _LivingPanel extends StatefulWidget {
+  const _LivingPanel({required this.child});
+  final Widget child;
+
+  @override
+  State<_LivingPanel> createState() => _LivingPanelState();
+}
+
+class _LivingPanelState extends State<_LivingPanel>
+    with SingleTickerProviderStateMixin {
+  late final _move =
+      AnimationController(vsync: this, duration: const Duration(seconds: 12));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.of(context).disableAnimations) {
+      _move.stop();
+    } else if (!_move.isAnimating) {
+      _move.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _move.dispose();
+    super.dispose();
+  }
+
+  Widget _light(Alignment from, Alignment to, double size, Color c) => Align(
+        alignment: Alignment.lerp(
+            from, to, Curves.easeInOut.transform(_move.value))!,
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(colors: [c, c.withValues(alpha: 0)])),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: DecoratedBox(
+          decoration: const BoxDecoration(gradient: AppColors.night),
+          child: Stack(fit: StackFit.expand, children: [
+            AnimatedBuilder(
+              animation: _move,
+              builder: (_, __) => Stack(children: [
+                _light(const Alignment(-1.4, -1), const Alignment(0.6, -0.2),
+                    460, const Color(0x6614B8A6)),
+                _light(const Alignment(1.4, 1), const Alignment(-0.4, 0.3),
+                    520, const Color(0x553B82F6)),
+                _light(const Alignment(1, -1.2), const Alignment(0, 1.2), 300,
+                    const Color(0x338EE3D6)),
+              ]),
+            ),
+            Padding(padding: const EdgeInsets.all(44), child: widget.child),
+          ]),
+        ),
+      );
 }

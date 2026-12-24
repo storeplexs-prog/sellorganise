@@ -18,6 +18,7 @@ function doPost(e) {
     if (req.action === 'reset') return out_(reset_(String(req.email || '').trim().toLowerCase()));
     const user = lookup_(req.idToken);
     if (!user) return out_({ ok: false, error: 'Please sign in again.' });
+    if (String(req.action).indexOf('api_') === 0) return out_(apiAction_(user, req));
     if (req.action === 'send') return out_(send_(user));
     if (req.action === 'verify') return out_(verify_(user, String(req.code || '').trim()));
     if (req.action === 'invite') return out_(invite_(user, req));

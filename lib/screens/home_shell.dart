@@ -257,7 +257,8 @@ class _Rail extends StatelessWidget {
       width: 104,
       margin: const EdgeInsets.fromLTRB(14, 14, 0, 14),
       decoration: BoxDecoration(
-        gradient: AppColors.night,
+        color: Colors.white,
+        border: Border.all(color: AppColors.border),
         borderRadius: BorderRadius.circular(24),
         boxShadow: AppColors.softShadow,
       ),
@@ -285,12 +286,12 @@ class _Rail extends StatelessWidget {
               onPressed: () => Navigator.push(context,
                   MaterialPageRoute(builder: (_) => const TeamScreen())),
               icon: const Icon(Icons.admin_panel_settings_outlined,
-                  color: Colors.white70),
+                  color: AppColors.muted),
             ),
           IconButton(
             tooltip: 'Settings',
             onPressed: onSettings,
-            icon: const Icon(Icons.tune, color: Colors.white70),
+            icon: const Icon(Icons.tune, color: AppColors.muted),
           ),
           const SizedBox(height: 6),
           Tooltip(
@@ -342,15 +343,19 @@ class _RailItem extends StatelessWidget {
               isLabelVisible: badge > 0,
               label: Text('$badge'),
               backgroundColor: AppColors.red,
-              child: Icon(selected ? page.iconOn : page.icon,
-                  color: selected ? AppColors.ink : Colors.white60),
+              child: AnimatedScale(
+                  scale: selected ? 1.18 : 1,
+                  duration: const Duration(milliseconds: 260),
+                  curve: Curves.easeOutBack,
+                  child: Icon(selected ? page.iconOn : page.icon,
+                      color: selected ? Colors.white : AppColors.muted)),
             ),
             const SizedBox(height: 4),
             Text(page.label,
                 style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
-                    color: selected ? AppColors.ink : Colors.white60)),
+                    color: selected ? Colors.white : AppColors.muted)),
           ]),
         ),
       ),
@@ -417,11 +422,11 @@ class _NewMenu extends StatelessWidget {
             boxShadow: AppColors.softShadow,
           ),
           child: const Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.add, color: AppColors.ink, size: 18),
+            Icon(Icons.add, color: Colors.white, size: 18),
             SizedBox(width: 6),
             Text('New',
                 style: TextStyle(
-                    color: AppColors.ink, fontWeight: FontWeight.w800)),
+                    color: Colors.white, fontWeight: FontWeight.w800)),
           ]),
         ),
       );
