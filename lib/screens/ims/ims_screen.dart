@@ -39,7 +39,13 @@ const imsMenu = <(String, IconData, List<String>)>[
 
 /// IMS tab: inventory management with its own side menu.
 class ImsScreen extends StatefulWidget {
-  const ImsScreen({super.key});
+  const ImsScreen({super.key, this.page, this.onPage});
+
+  /// When set, only this page is shown, without the IMS side menu.
+  final String? page;
+
+  /// Called when a page asks to open another one.
+  final ValueChanged<String>? onPage;
 
   @override
   State<ImsScreen> createState() => _ImsScreenState();
@@ -131,10 +137,16 @@ class _ImsScreenState extends State<ImsScreen> {
     );
   }
 
-  void _go(String page) => setState(() {
-        _page = page;
-        _openGroup = _groupOf(page);
-      });
+  void _go(String page) {
+    if (widget.page != null) {
+      widget.onPage?.call(page);
+      return;
+    }
+    setState(() {
+      _page = page;
+      _openGroup = _groupOf(page);
+    });
+  }
 
   Widget _body(ImsData d) => switch (_page) {
         'Inventory' => InventoryPage(d, go: _go),
@@ -155,11 +167,13 @@ class _ImsScreenState extends State<ImsScreen> {
   @override
   Widget build(BuildContext context) {
     final d = _data;
+    if (widget.page != null) _page = widget.page!;
     final body = _error != null
         ? EmptyNote('Could not load data:\n$_error')
         : d == null
             ? const Center(child: CircularProgressIndicator())
             : Appear(key: ValueKey(_page), child: _body(d));
+    if (widget.page != null) return body;
     return LayoutBuilder(builder: (context, box) {
       if (box.maxWidth >= 860) {
         return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

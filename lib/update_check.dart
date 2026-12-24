@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 
 import 'update/installer.dart';
 
@@ -21,13 +23,31 @@ String _installerUrl(int build) {
   return '$_releases/download/v1.0.$build/$file';
 }
 
-/// Only one popup per app run.
-bool _shown = false;
+/// Newest build already offered, and whether the popup is open now.
+int _offered = 0;
+bool _open = false;
 
-/// Phone/PC apps: if a newer build exists, shows an "Update now" popup that
-/// downloads it and installs it over this app. The web app is always new.
+/// Looks for a new build now, every 3 minutes and when the app comes back to
+/// the front. Call the returned function to stop.
+VoidCallback watchForUpdates(BuildContext context) {
+  if (appBuild == 0) return () {};
+  void check() {
+    if (context.mounted) checkForUpdate(context);
+  }
+
+  final timer = Timer.periodic(const Duration(minutes: 3), (_) => check());
+  final life = AppLifecycleListener(onResume: check);
+  check();
+  return () {
+    timer.cancel();
+    life.dispose();
+  };
+}
+
+/// If a newer build exists, shows an "Update now" popup. Phone and PC download
+/// and install it; the web page reloads itself.
 Future<void> checkForUpdate(BuildContext context) async {
-  if (kIsWeb || appBuild == 0 || _shown) return;
+  if (appBuild == 0 || _open) return;
   num latest;
   try {
     final r = await http
@@ -40,8 +60,11 @@ Future<void> checkForUpdate(BuildContext context) async {
   } catch (_) {
     return; // No internet: try next time.
   }
-  if (latest <= appBuild || !context.mounted) return;
-  _shown = true;
+  if (latest <= appBuild || latest <= _offered || _open || !context.mounted) {
+    return;
+  }
+  _offered = latest.toInt();
+  _open = true;
 
   final url = _installerUrl(latest.toInt());
   await showDialog<void>(
@@ -49,6 +72,7 @@ Future<void> checkForUpdate(BuildContext context) async {
     barrierDismissible: false,
     builder: (ctx) => _UpdateDialog(url: url, latest: latest.toInt()),
   );
+  _open = false;
 }
 
 class _UpdateDialog extends StatefulWidget {
@@ -65,6 +89,10 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   String? _error;
 
   Future<void> _update() async {
+    if (kIsWeb) {
+      await launchUrl(Uri.base, webOnlyWindowName: '_self');
+      return;
+    }
     setState(() {
       _progress = 0;
       _error = null;

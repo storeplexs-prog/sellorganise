@@ -4,13 +4,13 @@ import 'package:flutter/material.dart';
 
 /// SellOrganise look: calm white and cool grey with one deep teal.
 class AppColors {
-  static const ink = Color(0xFF101828);
-  static const ink2 = Color(0xFF1D2939);
-  static const primary = Color(0xFF2E5BE0);
-  static const primaryDark = Color(0xFF2447B8);
-  static const accent = Color(0xFFA9C1FF); // on dark
-  static const mint = Color(0xFFEBF1FF);
-  static const bg = Color(0xFFF5F6FA);
+  static const ink = Color(0xFF17132B);
+  static const ink2 = Color(0xFF241E42);
+  static const primary = Color(0xFF6741D9);
+  static const primaryDark = Color(0xFF5231B5);
+  static const accent = Color(0xFFC9B8FF); // on dark
+  static const mint = Color(0xFFF1EDFD);
+  static const bg = Color(0xFFF7F6FB);
   static const border = Color(0xFFE4E7EC);
   static const text = Color(0xFF0F172A);
   static const muted = Color(0xFF64748B);
@@ -20,15 +20,15 @@ class AppColors {
   static const blue = Color(0xFF2F5FA8);
   static const violet = Color(0xFF6B4FA0);
 
-  /// Royal blue. Put white text and icons on it.
+  /// Violet. Put white text and icons on it.
   static const brand = LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
-      colors: [Color(0xFF3A6BF0), Color(0xFF2A4FD0)]);
+      colors: [Color(0xFF7950F2), Color(0xFF5F3DC4)]);
   static const night = LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
-      colors: [Color(0xFF0B1634), Color(0xFF152659), Color(0xFF2A47A6)]);
+      colors: [Color(0xFF17132B), Color(0xFF2B2154), Color(0xFF4C3796)]);
   static const softShadow = [
     BoxShadow(color: Color(0x140F172A), blurRadius: 28, offset: Offset(0, 10)),
   ];
@@ -111,7 +111,7 @@ String channelShort(String account) {
 ThemeData appTheme() {
   const font = 'Jakarta';
   final scheme = ColorScheme.fromSeed(
-    seedColor: const Color(0xFF2E5BE0),
+    seedColor: const Color(0xFF6741D9),
   ).copyWith(
     primary: AppColors.primary,
     onPrimary: Colors.white,
@@ -194,7 +194,7 @@ ThemeData appTheme() {
       floatingLabelStyle: const TextStyle(color: AppColors.primary),
       border: field(AppColors.border),
       enabledBorder: field(AppColors.border),
-      focusedBorder: field(const Color(0xFF2E5BE0), 1.6),
+      focusedBorder: field(const Color(0xFF6741D9), 1.6),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -279,7 +279,7 @@ ThemeData appTheme() {
       trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
     ),
     progressIndicatorTheme:
-        const ProgressIndicatorThemeData(color: Color(0xFF2E5BE0)),
+        const ProgressIndicatorThemeData(color: Color(0xFF6741D9)),
     popupMenuTheme: PopupMenuThemeData(
       color: Colors.white,
       surfaceTintColor: Colors.transparent,

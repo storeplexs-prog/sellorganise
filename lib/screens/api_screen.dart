@@ -42,7 +42,10 @@ const _portals = [
 /// Seller accounts connected by API. Keys go straight to the private script;
 /// they are never stored in the app or its database.
 class ApiScreen extends StatefulWidget {
-  const ApiScreen({super.key});
+  const ApiScreen({super.key, this.embedded = false});
+
+  /// Shown inside the main window, which already has a title.
+  final bool embedded;
 
   @override
   State<ApiScreen> createState() => _ApiScreenState();
@@ -85,7 +88,9 @@ class _ApiScreenState extends State<ApiScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('API connections')),
+        appBar: widget.embedded
+            ? null
+            : AppBar(title: const Text('API connections')),
         floatingActionButton: FloatingActionButton.extended(
             onPressed: _add,
             icon: const Icon(Icons.add_link),

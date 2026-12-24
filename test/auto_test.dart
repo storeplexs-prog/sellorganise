@@ -8,6 +8,9 @@ import 'package:sellorganise/import_orders.dart';
 import 'package:sellorganise/trash.dart';
 import 'package:sellorganise/screens/process_screen.dart' show pickList;
 import 'package:sellorganise/screens/ops_board.dart' show stageOf, dayTotals;
+import 'package:sellorganise/screens/batch_page.dart' show groupBatches, batchOpen;
+import 'package:sellorganise/screens/returns_page.dart' show returnTab;
+import 'package:sellorganise/screens/dashboard_screen.dart' show topSkus;
 
 void main() {
   setUp(() => data.db = FakeFirebaseFirestore());
@@ -81,5 +84,21 @@ void main() {
       {'date': 'd', 'amount': 100, 'status': 'Pending'},
       {'date': 'd', 'amount': 50, 'status': 'Cancelled'},
     ], 'd'), (1, 100));
+  });
+
+  test('picklists, returns and top SKUs', () {
+    final g = groupBatches<Map<String, dynamic>>([
+      {'picklist': 'PL-1', 'status': 'Pending'},
+      {'status': 'Pending'},
+    ], (o) => o, false);
+    expect(g.keys, ['PL-1']);
+    expect(batchOpen(g['PL-1']!, false), true);
+    expect(returnTab({'status': 'RTO'}), 'Open');
+    expect(returnTab({'status': 'RTO', 'received': 'd'}), 'Received');
+    expect(returnTab({'status': 'Delivered'}), null);
+    expect(topSkus([
+      {'sku': 'A', 'date': '2026-12-25', 'amount': 10},
+      {'sku': 'A', 'date': '2026-01-01', 'amount': 10},
+    ], 7, DateTime(2026, 12, 25)), [('A', 1, 10)]);
   });
 }

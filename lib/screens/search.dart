@@ -3,26 +3,21 @@ import 'package:flutter/material.dart';
 import '../data.dart';
 import '../ui.dart';
 
-/// Search across tasks, products and orders. [go] opens a tab:
-/// 1 Tasks, 3 Orders, 6 IMS.
+/// Search across products and orders. [go] opens a page by its name.
 Future<void> openGlobalSearch(
-    BuildContext context, ValueChanged<int> go) async {
+    BuildContext context, ValueChanged<String> go) async {
   final results = await Future.wait([
-    col('tasks').get(),
     col('masterSkus').get(),
     col('orders').get(),
   ]);
   if (!context.mounted) return;
 
-  final items = <(int, IconData, String, String)>[
+  final items = <(String, IconData, String, String)>[
     for (final d in results[0].docs)
-      (1, Icons.task_alt_outlined, s(d.data()['title']),
-          'Task · ${s(d.data()['account'])}'),
-    for (final d in results[1].docs)
-      (6, Icons.inventory_2_outlined,
+      ('Products', Icons.inventory_2_outlined,
           '${d.id}  ${s(d.data()['name'])}', 'Master SKU'),
-    for (final d in results[2].docs)
-      (3, Icons.local_shipping_outlined, s(d.data()['orderId']),
+    for (final d in results[1].docs)
+      ('All Orders', Icons.local_shipping_outlined, s(d.data()['orderId']),
           'Order · ${s(d.data()['account'])} · ${s(d.data()['status'])}'),
   ];
 
@@ -32,7 +27,7 @@ Future<void> openGlobalSearch(
       var q = '';
       return StatefulBuilder(builder: (ctx, setS) {
         final found = q.isEmpty
-            ? <(int, IconData, String, String)>[]
+            ? <(String, IconData, String, String)>[]
             : items
                 .where((i) => '${i.$3} ${i.$4}'.toLowerCase().contains(q))
                 .take(30)
@@ -49,7 +44,7 @@ Future<void> openGlobalSearch(
                   autofocus: true,
                   decoration: const InputDecoration(
                     prefixIcon: Icon(Icons.search),
-                    hintText: 'Search tasks, SKUs, order IDs…',
+                    hintText: 'Search SKUs and order IDs…',
                   ),
                   onChanged: (v) => setS(() => q = v.trim().toLowerCase()),
                 ),

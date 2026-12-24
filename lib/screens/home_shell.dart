@@ -1,53 +1,46 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../auto.dart';
 import '../data.dart';
+import '../team.dart';
 import '../ui.dart';
-import '../widgets.dart';
+import '../update_check.dart';
+import 'api_screen.dart';
+import 'batch_page.dart';
 import 'dashboard_screen.dart';
 import 'ims/ims_screen.dart';
+import 'ims/uploads_page.dart';
 import 'labels_screen.dart';
+import 'order_reports_page.dart';
 import 'orders_screen.dart';
-import 'panels_screen.dart';
-import '../update_check.dart';
-import 'pnl_screen.dart';
+import 'process_screen.dart';
+import 'returns_page.dart';
+import 'scan_page.dart';
 import 'search.dart';
 import 'settings_screen.dart';
-import 'tasks_screen.dart';
 import 'team_screen.dart';
-import '../team.dart';
-import '../auto.dart';
 
-class _Page {
-  const _Page(this.label, this.subtitle, this.icon, this.iconOn);
-  final String label;
-  final String subtitle;
-  final IconData icon;
-  final IconData iconOn;
-}
-
-const _pages = [
-  _Page('Today', 'Your business at a glance', Icons.wb_sunny_outlined,
-      Icons.wb_sunny_rounded),
-  _Page('Plan', 'Daily and dated work for every account',
-      Icons.event_note_outlined, Icons.event_note_rounded),
-  _Page('Money', 'Sales, costs and profit by account',
-      Icons.account_balance_wallet_outlined,
-      Icons.account_balance_wallet_rounded),
-  _Page('Orders', 'Orders, returns and RTO across channels',
-      Icons.local_shipping_outlined, Icons.local_shipping_rounded),
-  _Page('Panels', 'Log in to each seller panel, press Done, get the numbers',
-      Icons.hub_outlined, Icons.hub_rounded),
-  _Page('Labels', 'Sort Meesho labels by courier and SKU, ready to print',
-      Icons.sell_outlined, Icons.sell_rounded),
-  _Page('IMS', 'Inventory, master SKUs, channel SKU links and stock updates',
-      Icons.warehouse_outlined, Icons.warehouse_rounded),
+/// The menu: groups and their pages.
+const appMenu = <(String, IconData, List<String>)>[
+  ('Dashboard', Icons.space_dashboard_outlined, ['Dashboard']),
+  ('Orders', Icons.shopping_bag_outlined, [
+    'Shipments', 'All Orders', 'Picklists', 'Manifests', 'Scan & Pack',
+    'Pack Verification', 'Labels',
+  ]),
+  ('Returns', Icons.assignment_return_outlined, ['Channel Returns']),
+  ('Inventory', Icons.warehouse_outlined, [
+    'Inventory', 'Update Inventory', 'Inventory Adjustment Logs',
+    'Shelf Mapping', 'Kit Production',
+  ]),
+  ('Products', Icons.sell_outlined,
+      ['Products', 'Bundles', 'Link Channel SKUs', 'Product Category']),
+  ('Upload', Icons.upload_outlined, uploadKinds),
+  ('Reports', Icons.insert_chart_outlined,
+      ['Order Reports', 'Reports Dashboard']),
+  ('Channels', Icons.hub_outlined, ['Channels']),
 ];
-
-/// Order in the menus (page numbers above stay fixed; other files use them).
-const _menuOrder = [0, 1, 2, 6, 3, 4, 5];
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -57,12 +50,15 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
-  int _index = 0;
+  String _page = 'Dashboard';
+  String _open = 'Dashboard';
   final _auto = AutoStock();
+  VoidCallback? _stopUpdates;
 
   @override
   void dispose() {
     _auto.stop();
+    _stopUpdates?.call();
     super.dispose();
   }
 
@@ -74,33 +70,117 @@ class _HomeShellState extends State<HomeShell> {
     }).catchError((Object e) {
       debugPrint('Seed failed: $e');
     });
-    WidgetsBinding.instance
-        .addPostFrameCallback((_) => checkForUpdate(context));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _stopUpdates = watchForUpdates(context);
+    });
   }
 
-  void _go(int i) => setState(() => _index = i);
+  void _go(String page) => setState(() {
+        _page = page;
+        _open = appMenu.firstWhere((g) => g.$3.contains(page)).$1;
+      });
 
   void _search() => openGlobalSearch(context, _go);
 
-  void _settings() => Navigator.push(
-      context, MaterialPageRoute(builder: (_) => const SettingsScreen()));
+  void _push(Widget w) =>
+      Navigator.push(context, MaterialPageRoute(builder: (_) => w));
+
+  Widget _body() => switch (_page) {
+        'Dashboard' => DashboardScreen(onOpen: _go),
+        'Shipments' => const ProcessScreen(embedded: true),
+        'All Orders' => const OrdersScreen(),
+        'Picklists' => const BatchPage(key: ValueKey('pick'), manifests: false),
+        'Manifests' => const BatchPage(key: ValueKey('man'), manifests: true),
+        'Scan & Pack' => const ScanPage(key: ValueKey('scan'), verify: false),
+        'Pack Verification' =>
+          const ScanPage(key: ValueKey('verify'), verify: true),
+        'Labels' => const LabelsScreen(),
+        'Channel Returns' => const ReturnsPage(),
+        'Order Reports' => const OrderReportsPage(),
+        'Channels' => me?.isAdmin == true
+            ? const ApiScreen(embedded: true)
+            : const Center(child: Text('Only admins can manage channels.')),
+        _ => ImsScreen(page: _page, onPage: _go),
+      };
+
+  Widget _menu({bool drawer = false}) => Material(
+        color: Colors.white,
+        child: SafeArea(
+          child: ListView(padding: const EdgeInsets.all(12), children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(6, 6, 6, 18),
+              child: Row(children: [
+                LogoMark(size: 34),
+                SizedBox(width: 10),
+                Text('SellOrganise',
+                    style:
+                        TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              ]),
+            ),
+            for (final (group, icon, pages) in appMenu) ...[
+              _MenuTile(
+                label: group,
+                icon: icon,
+                selected: pages.length == 1 && _page == pages.first,
+                open: pages.length == 1 ? null : _open == group,
+                onTap: () {
+                  if (pages.length == 1) {
+                    _go(pages.first);
+                    if (drawer) Navigator.pop(context);
+                  } else {
+                    setState(() => _open = _open == group ? '' : group);
+                  }
+                },
+              ),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: pages.length > 1 && _open == group
+                    ? Column(children: [
+                        for (final p in pages)
+                          _MenuTile(
+                              label: p,
+                              selected: _page == p,
+                              onTap: () {
+                                _go(p);
+                                if (drawer) Navigator.pop(context);
+                              }),
+                      ])
+                    : const SizedBox(width: double.infinity),
+              ),
+            ],
+          ]),
+        ),
+      );
+
+  Widget _account() {
+    final email = FirebaseAuth.instance.currentUser?.email;
+    return PopupMenuButton<String>(
+      tooltip: email ?? 'Account',
+      onSelected: (v) => _push(
+          v == 'team' ? const TeamScreen() : const SettingsScreen()),
+      itemBuilder: (_) => [
+        if (me?.isAdmin == true)
+          const PopupMenuItem(value: 'team', child: Text('Team & logins')),
+        const PopupMenuItem(value: 'settings', child: Text('Settings')),
+      ],
+      child: CircleAvatar(
+        radius: 18,
+        backgroundColor: AppColors.mint,
+        child: Text(nameFromEmail(email)[0],
+            style: const TextStyle(
+                fontWeight: FontWeight.w800, color: AppColors.primaryDark)),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final pages = <Widget>[
-      DashboardScreen(onOpen: _go),
-      const TasksScreen(),
-      const PnlScreen(),
-      const OrdersScreen(),
-      const PanelsScreen(),
-      const LabelsScreen(),
-      const ImsScreen(),
-    ];
-    // Panels and Labels hold web views, which must not be faded or moved.
-    final body = _index == 4 || _index == 5
-        ? pages[_index]
-        : Appear(key: ValueKey(_index), child: pages[_index]);
-    final page = _pages[_index];
+    // Labels holds a web view, which must not be faded or moved.
+    final body = _page == 'Labels'
+        ? _body()
+        : Appear(key: ValueKey(_page), child: _body());
 
     return CallbackShortcuts(
       bindings: {
@@ -109,93 +189,58 @@ class _HomeShellState extends State<HomeShell> {
       child: Focus(
         autofocus: true,
         child: LayoutBuilder(builder: (context, box) {
-          final wide = box.maxWidth >= 900;
-          if (!wide) {
+          if (box.maxWidth < 900) {
             return Scaffold(
-              appBar: AppBar(
-                titleSpacing: 16,
-                title: Row(children: [
-                  const LogoMark(size: 30),
-                  const SizedBox(width: 10),
-                  Text(page.label),
-                ]),
-                actions: [
-                  IconButton(
-                      tooltip: 'Search',
-                      onPressed: _search,
-                      icon: const Icon(Icons.search)),
-                  _NewMenu(onDone: _go),
-                  IconButton(
-                      tooltip: 'Settings',
-                      onPressed: _settings,
-                      icon: const Icon(Icons.tune)),
-                ],
-              ),
+              appBar: AppBar(title: Text(_page), actions: [
+                IconButton(
+                    tooltip: 'Search',
+                    onPressed: _search,
+                    icon: const Icon(Icons.search)),
+                _account(),
+                const SizedBox(width: 12),
+              ]),
+              drawer: Drawer(
+                  child: StatefulBuilder(builder: (context, redraw) {
+                return NotificationListener<_Redraw>(
+                  onNotification: (_) {
+                    redraw(() {});
+                    return true;
+                  },
+                  child: _menu(drawer: true),
+                );
+              })),
               body: body,
-              bottomNavigationBar: _Badges(
-                builder: (badges) => NavigationBar(
-                  selectedIndex: _menuOrder.indexOf(_index),
-                  onDestinationSelected: (i) => _go(_menuOrder[i]),
-                  labelBehavior:
-                      NavigationDestinationLabelBehavior.onlyShowSelected,
-                  destinations: [
-                    for (final i in _menuOrder)
-                      NavigationDestination(
-                        icon: Badge(
-                          isLabelVisible: (badges[i] ?? 0) > 0,
-                          label: Text('${badges[i] ?? 0}'),
-                          child: Icon(_pages[i].icon),
-                        ),
-                        selectedIcon: Icon(_pages[i].iconOn),
-                        label: _pages[i].label,
-                      ),
-                  ],
-                ),
-              ),
             );
           }
-
           return Scaffold(
             body: Row(children: [
-              _Rail(
-                  index: _index,
-                  onSelect: _go,
-                  onSettings: _settings),
+              Container(
+                width: 240,
+                decoration: const BoxDecoration(
+                    border:
+                        Border(right: BorderSide(color: AppColors.border))),
+                child: _menu(),
+              ),
               Expanded(
                 child: Column(children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(28, 22, 24, 8),
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
                     child: Row(children: [
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(page.label,
-                                style: const TextStyle(
-                                    letterSpacing: -0.6,
-                                    fontSize: 28,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.text)),
-                            Container(
-                              width: 34,
-                              height: 3,
-                              margin: const EdgeInsets.only(top: 2, bottom: 6),
-                              decoration: BoxDecoration(
-                                  gradient: AppColors.brand,
-                                  borderRadius: BorderRadius.circular(2)),
-                            ),
-                            Text(page.subtitle,
-                                style: const TextStyle(color: AppColors.muted)),
-                          ],
-                        ),
+                        child: Text(_page,
+                            style: const TextStyle(
+                                letterSpacing: -0.5,
+                                fontSize: 24,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.text)),
                       ),
                       OutlinedButton.icon(
                         onPressed: _search,
                         icon: const Icon(Icons.search, size: 18),
-                        label: const Text('Search  ·  Ctrl K'),
+                        label: const Text('Search orders  ·  Ctrl K'),
                       ),
-                      const SizedBox(width: 10),
-                      _NewMenu(onDone: _go, big: true),
+                      const SizedBox(width: 14),
+                      _account(),
                     ]),
                   ),
                   Expanded(child: body),
@@ -209,226 +254,60 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
-/// Live counts shown as badges: 1 = tasks due/overdue, 3 = orders to dispatch.
-class _Badges extends StatelessWidget {
-  const _Badges({required this.builder});
-  final Widget Function(Map<int, int> badges) builder;
+class _Redraw extends Notification {}
+
+class _MenuTile extends StatelessWidget {
+  const _MenuTile(
+      {required this.label,
+      required this.selected,
+      required this.onTap,
+      this.icon,
+      this.open});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final IconData? icon;
+  final bool? open;
 
   @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: col('tasks').snapshots(),
-      builder: (context, ts) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: col('orders').snapshots(),
-        builder: (context, os) {
-          final t0 = today();
-          var due = 0;
-          for (final d in ts.data?.docs ?? <Doc>[]) {
-            final t = d.data();
-            final date = s(t['date']);
-            final isDue = t['daily'] == true ||
-                (date.isNotEmpty && date.compareTo(t0) <= 0);
-            if (isDue && !taskDone(t, t0)) due++;
-          }
-          var dispatch = 0;
-          for (final d in os.data?.docs ?? <Doc>[]) {
-            final st = s(d.data()['status']);
-            if (st == 'Pending' || st == 'Ready to ship') dispatch++;
-          }
-          return builder({1: due, 3: dispatch});
-        },
-      ),
-    );
-  }
-}
-
-/// Floating navy side menu for PC.
-class _Rail extends StatelessWidget {
-  const _Rail(
-      {required this.index, required this.onSelect, required this.onSettings});
-  final int index;
-  final ValueChanged<int> onSelect;
-  final VoidCallback onSettings;
-
-  @override
-  Widget build(BuildContext context) {
-    final email = FirebaseAuth.instance.currentUser?.email;
-    return Container(
-      width: 104,
-      margin: const EdgeInsets.fromLTRB(14, 14, 0, 14),
-      decoration: BoxDecoration(
-        gradient: AppColors.night,
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: AppColors.softShadow,
-      ),
-      child: _Badges(
-        builder: (badges) => Column(children: [
-          const SizedBox(height: 18),
-          const LogoMark(size: 42),
-          const SizedBox(height: 22),
-          Expanded(
-            child: SingleChildScrollView(
-              child: Column(children: [
-                for (final i in _menuOrder)
-                  _RailItem(
-                    page: _pages[i],
-                    selected: i == index,
-                    badge: badges[i] ?? 0,
-                    onTap: () => onSelect(i),
-                  ),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Material(
+          color: selected ? AppColors.mint : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () {
+              onTap();
+              // Lets an open drawer show the group that was just opened.
+              _Redraw().dispatch(context);
+            },
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                  icon == null ? 42 : 10, 10, 10, 10),
+              child: Row(children: [
+                if (icon != null) ...[
+                  Icon(icon,
+                      size: 20,
+                      color: selected ? AppColors.primary : AppColors.muted),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Text(label,
+                      style: TextStyle(
+                          fontSize: icon == null ? 13.5 : 14.5,
+                          fontWeight:
+                              selected ? FontWeight.w800 : FontWeight.w600,
+                          color: selected
+                              ? AppColors.primaryDark
+                              : AppColors.text)),
+                ),
+                if (open != null)
+                  Icon(open! ? Icons.expand_less : Icons.expand_more,
+                      size: 18, color: AppColors.muted),
               ]),
             ),
           ),
-          if (me?.isAdmin == true)
-            IconButton(
-              tooltip: 'Team & logins',
-              onPressed: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const TeamScreen())),
-              icon: const Icon(Icons.admin_panel_settings_outlined,
-                  color: Colors.white70),
-            ),
-          IconButton(
-            tooltip: 'Settings',
-            onPressed: onSettings,
-            icon: const Icon(Icons.tune, color: Colors.white70),
-          ),
-          const SizedBox(height: 6),
-          Tooltip(
-            message: email ?? '',
-            child: CircleAvatar(
-              radius: 18,
-              backgroundColor: AppColors.mint,
-              child: Text(nameFromEmail(email)[0],
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.primaryDark)),
-            ),
-          ),
-          const SizedBox(height: 18),
-        ]),
-      ),
-    );
-  }
-}
-
-class _RailItem extends StatelessWidget {
-  const _RailItem(
-      {required this.page,
-      required this.selected,
-      required this.badge,
-      required this.onTap});
-  final _Page page;
-  final bool selected;
-  final int badge;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 10),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(
-            gradient: selected ? AppColors.brand : null,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Column(children: [
-            Badge(
-              isLabelVisible: badge > 0,
-              label: Text('$badge'),
-              backgroundColor: AppColors.red,
-              child: AnimatedScale(
-                  scale: selected ? 1.18 : 1,
-                  duration: const Duration(milliseconds: 260),
-                  curve: Curves.easeOutBack,
-                  child: Icon(selected ? page.iconOn : page.icon,
-                      color: selected ? Colors.white : Colors.white70)),
-            ),
-            const SizedBox(height: 4),
-            Text(page.label,
-                style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: selected ? Colors.white : Colors.white70)),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-/// "+ New" menu: add a task, order or sales entry from anywhere.
-class _NewMenu extends StatelessWidget {
-  const _NewMenu({required this.onDone, this.big = false});
-  final ValueChanged<int> onDone;
-  final bool big;
-
-  @override
-  Widget build(BuildContext context) {
-    return AccountsBuilder(builder: (context, accounts) {
-      Future<void> pick(String v) async {
-        switch (v) {
-          case 'task':
-            await addOrEditTask(context, accounts);
-            onDone(1);
-          case 'order':
-            await addOrEditOrder(context, accounts);
-            onDone(3);
-          case 'sale':
-            await addOrEditPnl(context, accounts);
-            onDone(2);
-        }
-      }
-
-      final items = <PopupMenuEntry<String>>[
-        const PopupMenuItem(
-            value: 'task',
-            child: ListTile(
-                leading: Icon(Icons.event_note_outlined), title: Text('Task'))),
-        const PopupMenuItem(
-            value: 'order',
-            child: ListTile(
-                leading: Icon(Icons.local_shipping_outlined),
-                title: Text('Order'))),
-        const PopupMenuItem(
-            value: 'sale',
-            child: ListTile(
-                leading: Icon(Icons.account_balance_wallet_outlined),
-                title: Text('Sales entry'))),
-      ];
-      if (!big) {
-        return PopupMenuButton<String>(
-          tooltip: 'New',
-          icon: const Icon(Icons.add_circle_outline),
-          onSelected: pick,
-          itemBuilder: (_) => items,
-        );
-      }
-      return PopupMenuButton<String>(
-        tooltip: 'New',
-        onSelected: pick,
-        itemBuilder: (_) => items,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-          decoration: BoxDecoration(
-            gradient: AppColors.brand,
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: AppColors.softShadow,
-          ),
-          child: const Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.add, color: Colors.white, size: 18),
-            SizedBox(width: 6),
-            Text('New',
-                style: TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.w800)),
-          ]),
         ),
       );
-    });
-  }
 }

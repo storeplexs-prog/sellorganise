@@ -23,7 +23,10 @@ List<(String, num, int)> pickList(Iterable<Map<String, dynamic>> orders) {
 
 /// Orders waiting to be packed or handed over, oldest first.
 class ProcessScreen extends StatefulWidget {
-  const ProcessScreen({super.key, this.initial = 0});
+  const ProcessScreen({super.key, this.initial = 0, this.embedded = false});
+
+  /// Shown inside the main window, which already has a title.
+  final bool embedded;
 
   /// Stage to open first.
   final int initial;
@@ -119,7 +122,9 @@ class _ProcessScreenState extends State<ProcessScreen> {
           initialIndex: widget.initial,
           child: Scaffold(
             appBar: AppBar(
-              title: const Text('Process orders'),
+              automaticallyImplyLeading: !widget.embedded,
+              toolbarHeight: widget.embedded ? 0 : kToolbarHeight,
+              title: widget.embedded ? null : const Text('Process orders'),
               bottom: TabBar(
                   isScrollable: true,
                   tabAlignment: TabAlignment.start,
@@ -190,6 +195,13 @@ class _ProcessScreenState extends State<ProcessScreen> {
         picked: _picked,
         onChanged: () => setState(() {}),
         actions: [
+          if (stage == 'New')
+            BulkAction('Make picklist', Icons.playlist_add, (r) async {
+              final id = 'PL-${DateTime.now().millisecondsSinceEpoch ~/ 1000}';
+              await writeMany(r.map((d) => d.reference), {'picklist': id});
+              if (mounted) toast(context, 'Picklist $id made');
+              return true;
+            }),
           if (next != null)
             BulkAction(next.$1, Icons.check, (r) async {
               await writeMany(r.map((d) => d.reference), next.$2);

@@ -1,0 +1,162 @@
+import 'package:flutter/material.dart';
+
+import '../bulk.dart';
+import '../data.dart';
+import '../ims/files.dart';
+import '../ui.dart';
+import '../widgets.dart';
+
+const returnTabs = ['Open', 'Received', 'Claim raised'];
+
+/// Which tab a returned order sits in, or null when it is not a return.
+String? returnTab(Map<String, dynamic> o) {
+  if (s(o['status']) != 'RTO' && s(o['status']) != 'Customer return') {
+    return null;
+  }
+  if (s(o['claim']).isNotEmpty) return 'Claim raised';
+  return s(o['received']).isEmpty ? 'Open' : 'Received';
+}
+
+class ReturnsPage extends StatefulWidget {
+  const ReturnsPage({super.key});
+
+  @override
+  State<ReturnsPage> createState() => _ReturnsPageState();
+}
+
+class _ReturnsPageState extends State<ReturnsPage> {
+  final _picked = <String>{};
+  final _code = TextEditingController();
+  final _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _code.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _receive(List<Doc> docs, String raw) async {
+    final code = raw.trim().toLowerCase();
+    _code.clear();
+    _focus.requestFocus();
+    final hit = [
+      for (final d in docs)
+        if (s(d.data()['orderId']).toLowerCase() == code &&
+            returnTab(d.data()) == 'Open')
+          d.reference
+    ];
+    if (hit.isEmpty) {
+      toast(context, 'No open return with order ID $raw');
+      return;
+    }
+    await writeMany(hit, {'received': today()});
+    if (mounted) toast(context, 'Received $raw');
+  }
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+        length: returnTabs.length,
+        child: QueryList(
+          query: col('orders')
+              .where('status', whereIn: ['RTO', 'Customer return']),
+          builder: (context, docs) => Column(children: [
+            TabBar(
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                tabs: [
+                  for (final t in returnTabs)
+                    Tab(
+                        text:
+                            '$t (${docs.where((d) => returnTab(d.data()) == t).length})')
+                ]),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+              child: TextField(
+                controller: _code,
+                focusNode: _focus,
+                onSubmitted: (v) => _receive(docs, v),
+                decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.qr_code_scanner),
+                    hintText: 'Scan or type order ID to receive a return'),
+              ),
+            ),
+            Expanded(
+              child: TabBarView(children: [
+                for (final t in returnTabs)
+                  _list([
+                    for (final d in docs)
+                      if (returnTab(d.data()) == t) d
+                  ], t)
+              ]),
+            ),
+          ]),
+        ),
+      );
+
+  Widget _list(List<Doc> list, String tab) {
+    if (list.isEmpty) return const Center(child: Text('No returns here.'));
+    Future<bool> mark(List<Doc> r, Map<String, dynamic> v) async {
+      await writeMany(r.map((d) => d.reference), v);
+      return true;
+    }
+
+    return ListView(padding: const EdgeInsets.only(bottom: 32), children: [
+      BulkBar<Doc>(
+        rows: list,
+        keyOf: (d) => d.id,
+        picked: _picked,
+        onChanged: () => setState(() {}),
+        actions: [
+          if (tab == 'Open')
+            BulkAction('Received', Icons.check,
+                (r) => mark(r, {'received': today()})),
+          BulkAction('Damaged', Icons.broken_image_outlined, (r) async {
+            if (!await confirm(context, 'Mark ${r.length} returns damaged?')) {
+              return false;
+            }
+            return mark(r, {
+              'status': 'Customer return',
+              'damaged': true,
+              'received': today()
+            });
+          }),
+          if (tab != 'Claim raised')
+            BulkAction('Claim raised', Icons.flag_outlined,
+                (r) => mark(r, {'claim': today()})),
+          BulkAction('Excel', Icons.download, (r) async {
+            await giveSheet(context, 'returns-${today()}.xlsx', [
+              ['Order ID', 'Account', 'SKU', 'Qty', 'Amount', 'Type', 'Received', 'Claim'],
+              for (final d in r)
+                [
+                  for (final k in [
+                    'orderId', 'account', 'sku', 'qty', 'amount', 'status',
+                    'received', 'claim'
+                  ])
+                    d.data()[k]
+                ],
+            ]);
+            return false;
+          }),
+        ],
+      ),
+      for (final d in list)
+        Pickable(
+          id: d.id,
+          picked: _picked,
+          onChanged: () => setState(() {}),
+          child: Card(
+            margin: const EdgeInsets.fromLTRB(4, 4, 16, 4),
+            child: ListTile(
+              title: Text(
+                  '${s(d.data()['sku'])} × ${n(d.data()['qty']).toStringAsFixed(0)}'),
+              subtitle: Text(
+                  '${s(d.data()['orderId'])} · ${s(d.data()['account'])}'),
+              trailing: Pill(
+                  s(d.data()['status']), orderStatusColor(s(d.data()['status']))),
+            ),
+          ),
+        ),
+    ]);
+  }
+}
