@@ -97,7 +97,7 @@ class _ApiScreenState extends State<ApiScreen> {
     super.initState();
     _load();
     // Keeps "5 min ago" honest.
-    _tick = Timer.periodic(const Duration(minutes: 1), (_) => setState(() {}));
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) => setState(() {}));
   }
 
   @override

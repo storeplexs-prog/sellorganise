@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../auto.dart';
 import '../data.dart';
+import '../otp.dart';
 import '../processor.dart';
 import '../team.dart';
 import '../ui.dart';
@@ -57,11 +60,34 @@ class _HomeShellState extends State<HomeShell> {
   final _auto = AutoStock();
   final _processor = AutoProcessor();
   VoidCallback? _stopUpdates;
+  Timer? _sync;
+  bool _syncing = false;
+
+  /// Asks the sync script to check the channels now. Only while the app is on
+  /// screen; the script's own timer covers the rest of the day.
+  Future<void> _checkChannels() async {
+    final life = WidgetsBinding.instance.lifecycleState;
+    if (_syncing ||
+        me?.isAdmin != true ||
+        life == AppLifecycleState.hidden ||
+        life == AppLifecycleState.paused) {
+      return;
+    }
+    _syncing = true;
+    try {
+      await mailService({'action': 'api_check'});
+    } catch (e) {
+      debugPrint('Channel check: $e');
+    } finally {
+      _syncing = false;
+    }
+  }
 
   @override
   void dispose() {
     _auto.stop();
     _processor.stop();
+    _sync?.cancel();
     _stopUpdates?.call();
     super.dispose();
   }
@@ -69,6 +95,8 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
+    _sync = Timer.periodic(
+        const Duration(seconds: 30), (_) => _checkChannels());
     seedIfEmpty().then((_) {
       if (mounted) {
         _auto.start();
