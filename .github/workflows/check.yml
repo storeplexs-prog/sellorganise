@@ -1,0 +1,35 @@
+name: Check code
+
+# Runs on every branch except main: code check, tests and page pictures.
+# Nothing is released from here.
+on:
+  push:
+    branches-ignore: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Prepare project
+        run: |
+          bash tool/prepare.sh
+          flutter pub add 'dev:flutter_test:{"sdk":"flutter"}' dev:fake_cloud_firestore
+      - name: Check code
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Tests
+        run: flutter test --update-goldens
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: |
+            test/shots
+            build/own.xlsx

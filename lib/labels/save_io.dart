@@ -5,7 +5,8 @@ import 'package:path_provider/path_provider.dart';
 
 /// Saves a sorted label file and opens it (PDF viewer / zip app).
 /// Android: phone's Download folder. Windows: user's Downloads folder.
-Future<String?> saveLabelFile(String name, List<int> bytes) async {
+Future<String?> saveLabelFile(String name, List<int> bytes,
+        {String folder = 'SellOrganise Labels'}) async {
   final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
   Directory? dir;
   if (Platform.isAndroid) {
@@ -16,11 +17,11 @@ Future<String?> saveLabelFile(String name, List<int> bytes) async {
     dir = await getDownloadsDirectory();
   }
   dir ??= await getApplicationDocumentsDirectory();
-  final folder = Directory('${dir.path}${Platform.pathSeparator}SellOrganise Labels');
+  final target = Directory('${dir.path}${Platform.pathSeparator}$folder');
   File file;
   try {
-    await folder.create(recursive: true);
-    file = File('${folder.path}${Platform.pathSeparator}$safe');
+    await target.create(recursive: true);
+    file = File('${target.path}${Platform.pathSeparator}$safe');
     await file.writeAsBytes(bytes, flush: true);
   } catch (_) {
     // Some phones block the public folder: use the app's own folder.

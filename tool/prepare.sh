@@ -2,8 +2,8 @@
 # Adds the platform folders and packages, then sets Android/Windows/Web details.
 set -e
 flutter create --platforms=android,windows,web --org com.sellorganise --project-name sellorganise .
-rm -rf test
-flutter pub add firebase_core cloud_firestore firebase_auth intl flutter_inappwebview http url_launcher open_filex path_provider dev:flutter_lints
+rm -f test/widget_test.dart
+flutter pub add firebase_core cloud_firestore firebase_auth intl flutter_inappwebview http url_launcher open_filex path_provider file_selector archive xml dev:flutter_lints
 flutter pub get
 
 # The built-in browser package still asks for an old Android shrink setting

@@ -7,6 +7,7 @@ import '../data.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'dashboard_screen.dart';
+import 'ims/ims_screen.dart';
 import 'labels_screen.dart';
 import 'orders_screen.dart';
 import 'panels_screen.dart';
@@ -43,7 +44,12 @@ const _pages = [
       Icons.hub_outlined, Icons.hub_rounded),
   _Page('Labels', 'Sort Meesho labels by courier and SKU, ready to print',
       Icons.sell_outlined, Icons.sell_rounded),
+  _Page('IMS', 'Inventory, master SKUs, channel SKU links and stock updates',
+      Icons.warehouse_outlined, Icons.warehouse_rounded),
 ];
+
+/// Order in the menus (page numbers above stay fixed; other files use them).
+const _menuOrder = [0, 1, 2, 3, 7, 4, 5, 6];
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -82,6 +88,7 @@ class _HomeShellState extends State<HomeShell> {
       const OrdersScreen(),
       const PanelsScreen(),
       const LabelsScreen(),
+      const ImsScreen(),
     ];
     final page = _pages[_index];
 
@@ -117,10 +124,12 @@ class _HomeShellState extends State<HomeShell> {
               body: pages[_index],
               bottomNavigationBar: _Badges(
                 builder: (badges) => NavigationBar(
-                  selectedIndex: _index,
-                  onDestinationSelected: _go,
+                  selectedIndex: _menuOrder.indexOf(_index),
+                  onDestinationSelected: (i) => _go(_menuOrder[i]),
+                  labelBehavior:
+                      NavigationDestinationLabelBehavior.onlyShowSelected,
                   destinations: [
-                    for (var i = 0; i < _pages.length; i++)
+                    for (final i in _menuOrder)
                       NavigationDestination(
                         icon: Badge(
                           isLabelVisible: (badges[i] ?? 0) > 0,
@@ -245,14 +254,19 @@ class _Rail extends StatelessWidget {
           const SizedBox(height: 18),
           const LogoMark(size: 42),
           const SizedBox(height: 22),
-          for (var i = 0; i < _pages.length; i++)
-            _RailItem(
-              page: _pages[i],
-              selected: i == index,
-              badge: badges[i] ?? 0,
-              onTap: () => onSelect(i),
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(children: [
+                for (final i in _menuOrder)
+                  _RailItem(
+                    page: _pages[i],
+                    selected: i == index,
+                    badge: badges[i] ?? 0,
+                    onTap: () => onSelect(i),
+                  ),
+              ]),
             ),
-          const Spacer(),
+          ),
           if (me?.isAdmin == true)
             IconButton(
               tooltip: 'Team & logins',

@@ -4,7 +4,7 @@ import 'package:intl/intl.dart';
 import 'master_data.dart';
 
 /// Shared data helpers for SellOrganise.
-final FirebaseFirestore db = FirebaseFirestore.instance;
+FirebaseFirestore db = FirebaseFirestore.instance;
 
 CollectionReference<Map<String, dynamic>> col(String name) =>
     db.collection(name);
