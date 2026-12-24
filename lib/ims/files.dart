@@ -12,6 +12,7 @@ Future<(String, Uint8List)?> pickSheet({bool text = false}) async {
   final f = await openFile(acceptedTypeGroups: [
     XTypeGroup(label: 'Excel or CSV', extensions: [
       'xlsx',
+      'xls',
       'csv',
       if (text) 'txt'
     ], mimeTypes: [

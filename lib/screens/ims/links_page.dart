@@ -443,7 +443,7 @@ class _UploadListingsState extends State<_UploadListings> {
       found = readListingFile(readSheets(f.$2));
     } catch (e) {
       error = 'Could not read this file. '
-          '${e is FormatException ? e.message : 'Use .xlsx, .csv or .txt'}';
+          '${e is FormatException ? e.message : 'Use .xlsx, .xls, .csv or .txt'}';
     }
     if (!mounted) return;
     setState(() {
@@ -481,7 +481,8 @@ class _UploadListingsState extends State<_UploadListings> {
               children: [
                 Text(
                     'Download the listing file from the seller panel and '
-                    'choose it here (.xlsx, .csv or .txt).',
+                    'choose it here. For Meesho use the inventory '
+                    'update file.',
                     style: mutedSmall),
                 const SizedBox(height: 14),
                 Drop<String>(

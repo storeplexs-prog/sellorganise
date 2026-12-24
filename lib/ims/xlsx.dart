@@ -4,19 +4,20 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 
+import 'xls.dart';
+
 /// Small Excel reader / writer: first sheet, plain cells.
 
 Iterable<XmlElement> _all(XmlNode n, String name) =>
     n.descendants.whereType<XmlElement>().where((e) => e.name.local == name);
 
-/// Reads the first sheet of an .xlsx file, or a .csv file.
+/// Reads the first sheet of an .xlsx or .xls file, or a .csv file.
 List<List<String>> readSheet(Uint8List bytes) {
   if (bytes.length > 1 && bytes[0] == 0x50 && bytes[1] == 0x4B) {
     return _readXlsx(bytes);
   }
   if (bytes.length > 1 && bytes[0] == 0xD0 && bytes[1] == 0xCF) {
-    throw const FormatException(
-        'This is an old or password-protected Excel file. Open it in Excel and save it as .xlsx');
+    return readXls(bytes).first;
   }
   return readCsv(utf8.decode(bytes, allowMalformed: true));
 }
@@ -32,6 +33,9 @@ List<List<List<String>>> readSheets(Uint8List bytes) {
         .toList()
       ..sort();
     return [for (final n in names) _readXlsx(bytes, n)];
+  }
+  if (bytes.length > 1 && bytes[0] == 0xD0 && bytes[1] == 0xCF) {
+    return readXls(bytes);
   }
   return [readSheet(bytes)];
 }

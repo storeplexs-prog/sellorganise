@@ -707,7 +707,15 @@ class LinkRow {
     Iterable<String> masters, List<String> accounts) {
   const skuCols = ['channelsku', 'listingsku', 'sellersku', 'skuid'];
   final t = SheetTable.find(data, skuCols);
-  if (t == null) return (const [], ['No "Channel SKU" column found']);
+  if (t == null) {
+    return (
+      const [],
+      [
+        'No "Channel SKU" column found. To add a marketplace listing file, '
+            'use Link Channel SKUs → Upload listings'
+      ]
+    );
+  }
   final out = <LinkRow>[];
   final errors = <String>[];
   final seen = <String>{};
@@ -747,7 +755,7 @@ class LinkRow {
 Map<String, String>? readListingFile(List<List<List<String>>> sheets) {
   const skuCols = [
     'sellerskuid', 'sellersku', 'merchantsku', 'channelsku', 'listingsku',
-    'variantsku', 'skuid', 'sku'
+    'variantsku', 'styleid', 'skuid', 'sku' // styleid: Meesho
   ];
   const titleCols = [
     'producttitle', 'itemname', 'productname', 'listingtitle', 'title',
@@ -759,13 +767,31 @@ Map<String, String>? readListingFile(List<List<List<String>>> sheets) {
     if (t == null) continue;
     final out = <String, String>{};
     final seen = <String>{};
+    final etsy = t.has(['variation1type']);
+    var title = '', handle = '';
     for (final (_, r) in t.rows) {
-      final sku = t.cell(r, skuCols);
-      // Long sentences are the help line under the headings, not a SKU.
-      if (sku.isEmpty || sku.length > 100 || sku.split(' ').length > 8) {
-        continue;
+      // Shopify writes the title only on the first row of a product.
+      final h = t.cell(r, ['handle']);
+      final own = t.cell(r, titleCols);
+      if (own.isNotEmpty || h != handle) title = own;
+      handle = h;
+      final cell = t.cell(r, skuCols);
+      // Etsy puts the SKUs of all variations in one cell.
+      for (var sku in etsy ? cell.split(',') : [cell]) {
+        // Flipkart reports wrap it as """SKU:abc""".
+        sku = sku.replaceAll('"', '').trim();
+        if (sku.startsWith('SKU:')) sku = sku.substring(4).trim();
+        // The help line under the headings is not a SKU.
+        final low = sku.toLowerCase();
+        if (sku.isEmpty ||
+            sku.length > 100 ||
+            sku.split(' ').length > 8 ||
+            low.contains('identifier') ||
+            low == 'product id/style id') {
+          continue;
+        }
+        if (seen.add(low)) out[sku] = title;
       }
-      if (seen.add(sku.toLowerCase())) out[sku] = t.cell(r, titleCols);
     }
     if (best == null || out.length > best.length) best = out;
   }

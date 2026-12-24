@@ -189,6 +189,58 @@ void main() {
         isNull);
   });
 
+  test('listing files of Meesho, Etsy and Shopify', () {
+    expect(
+        readListingFile([
+          [
+            ['SERIAL NO', 'CATALOG NAME', 'PRODUCT NAME', 'STYLE ID', 'STOCK'],
+            ['Row identifier', 'Catalog name', 'Product name', 'Product ID/Style ID', ''],
+            ['1', 'Locks', 'Cable Lock', 'BB-Lock-1', 'ALL'],
+          ]
+        ]),
+        {'BB-Lock-1': 'Cable Lock'});
+    expect(
+        readListingFile([
+          [
+            ['TITLE', 'VARIATION 1 TYPE', 'SKU'],
+            ['Table', 'Size', 'SKU-1,SKU-2'],
+          ]
+        ]),
+        {'SKU-1': 'Table', 'SKU-2': 'Table'});
+    expect(
+        readListingFile([
+          [
+            ['Handle', 'Title', 'Variant SKU'],
+            ['a', 'Stool', 'A-1'],
+            ['a', '', 'A-2'],
+          ]
+        ]),
+        {'A-1': 'Stool', 'A-2': 'Stool'});
+  });
+
+  test('old .xls file: all sheets, long shared texts, numbers', () {
+    final sheets = readSheets(File('test/fixtures/listing.xls').readAsBytesSync());
+    expect(sheets.length, 2);
+    final rows = sheets[1];
+    expect(rows.length, 601);
+    expect(rows[0], ['Product Title', 'Seller SKU Id', 'MRP']);
+    for (var i = 1; i <= 600; i++) {
+      final wide = i % 7 == 0 ? ' ₹ शीशा' : '';
+      expect(rows[i], [
+        'Product number $i $wide${'x' * (i % 90)}',
+        'oven grill rack-$i',
+        i.isEven ? '${i * 10}' : '${i + 0.25}',
+      ]);
+    }
+    expect(readListingFile(sheets)!.length, 600);
+    expect(readSheets(File('test/fixtures/small.xls').readAsBytesSync()), [
+      [
+        ['Seller SKU Id'],
+        ['A-1'],
+      ]
+    ]);
+  });
+
   test('link and shelf sheets', () {
     final (l, le) = readLinkSheet([
       ['Channel SKU', 'Account', 'Master SKU'],
