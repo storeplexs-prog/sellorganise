@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../bulk.dart';
 import '../data.dart';
 import '../ims/files.dart';
-import '../ui.dart';
 import '../widgets.dart';
 
 const returnTabs = ['Open', 'Received', 'Claim raised'];

@@ -4,7 +4,6 @@ import '../bulk.dart';
 import '../data.dart';
 import '../ims/logic.dart';
 import '../ui.dart';
-import '../widgets.dart';
 
 /// Scan an order ID to pack it. With [verify], each SKU is scanned too, so a
 /// wrong item cannot be packed.
