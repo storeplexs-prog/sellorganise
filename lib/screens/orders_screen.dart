@@ -7,6 +7,10 @@ import 'tasks_screen.dart' show AccountFilter;
 import '../bulk.dart';
 import '../ims/files.dart';
 import 'ims/common.dart' show pickFrom;
+import '../trash.dart';
+import '../import_orders.dart';
+import '../ims/order_logic.dart';
+import '../ims/xlsx.dart';
 
 List<FieldSpec> orderFields(List<String> accounts) => [
       const FieldSpec('orderId', 'Order / sub-order ID', required: true),
@@ -30,7 +34,7 @@ Future<void> addOrEditOrder(BuildContext context, List<String> accounts,
     title: doc == null ? 'New order' : 'Edit order',
     fields: orderFields(accounts),
     initial: doc?.data() ?? {'qty': 1, 'status': 'Pending'},
-    onDelete: doc == null ? null : () => doc.reference.delete(),
+    onDelete: doc == null ? null : () => trashDocs([doc.reference]),
   );
   if (out == null) return;
   if (doc == null) {
@@ -114,6 +118,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
                       value: _account,
                       onChanged: (v) => setState(() => _account = v),
                     ),
+                    FilledButton.icon(
+                        onPressed: () => _upload(context, accounts),
+                        icon: const Icon(Icons.upload_file, size: 18),
+                        label: const Text('Upload orders / returns')),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -164,6 +172,16 @@ class _OrdersScreenState extends State<OrdersScreen> {
                       await writeMany(r.map((d) => d.reference), {'status': v});
                       return true;
                     }),
+                    BulkAction('Damaged return', Icons.broken_image_outlined,
+                        (r) async {
+                      if (!await confirm(context,
+                          'Mark ${r.length} orders as returned damaged?')) {
+                        return false;
+                      }
+                      await writeMany(r.map((d) => d.reference),
+                          {'status': 'Customer return', 'damaged': true});
+                      return true;
+                    }),
                     BulkAction('Excel', Icons.download, (r) async {
                       await giveSheet(context, 'orders-${today()}.xlsx', [
                         ['Order ID', 'Account', 'SKU', 'Qty', 'Amount', 'Date', 'Status', 'Notes'],
@@ -182,7 +200,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     }),
                     BulkAction('Delete', Icons.delete_outline, (r) async {
                       if (!await confirm(context,
-                          'Delete ${r.length} orders? This cannot be undone.')) {
+                          'Delete ${r.length} orders? You can restore them from Settings.')) {
                         return false;
                       }
                       await writeMany(r.map((d) => d.reference), null);
@@ -208,6 +226,28 @@ class _OrdersScreenState extends State<OrdersScreen> {
         ),
       );
     });
+  }
+
+  Future<void> _upload(BuildContext context, List<String> accounts) async {
+    try {
+      final account = await pickFrom(context, 'Which account is the file from?',
+          {for (final a in accounts) a: ''});
+      if (account == null) return;
+      final file = await pickSheet();
+      if (file == null || !context.mounted) return;
+      final (rows, errors) = readOrderSheet(readSheet(file.$2));
+      if (rows.isEmpty) {
+        toast(context, errors.isEmpty ? 'No orders in this file' : errors.first);
+        return;
+      }
+      final (added, updated) = await saveOrders(rows, account);
+      if (context.mounted) {
+        toast(context,
+            '$added new, $updated updated${errors.isEmpty ? '' : ', ${errors.length} rows skipped'}');
+      }
+    } catch (e) {
+      if (context.mounted) toast(context, 'Upload failed: $e');
+    }
   }
 
   Widget _tile(BuildContext context, Doc d, List<String> accounts) {

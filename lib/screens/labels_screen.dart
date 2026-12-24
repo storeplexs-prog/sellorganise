@@ -8,6 +8,7 @@ import '../labels/embed.dart';
 import '../labels/save.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import '../import_orders.dart';
 
 /// Meesho label sorter: sorts label PDFs by courier and SKU, crops to
 /// 3x5 / 4x6 or keeps A4, and saves one PDF per courier + SKU (or a ZIP).
@@ -93,6 +94,20 @@ class _AppLabelsState extends State<_AppLabels>
             },
           );
           c.addJavaScriptHandler(
+            handlerName: 'orders',
+            callback: (args) async {
+              try {
+                final added = await saveLabelOrders(args[0] as List);
+                if (context.mounted && added > 0) {
+                  toast(context, '$added orders added from labels');
+                }
+              } catch (e) {
+                if (context.mounted) toast(context, 'Orders not saved: $e');
+              }
+              return null;
+            },
+          );
+          c.addJavaScriptHandler(
             handlerName: 'summary',
             callback: (args) {
               final list = (args.isNotEmpty ? args[0] : null) as List? ?? [];
@@ -104,6 +119,15 @@ class _AppLabelsState extends State<_AppLabels>
               return null;
             },
           );
+        },
+        onLoadStop: (c, _) async {
+          try {
+            final m = jsonEncode(await labelMasters());
+            await c.evaluateJavascript(
+                source: 'window.soMasters && window.soMasters($m)');
+          } catch (e) {
+            debugPrint('label masters: $e');
+          }
         },
         onProgressChanged: (_, p) => setState(() => _progress = p / 100),
         onReceivedError: (_, req, __) {

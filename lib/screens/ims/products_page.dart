@@ -193,7 +193,7 @@ Future<bool> bulkDeleteMasters(
   if (!await confirm(
       context,
       'Delete ${ok.length} SKUs?\n\nTheir stock counts are deleted too and '
-      'their channel SKUs become un-linked. This cannot be undone.'
+      'their channel SKUs become un-linked. You can restore them from Settings, Recycle bin.'
       '${kept == 0 ? '' : '\n\n$kept used in a bundle or kit job will stay.'}')) {
     return false;
   }
@@ -295,7 +295,7 @@ class _MasterDialogState extends State<_MasterDialog> {
         context,
         'Delete ${m!.code}?\n\nIts stock count is deleted too'
         '${links == 0 ? '' : ' and $links channel SKUs become un-linked'}. '
-        'This cannot be undone.');
+        'You can restore them from Settings, Recycle bin.');
     if (!ok) return;
     await deleteMaster(m!, d);
     if (mounted) Navigator.pop(context);

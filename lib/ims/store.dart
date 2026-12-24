@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../data.dart';
 import '../team.dart';
 import 'logic.dart';
+import '../trash.dart';
 
 /// Firestore side of the IMS tab.
 ///
@@ -141,11 +142,12 @@ Future<void> saveMasters(Map<String, Map<String, dynamic>> docs) =>
 
 /// Deletes a master SKU. Its channel SKUs go back to "Un-linked".
 Future<void> deleteMaster(Msku m, ImsData d) async {
-  await mergeDocs({
+  final links = [
     for (final l in d.linksOf[m.code] ?? const <ChannelLink>[])
-      col('listingMap').doc(l.id): {'master': ''},
-  });
-  await _master(m.code).delete();
+      col('listingMap').doc(l.id)
+  ];
+  await mergeDocs({for (final l in links) l: {'master': ''}});
+  await trashDocs([_master(m.code)], relink: links);
 }
 
 Future<void> ensureNames(
@@ -175,7 +177,7 @@ Future<void> saveLinks(List<LinkRow> rows, ImsData d) {
 }
 
 Future<void> deleteLink(ChannelLink l) =>
-    col('listingMap').doc(l.id).delete();
+    trashDocs([col('listingMap').doc(l.id)]);
 
 Future<void> createKitJob(String code, num qty) {
   final t = DateTime.now();

@@ -6,6 +6,8 @@ import '../team.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'team_screen.dart';
+import '../trash.dart';
+import 'trash_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -16,7 +18,7 @@ class SettingsScreen extends StatelessWidget {
       title: doc == null ? 'New account' : 'Edit account',
       fields: const [FieldSpec('name', 'Account name', required: true)],
       initial: doc?.data(),
-      onDelete: doc == null ? null : () => doc.reference.delete(),
+      onDelete: doc == null ? null : () => trashDocs([doc.reference]),
     );
     if (out == null) return;
     if (doc == null) {
@@ -63,6 +65,16 @@ class SettingsScreen extends StatelessWidget {
                       MaterialPageRoute(builder: (_) => const TeamScreen())),
                 ),
               ),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.restore_from_trash_outlined),
+                title: const Text('Recycle bin'),
+                subtitle: const Text('Restore anything deleted by mistake'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const TrashScreen())),
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
               child: Row(children: [

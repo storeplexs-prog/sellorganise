@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'data.dart';
 import 'ui.dart';
 import 'widgets.dart';
+import 'trash.dart';
 
 /// Bulk select: tick boxes on rows, "Select all" and actions for the ticked
 /// rows. Actions only ever touch rows that are on screen under the current
@@ -146,11 +147,12 @@ class Pickable extends StatelessWidget {
 Future<void> writeMany(
     Iterable<DocumentReference<Map<String, dynamic>>> refs,
     Map<String, dynamic>? data) async {
+  if (data == null) return trashDocs(refs);
   final list = refs.toList();
   for (var i = 0; i < list.length; i += 400) {
     final b = db.batch();
     for (final r in list.skip(i).take(400)) {
-      data == null ? b.delete(r) : b.update(r, data);
+      b.update(r, data);
     }
     await b.commit();
   }

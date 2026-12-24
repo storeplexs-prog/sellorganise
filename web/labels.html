@@ -99,13 +99,25 @@ function readPage(items, view) {
     if (m) skus = [m[1]];
   }
   skus = [...new Set(skus)];
+  // Order number and quantity, so the app can add the order by itself.
+  const under = name => {
+    const h = its.find(i => name.test(i.s));
+    const v = h && its.filter(i => i.y < h.y - 1 && h.y - i.y < 40 && Math.abs(i.x - h.x) < 4)
+      .sort((a, b) => b.y - a.y)[0];
+    return v ? v.s : "";
+  };
+  let orderId = under(/^Order No\.?$/i);
+  if (!/^\d{10,}(_\d+)?$/.test(orderId)) {
+    orderId = (its.map(i => i.s).join(" ").match(/\b\d{15,}_\d+\b/) || [""])[0];
+  }
+  const qty = parseInt(under(/^Qty$/i), 10) || 1;
   let left = W, top = 0;
   for (const i of lab) { left = Math.min(left, i.x); top = Math.max(top, i.y + i.h); }
   left = Math.max(0, left - 6);
   const box = lab.length
     ? { left, right: Math.min(W, W - left + 4), bottom: cut, top: Math.min(H, top + 6) }
     : { left: 0, right: W, bottom: cut, top: H };
-  return { courier, skus: skus.length ? skus : ["Unknown SKU"], box, empty: !its.length };
+  return { courier, skus: skus.length ? skus : ["Unknown SKU"], box, empty: !its.length, orderId, qty };
 }
 function groupKey(p) { return p.skus.length > 1 ? "MULTI SKU" : p.skus[0]; }
 function safeName(s) { return (s.replace(/[^A-Za-z0-9 ._-]+/g, "_").replace(/^[ ._]+|[ ._]+$/g, "") || "NA").slice(0, 80); }
@@ -156,7 +168,7 @@ $("run").addEventListener("click",async()=>{
  if(!window.pdfjsLib||!window.PDFLib||!window.JSZip){prog("The PDF tools did not load. Check your internet and reload.",0);return}
  $("run").disabled=true;$("out").style.display="none";zipBlob=null;
  try{
-  const size=$("size").value,map=new Map();let total=0,done=0;const docs=[];
+  const size=$("size").value,map=new Map(),found=[];let total=0,done=0;const docs=[];
   for(const f of files){const b=new Uint8Array(await f.arrayBuffer());
    const pd=await pdfjsLib.getDocument({data:b.slice()}).promise;const src=await PDFLib.PDFDocument.load(b);
    docs.push({pd,src});total+=pd.numPages}
@@ -165,6 +177,7 @@ $("run").addEventListener("click",async()=>{
     const pg=await pd.getPage(i),tc=await pg.getTextContent(),r=readPage(tc.items,pg.view);
     done++;prog(`Reading label ${done} of ${total}`,done/total*0.5);
     if(r.empty)continue;
+    if(r.orderId&&r.skus.length===1&&r.skus[0]!=="Unknown SKU")found.push({orderId:r.orderId,sku:r.skus[0],qty:r.qty});
     const k=r.courier+"\u0000"+groupKey(r);
     if(!map.has(k))map.set(k,{c:r.courier,s:groupKey(r),p:[]});
     map.get(k).p.push({doc:src,index:i-1,box:r.box});
@@ -181,9 +194,18 @@ $("run").addEventListener("click",async()=>{
   zipBlob=await zip.generateAsync({type:"blob"});
   render(n);prog(`Done. ${n} labels sorted into ${groups.length} PDFs.`,1);
   if(window.flutter_inappwebview){try{window.flutter_inappwebview.callHandler("summary",groups.map(g=>({courier:g.c,sku:g.s,orders:g.p.length})))}catch(e){}}
+  if(found.length){
+   if(window.flutter_inappwebview){try{window.flutter_inappwebview.callHandler("orders",found)}catch(e){}}
+   else if(window.parent!==window)window.parent.postMessage(JSON.stringify({so:"orders",rows:found}),location.origin);
+  }
  }catch(e){console.error(e);prog("Could not read this file. Is it a Meesho label PDF?",0)}
  $("run").disabled=false;
 });
+
+window.soMasters=m=>{Object.assign(MASTER_OF,m.of||{});
+ for(const [k,v] of Object.entries(m.masters||{}))if(!MASTERS[k])MASTERS[k]=v};
+window.addEventListener("message",e=>{if(e.origin!==location.origin||typeof e.data!=="string")return;
+ try{const m=JSON.parse(e.data);if(m.so==="masters")window.soMasters(m)}catch(x){}});
 
 function packList(gs){const by={};
  gs.forEach(g=>{const m=MASTER_OF[g.s]||"Not mapped";const x=by[m]||(by[m]={m,c:(MASTERS[m]||["Add this SKU to the master list"])[0],o:0,l:0,t:0});

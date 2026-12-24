@@ -1,0 +1,64 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sellorganise/auto.dart';
+import 'package:sellorganise/data.dart' as data;
+import 'package:sellorganise/ims/order_logic.dart';
+import 'package:sellorganise/import_orders.dart';
+import 'package:sellorganise/trash.dart';
+
+void main() {
+  setUp(() => data.db = FakeFirebaseFirestore());
+
+  Future<num> good() async =>
+      (await data.col('masterSkus').doc('A').get()).data()!['inv']['Main']['good'] as num;
+
+  test('order file: columns, status words and dates', () {
+    final (rows, errors) = readOrderSheet([
+      ['Sub Order No', 'SKU', 'Quantity', 'Order Date', 'Reason for Credit Entry'],
+      ['111_1', 'X', '2', '24-12-2026', 'RTO_COMPLETE'],
+      ['112_1', 'X', '', '2026-12-24 10:00', 'READY_TO_SHIP'],
+    ]);
+    expect(errors, isEmpty);
+    expect(rows.map((r) => r.status), ['RTO', 'Ready to ship']);
+    expect(rows.map((r) => r.date), ['2026-12-24', '2026-12-24']);
+    expect(rows.last.qty, 1);
+  });
+
+  test('stock follows an order once: out, back, damaged', () async {
+    await data.col('masterSkus').doc('A').set({
+      'code': 'A',
+      'inv': {'Main': {'good': 10, 'bad': 0}},
+    });
+    await data.col('listingMap').doc('l').set({'sku': 'X', 'account': 'Meesho', 'master': 'A'});
+    await data.col('settings').doc('auto').set({'since': Timestamp.fromDate(DateTime(2000))});
+    const row = OrderRow('1', 'X', 3, status: 'Ready to ship');
+    expect(await saveOrders([row], 'Meesho'), (1, 0));
+    await runAutoStock();
+    await runAutoStock();
+    expect(await good(), 7);
+
+    expect(await saveOrders([const OrderRow('1', 'X', 3, status: 'RTO')], 'Meesho'), (0, 1));
+    await runAutoStock();
+    await runAutoStock();
+    expect(await good(), 10);
+
+    final order = (await data.col('orders').get()).docs.single.reference;
+    await order.update({'damaged': true});
+    await runAutoStock();
+    await runAutoStock();
+    expect(await good(), 7);
+    final a = (await data.col('masterSkus').doc('A').get()).data()!;
+    expect(a['inv']['Main']['bad'], 3);
+  });
+
+  test('deleted things can be restored', () async {
+    final ref = data.col('tasks').doc('t');
+    await ref.set({'title': 'Pack'});
+    await trashDocs([ref]);
+    expect((await ref.get()).exists, false);
+    await restore((await data.col('trash').get()).docs.single);
+    expect((await ref.get()).data()!['title'], 'Pack');
+    expect((await data.col('trash').get()).docs, isEmpty);
+  });
+}

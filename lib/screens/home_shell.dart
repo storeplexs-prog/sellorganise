@@ -18,6 +18,7 @@ import 'settings_screen.dart';
 import 'tasks_screen.dart';
 import 'team_screen.dart';
 import '../team.dart';
+import '../auto.dart';
 
 class _Page {
   const _Page(this.label, this.subtitle, this.icon, this.iconOn);
@@ -57,11 +58,20 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
+  final _auto = AutoStock();
+
+  @override
+  void dispose() {
+    _auto.stop();
+    super.dispose();
+  }
 
   @override
   void initState() {
     super.initState();
-    seedIfEmpty().catchError((Object e) {
+    seedIfEmpty().then((_) {
+      if (mounted) _auto.start();
+    }).catchError((Object e) {
       debugPrint('Seed failed: $e');
     });
     WidgetsBinding.instance

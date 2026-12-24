@@ -1,0 +1,93 @@
+/// Rules for automatic stock and order files. Plain Dart, covered by tests.
+library;
+
+import 'logic.dart';
+
+/// What an order needs doing to the stock. [done] is what was already done:
+/// '' nothing, 'out' taken from stock, 'in' came back, 'skip' not counted.
+/// Returns 'out', 'in', 'damage' (move a restocked return to unsellable)
+/// or null.
+String? stockStep(String status, String done, {bool damaged = false}) {
+  const leaves = {'Ready to ship', 'Shipped', 'Delivered'};
+  const comesBack = {'RTO', 'Customer return', 'Cancelled'};
+  if (done == '' && leaves.contains(status)) return 'out';
+  if (done == 'out' && comesBack.contains(status)) return 'in';
+  if (done == 'in' && damaged) return 'damage';
+  return null;
+}
+
+/// Marketplace wording -> our order status. Null = leave as it is.
+String? mapStatus(String t) {
+  final k = normKey(t);
+  if (k.isEmpty) return null;
+  if (k.contains('rto')) return 'RTO';
+  if (k.contains('return')) return 'Customer return';
+  if (k.contains('cancel')) return 'Cancelled';
+  if (k.contains('readytoship') || k.contains('readytodispatch') || k == 'packed') {
+    return 'Ready to ship';
+  }
+  if (k.contains('deliver') && !k.contains('undeliver')) return 'Delivered';
+  if (k.contains('shipped') || k.contains('intransit') || k.contains('dispatched')) {
+    return 'Shipped';
+  }
+  if (k.contains('pending') || k.contains('approved') || k == 'new' || k == 'unshipped') {
+    return 'Pending';
+  }
+  return null;
+}
+
+class OrderRow {
+  const OrderRow(this.orderId, this.sku, this.qty,
+      {this.amount, this.date, this.status});
+  final String orderId, sku;
+  final num qty;
+  final num? amount;
+  final String? date, status;
+}
+
+const _idCols = [
+  'suborderno', 'suborderid', 'orderitemid', 'orderid', 'amazonorderid',
+  'ordernumber', 'orderno', 'name'
+];
+const _skuCols = ['sku', 'suppliersku', 'sellersku', 'skuid', 'lineitemsku'];
+const _qtyNames = ['quantity', 'qty', 'lineitemquantity', 'quantitypurchased'];
+const _amountCols = [
+  'amount', 'sellingprice', 'itemprice', 'total', 'invoiceamount',
+  'supplierdiscountedpriceinclgstandcommision', 'supplierlistedpriceinclgstcommission'
+];
+const _dateCols = ['orderdate', 'purchasedate', 'orderedon', 'createdat', 'date'];
+const _statusCols = [
+  'status', 'orderstatus', 'orderitemstatus', 'reasonforcreditentry',
+  'fulfillmentstatus'
+];
+
+/// 2026-12-24, 24-12-2026 or 24/12/2026 (with or without time) -> 2026-12-24.
+String? sheetDate(String t) {
+  final a = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})').firstMatch(t.trim());
+  final b = RegExp(r'^(\d{1,2})[-/](\d{1,2})[-/](\d{4})').firstMatch(t.trim());
+  String two(String v) => v.padLeft(2, '0');
+  if (a != null) return '${a[1]}-${two(a[2]!)}-${two(a[3]!)}';
+  if (b != null) return '${b[3]}-${two(b[2]!)}-${two(b[1]!)}';
+  return null;
+}
+
+/// Reads a marketplace order / return file.
+(List<OrderRow>, List<String>) readOrderSheet(List<List<String>> data) {
+  final t = SheetTable.find(data, _idCols.sublist(0, 7));
+  if (t == null) return (const [], ['No "Order ID" column found']);
+  final out = <OrderRow>[];
+  final errors = <String>[];
+  for (final (row, cells) in t.rows) {
+    final id = t.cell(cells, _idCols).replaceAll("'", '');
+    if (id.isEmpty) {
+      errors.add('Row $row: no order ID');
+      continue;
+    }
+    final q = parseNum(t.cell(cells, _qtyNames)) ?? 1;
+    out.add(OrderRow(id, t.cell(cells, _skuCols), q > 0 ? q : 1,
+        amount: parseNum(t.cell(cells, _amountCols)),
+        date: sheetDate(t.cell(cells, _dateCols)),
+        status: mapStatus(t.cell(cells, _statusCols))));
+  }
+  return (out, errors);
+}

@@ -5,6 +5,7 @@ import '../data.dart';
 import '../widgets.dart';
 import '../bulk.dart';
 import 'ims/common.dart' show pickFrom;
+import '../trash.dart';
 
 bool taskDone(Map<String, dynamic> t, String day) {
   if (t['daily'] == true) {
@@ -42,7 +43,7 @@ Future<void> addOrEditTask(BuildContext context, List<String> accounts,
           'status': 'To do',
           'account': allAccounts
         },
-    onDelete: doc == null ? null : () => doc.reference.delete(),
+    onDelete: doc == null ? null : () => trashDocs([doc.reference]),
   );
   if (out == null) return;
   if (out['daily'] == true) out['date'] = null;
@@ -232,7 +233,7 @@ class _TasksScreenState extends State<TasksScreen> {
           }),
           BulkAction('Delete', Icons.delete_outline, (r) async {
             if (!await confirm(
-                context, 'Delete ${r.length} tasks? This cannot be undone.')) {
+                context, 'Delete ${r.length} tasks? You can restore them from Settings.')) {
               return false;
             }
             await writeMany(r.map((d) => d.reference), null);

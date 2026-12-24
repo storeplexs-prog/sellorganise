@@ -65,6 +65,31 @@ class ReportsPage extends StatelessWidget {
               .get())
           .docs;
 
+  Future<List<List<Object?>>> _reorder() async {
+    final sold = <String, num>{};
+    for (final x in await _moves(30)) {
+      final m = x.data();
+      if (s(m['source']) != 'Order' || m['good'] == false) continue;
+      sold[s(m['code'])] = (sold[s(m['code'])] ?? 0) - n(m['qty']);
+    }
+    return [
+      ['Master SKU', 'Name', 'Available', 'Sold (30 days)', 'Buy'],
+      for (final m in d.items)
+        if (m.active && (!m.isBundle || m.kit) && d.sellableOf(m) != null)
+          if (_buy(m, sold[m.code] ?? 0) > 0)
+            [m.code, m.name, d.sellableOf(m), sold[m.code] ?? 0,
+             _buy(m, sold[m.code] ?? 0)],
+    ];
+  }
+
+  /// Enough for 30 more days, when stock is low or will not last that long.
+  num _buy(Msku m, num sold) {
+    final have = d.sellableOf(m)!;
+    if (have > m.low && have >= sold) return 0;
+    final want = sold > m.low * 2 ? sold : m.low * 2;
+    return want > have ? want - have : 0;
+  }
+
   Future<List<List<Object?>>> _movement() async {
     final inQ = <String, num>{}, outQ = <String, num>{};
     for (final x in await _moves(30)) {
@@ -106,6 +131,8 @@ class ReportsPage extends StatelessWidget {
           Icons.shelves, 'inventory-by-shelf', () async => _byShelf()),
       ('Stock Out Report', 'SKUs that are low or finished',
           Icons.trending_down, 'stock-out', () async => _stockOut()),
+      ('Reorder List', 'What to buy now, from low stock and 30 days of orders',
+          Icons.shopping_cart_outlined, 'reorder', _reorder),
       ('SKU Movement', 'Pieces in and out in 30 days, and days of stock left',
           Icons.swap_vert, 'sku-movement', _movement),
       ('Adjustment Log', 'Every stock change of the last 30 days',

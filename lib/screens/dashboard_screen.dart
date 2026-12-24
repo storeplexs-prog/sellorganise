@@ -9,6 +9,7 @@ import '../ims/logic.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'tasks_screen.dart' show taskDone;
+import '../auto.dart';
 
 /// "Today": hero summary, attention list, channels, plan and sales.
 class DashboardScreen extends StatefulWidget {
@@ -216,7 +217,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     subtitle: attention.isEmpty
                         ? 'Nothing urgent'
                         : '${attention.length} thing${attention.length == 1 ? '' : 's'} to look at',
-                    child: attention.isEmpty
+                    child: ValueListenableBuilder<List<String>>(
+                      valueListenable: stockProblems,
+                      builder: (context, bad, _) => Column(children: [
+                        if (bad.isNotEmpty)
+                          AttentionRow(
+                              icon: Icons.link_off,
+                              color: AppColors.red,
+                              title: 'Stock not updated for ${bad.length} order${bad.length == 1 ? '' : 's'}',
+                              text: bad.take(3).join('\n'),
+                              onTap: () => open(6)),
+                        attention.isEmpty
                         ? const Padding(
                             padding: EdgeInsets.symmetric(vertical: 18),
                             child: Row(children: [
@@ -227,6 +238,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             ]),
                           )
                         : Column(children: attention),
+                      ]),
+                    ),
                   ),
                   AppCard(
                     title: 'Returns health',

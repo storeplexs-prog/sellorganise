@@ -6,6 +6,7 @@ import '../../ims/store.dart';
 import '../../widgets.dart';
 import 'common.dart';
 import '../../bulk.dart';
+import '../../trash.dart';
 
 class CategoriesPage extends StatefulWidget {
   const CategoriesPage(this.d, {super.key});
@@ -62,7 +63,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
       initial: {'gst': name == null ? null : num.tryParse(d.categories[name]!)},
       onDelete: name == null || used > 0
           ? null
-          : () => col('categories').doc(name).delete(),
+          : () => trashDocs([col('categories').doc(name)]),
     );
     if (out == null) return;
     final n0 = name ?? s(out['name']);

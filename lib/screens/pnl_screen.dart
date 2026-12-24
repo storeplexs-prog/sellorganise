@@ -6,6 +6,7 @@ import '../widgets.dart';
 import 'tasks_screen.dart' show AccountFilter;
 import '../bulk.dart';
 import '../ims/files.dart';
+import '../trash.dart';
 
 List<FieldSpec> pnlFields(List<String> accounts) => [
       FieldSpec('account', 'Account',
@@ -32,7 +33,7 @@ Future<void> addOrEditPnl(BuildContext context, List<String> accounts,
     title: doc == null ? 'New sales entry' : 'Edit sales entry',
     fields: pnlFields(accounts),
     initial: doc?.data(),
-    onDelete: doc == null ? null : () => doc.reference.delete(),
+    onDelete: doc == null ? null : () => trashDocs([doc.reference]),
   );
   if (out == null) return;
   if (doc == null) {
@@ -124,7 +125,7 @@ class _PnlScreenState extends State<PnlScreen> {
                     }),
                     BulkAction('Delete', Icons.delete_outline, (r) async {
                       if (!await confirm(context,
-                          'Delete ${r.length} entries? This cannot be undone.')) {
+                          'Delete ${r.length} entries? You can restore them from Settings.')) {
                         return false;
                       }
                       await writeMany(r.map((d) => d.reference), null);
