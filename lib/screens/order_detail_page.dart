@@ -58,6 +58,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     final label = labels.docs.isEmpty ? null : labels.docs.first.data();
     var orders =
         await col('orders').where('orderId', isEqualTo: widget.id).get();
+    if (orders.docs.isEmpty) {
+      orders = await col('orders')
+          .where('orderId', isEqualTo: widget.id.toUpperCase())
+          .get();
+    }
     if (orders.docs.isEmpty && label != null) {
       orders = await col('orders')
           .where('orderId', isEqualTo: s(label['orderId']))

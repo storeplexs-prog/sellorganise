@@ -60,8 +60,15 @@ class _ScanPageState extends State<ScanPage> {
       if (_checked.length == _order.length) await _pack(_order);
       return;
     }
-    final found =
+    var found =
         await col('orders').where('orderId', isEqualTo: code).limit(50).get();
+    // Order IDs are in capitals; typing may not be.
+    if (found.docs.isEmpty) {
+      found = await col('orders')
+          .where('orderId', isEqualTo: code.toUpperCase())
+          .limit(50)
+          .get();
+    }
     final waiting = [
       for (final d in found.docs)
         if (s(d.data()['status']) == 'Pending') d

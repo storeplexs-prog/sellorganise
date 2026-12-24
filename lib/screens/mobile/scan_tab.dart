@@ -44,6 +44,10 @@ class _ScanTabState extends State<ScanTab> {
   Future<List<Doc>> _find(String code) async {
     var found = await col('orders').where('orderId', isEqualTo: code).get();
     if (found.docs.isNotEmpty) return found.docs;
+    found = await col('orders')
+        .where('orderId', isEqualTo: code.toUpperCase())
+        .get();
+    if (found.docs.isNotEmpty) return found.docs;
     final label = await col('labels')
         .where('keys', arrayContains: labelKey(code))
         .limit(1)
