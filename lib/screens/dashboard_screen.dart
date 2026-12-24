@@ -50,7 +50,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     for (final name in ['orders', 'masterSkus']) {
       _subs.add(col(name).snapshots().listen(
           (snap) => setState(() => _docs[name] = snap.docs),
-          onError: (Object e) => toast(context, 'Could not load $name: $e')));
+          onError: (Object e) {
+        if (mounted) toast(context, 'Could not load $name: $e');
+      }));
     }
   }
 
