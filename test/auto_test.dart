@@ -330,4 +330,16 @@ void main() {
     ]);
   });
 
+  test('orders saved earlier under the item ID get the real order ID', () async {
+    data.db = FakeFirebaseFirestore();
+    await saveOrders(const [OrderRow('OI:7', 'A', 1)], 'F');
+    expect(
+        await saveOrders(
+            const [OrderRow('OD7', 'A', 1, itemId: 'OI:7', status: 'Shipped')],
+            'F'),
+        (0, 1));
+    final got = (await data.col('orders').get()).docs.single.data();
+    expect((got['orderId'], got['status']), ('OD7', 'Shipped'));
+  });
+
 }

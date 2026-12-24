@@ -23,7 +23,7 @@ Future<(int, int)> saveOrders(List<OrderRow> rows, String account) async {
   final line = <String, DocumentSnapshot<Map<String, dynamic>>>{};
   final whole = <String, List<DocumentSnapshot<Map<String, dynamic>>>>{};
   for (final d in (await col('orders').get()).docs) {
-    final sku = s(d.data()['sku']);
+    final sku = cleanSku(s(d.data()['sku']));
     for (final id in {s(d.data()['orderId']), s(d.data()['itemId'])}) {
       if (id.isEmpty) continue;
       line['$id|$sku'.toLowerCase()] = d;
@@ -82,6 +82,23 @@ Future<(int, int)> saveOrders(List<OrderRow> rows, String account) async {
       }
     }
     if (found.isNotEmpty) {
+      // Earlier imports saved the item ID as the order ID, and wrapped SKUs.
+      for (final old in found) {
+        final data = old.data() ?? const <String, dynamic>{};
+        final fix = <String, dynamic>{
+          if (r.itemId.isNotEmpty &&
+              r.orderId != r.itemId &&
+              s(data['orderId']) == r.itemId) ...{
+            'orderId': r.orderId,
+            'itemId': r.itemId,
+          },
+          if (r.sku.isNotEmpty && s(data['sku']) != cleanSku(s(data['sku'])))
+            'sku': cleanSku(s(data['sku'])),
+        };
+        if (fix.isEmpty) continue;
+        b.update(old.reference, fix);
+        await wrote();
+      }
       final next = r.status;
       if (next == null || next == 'Pending') continue;
       for (final old in found) {
