@@ -19,7 +19,12 @@ Future<(int, int)> saveOrders(List<OrderRow> rows, String account) async {
     final key = '${r.orderId}|${r.sku}'.toLowerCase();
     final old = have[key] ?? (r.sku.isEmpty ? have[r.orderId.toLowerCase()] : null);
     if (old != null) {
-      if (r.status == null || r.status == s(old.data()?['status'])) continue;
+      // An older file must never put a packed order back to Pending.
+      if (r.status == null ||
+          r.status == 'Pending' ||
+          r.status == s(old.data()?['status'])) {
+        continue;
+      }
       b.update(old.reference, {'status': r.status});
       updated++;
     } else {

@@ -115,17 +115,21 @@ Future<bool> _apply(DocumentReference<Map<String, dynamic>> order,
     if (now == null || s(now['stockMove']) != s(seen['stockMove'])) {
       return false; // another device already did it
     }
+    // All reads must come before the writes.
+    final invs = <String, Map<String, dynamic>>{};
     for (final c in changes) {
-      tx.set(
-          col('masterSkus').doc(c.code),
-          {
-            'inv': {
-              c.shelf: {
-                c.good ? 'good' : 'bad': FieldValue.increment(c.delta)
-              }
-            }
-          },
-          SetOptions(merge: true));
+      final ref = col('masterSkus').doc(c.code);
+      final inv = invs[c.code] ??= Map<String, dynamic>.from(
+          (await tx.get(ref)).data()?['inv'] as Map? ?? {});
+      final cell = Map<String, dynamic>.from(inv[c.shelf] as Map? ?? {});
+      final key = c.good ? 'good' : 'bad';
+      cell[key] = n(cell[key]) + c.delta;
+      inv[c.shelf] = cell;
+    }
+    for (final e in invs.entries) {
+      tx.update(col('masterSkus').doc(e.key), {'inv': e.value});
+    }
+    for (final c in changes) {
       tx.set(col('stockMoves').doc(), {
         'code': c.code,
         'shelf': c.shelf,
