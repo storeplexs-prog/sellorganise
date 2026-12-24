@@ -166,6 +166,29 @@ void main() {
     expect(errors.length, 3);
   });
 
+  test('listing file: seller SKU and title, help sheet skipped', () {
+    final m = readListingFile([
+      [
+        ['How to fill this file']
+      ],
+      [
+        ['Product Title', 'Seller SKU Id'],
+        ['', 'This is the unique id you give to each of your listings here'],
+        ['Cable lock', 'LOCK-A'],
+        ['Cable lock', 'lock-a'],
+        ['', 'LOCK-B'],
+      ],
+    ]);
+    expect(m, {'LOCK-A': 'Cable lock', 'LOCK-B': ''});
+    expect(
+        readListingFile([
+          [
+            ['Name']
+          ]
+        ]),
+        isNull);
+  });
+
   test('link and shelf sheets', () {
     final (l, le) = readLinkSheet([
       ['Channel SKU', 'Account', 'Master SKU'],

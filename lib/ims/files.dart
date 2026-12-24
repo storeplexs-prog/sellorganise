@@ -7,12 +7,15 @@ import '../widgets.dart';
 import 'xlsx.dart';
 
 /// Lets the user choose an Excel / CSV file. Null = cancelled.
-Future<(String, Uint8List)?> pickSheet() async {
-  final f = await openFile(acceptedTypeGroups: const [
+/// [text] also allows .txt (Amazon listing reports).
+Future<(String, Uint8List)?> pickSheet({bool text = false}) async {
+  final f = await openFile(acceptedTypeGroups: [
     XTypeGroup(label: 'Excel or CSV', extensions: [
       'xlsx',
-      'csv'
+      'csv',
+      if (text) 'txt'
     ], mimeTypes: [
+      if (text) 'text/plain',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       'text/csv',
       'text/comma-separated-values',

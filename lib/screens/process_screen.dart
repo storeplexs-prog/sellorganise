@@ -66,7 +66,8 @@ class _ProcessScreenState extends State<ProcessScreen> {
         _masters = {for (final d in m.docs) d.id: Msku.fromMap(d.id, d.data())};
         _links = {
           for (final d in l.docs)
-            '${s(d.data()['account'])}|${s(d.data()['sku'])}'.toLowerCase():
+            if (s(d.data()['master']).isNotEmpty)
+              '${s(d.data()['account'])}|${s(d.data()['sku'])}'.toLowerCase():
                 s(d.data()['master'])
         };
       });

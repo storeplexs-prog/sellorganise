@@ -81,10 +81,10 @@ class _UploadsPageState extends State<UploadsPage> {
         ];
       case 'Bulk Link Channel SKUs':
         return [
-          ['Channel SKU', 'Account', 'Master SKU'],
+          ['Channel SKU', 'Account', 'Master SKU', 'Title'],
           if (filled) ...[
-            for (final r in await findUnlinked(d)) [r.sku, r.account, ''],
-            for (final l in d.links) [l.sku, l.account, l.master],
+            for (final r in await findUnlinked(d)) [r.sku, r.account, '', ''],
+            for (final l in d.links) [l.sku, l.account, l.master, l.title],
           ],
         ];
       case 'SKU Shelf Mapping':

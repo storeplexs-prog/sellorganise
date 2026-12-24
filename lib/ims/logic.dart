@@ -742,6 +742,36 @@ class LinkRow {
   return (out, errors);
 }
 
+/// A listing file from a seller panel -> channel SKU : product title.
+/// Null when no sheet has a SKU column.
+Map<String, String>? readListingFile(List<List<List<String>>> sheets) {
+  const skuCols = [
+    'sellerskuid', 'sellersku', 'merchantsku', 'channelsku', 'listingsku',
+    'variantsku', 'skuid', 'sku'
+  ];
+  const titleCols = [
+    'producttitle', 'itemname', 'productname', 'listingtitle', 'title',
+    'catalogname', 'name'
+  ];
+  Map<String, String>? best;
+  for (final data in sheets) {
+    final t = SheetTable.find(data, skuCols);
+    if (t == null) continue;
+    final out = <String, String>{};
+    final seen = <String>{};
+    for (final (_, r) in t.rows) {
+      final sku = t.cell(r, skuCols);
+      // Long sentences are the help line under the headings, not a SKU.
+      if (sku.isEmpty || sku.length > 100 || sku.split(' ').length > 8) {
+        continue;
+      }
+      if (seen.add(sku.toLowerCase())) out[sku] = t.cell(r, titleCols);
+    }
+    if (best == null || out.length > best.length) best = out;
+  }
+  return best;
+}
+
 (Map<String, String>, List<String>) readShelfSheet(
     List<List<String>> data, Iterable<String> masters,
     {Iterable<String> shelves = const []}) {

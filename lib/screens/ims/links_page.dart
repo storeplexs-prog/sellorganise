@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../data.dart';
+import '../../ims/files.dart';
 import '../../ims/logic.dart';
 import '../../ims/store.dart';
+import '../../ims/xlsx.dart';
 import '../../ui.dart';
 import '../../widgets.dart';
 import 'common.dart';
@@ -37,7 +39,9 @@ class LinksPage extends StatefulWidget {
 }
 
 class _LinksPageState extends State<LinksPage> {
-  String _tab = 'Linked';
+  late String _tab = widget.d.links.any((l) => l.master.isEmpty)
+      ? 'Un-linked'
+      : 'Linked';
   String _q = '';
   String _acc = '';
   List<LinkRow> _seen = const [];
@@ -52,6 +56,15 @@ class _LinksPageState extends State<LinksPage> {
     await saveLinks(
         [for (final l in rows) LinkRow(l.sku, l.account, v)], widget.d);
     if (mounted) toast(context, '${rows.length} SKUs → $v');
+    return true;
+  }
+
+  /// One new product, linked to all the ticked channel SKUs.
+  Future<bool> _bulkNew(List<ChannelLink> rows) async {
+    final code = await showDialog<String>(
+        context: context, builder: (_) => _NewMaster(widget.d, rows));
+    if (code == null) return false;
+    if (mounted) toast(context, '${rows.length} SKUs → $code');
     return true;
   }
 
@@ -103,7 +116,9 @@ class _LinksPageState extends State<LinksPage> {
     final list = (_tab == 'Linked' ? linked : un)
         .where((l) =>
             (_acc.isEmpty || l.account == _acc) &&
-            '${l.sku} ${l.master}'.toLowerCase().contains(_q))
+            '${l.sku} ${l.master} ${l.title}'
+                .toLowerCase()
+                .contains(_q.toLowerCase()))
         .toList()
       ..sort((a, b) => a.sku.toLowerCase().compareTo(b.sku.toLowerCase()));
     return Column(children: [
@@ -113,7 +128,7 @@ class _LinksPageState extends State<LinksPage> {
             value: _tab,
             onChanged: (v) => setState(() => _tab = v)),
         SearchBox(
-            hint: 'Channel or master SKU',
+            hint: 'SKU or product title',
             onChanged: (v) => setState(() => _q = v)),
         Drop<String>(
             width: 230,
@@ -122,6 +137,14 @@ class _LinksPageState extends State<LinksPage> {
             items: {'': 'All accounts', for (final a in d.accounts) a: a},
             onChanged: (v) => setState(() => _acc = v)),
         FilledButton.icon(
+            onPressed: () async {
+              final saved = await showDialog<bool>(
+                  context: context, builder: (_) => _UploadListings(d));
+              if (saved == true && mounted) setState(() => _tab = 'Un-linked');
+            },
+            icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+            label: const Text('Upload listings')),
+        OutlinedButton.icon(
             onPressed: () => showDialog<void>(
                 context: context, builder: (_) => _AddLinks(d)),
             icon: const Icon(Icons.add_link, size: 18),
@@ -137,6 +160,7 @@ class _LinksPageState extends State<LinksPage> {
         picked: _picked,
         onChanged: () => setState(() {}),
         actions: [
+          BulkAction('New master SKU', Icons.add_box_outlined, _bulkNew),
           BulkAction('Set master SKU', Icons.link, _bulkLink),
           BulkAction('Delete', Icons.delete_outline, _bulkDelete),
         ],
@@ -145,7 +169,8 @@ class _LinksPageState extends State<LinksPage> {
         child: list.isEmpty
             ? EmptyNote(_tab == 'Linked'
                 ? 'No linked SKU here.'
-                : 'No un-linked SKU here.')
+                : 'No un-linked SKU here. Press "Upload listings" to add '
+                    'your channel SKUs.')
             : ListView.builder(
                 padding: const EdgeInsets.only(top: 4, bottom: 40),
                 itemCount: list.length,
@@ -161,7 +186,7 @@ class _LinksPageState extends State<LinksPage> {
                     title: l.sku,
                     subtitle: l.master.isNotEmpty && m == null
                         ? 'Master SKU ${l.master} is missing. Choose again'
-                        : m?.name,
+                        : m?.name ?? (l.title.isEmpty ? null : l.title),
                     right: [
                       Pill(l.account, channelColor(l.account)),
                       if (l.master.isNotEmpty)
@@ -291,6 +316,207 @@ class _AddLinksState extends State<_AddLinks> {
             onPressed: () => Navigator.pop(context),
             child: const Text('Cancel')),
         BusyButton(label: 'Save', onPressed: _save),
+      ],
+    );
+  }
+}
+
+class _NewMaster extends StatefulWidget {
+  const _NewMaster(this.d, this.rows);
+  final ImsData d;
+  final List<ChannelLink> rows;
+
+  @override
+  State<_NewMaster> createState() => _NewMasterState();
+}
+
+class _NewMasterState extends State<_NewMaster> {
+  late final _code = TextEditingController(text: widget.rows.first.sku);
+  late final _name = TextEditingController(
+      text: widget.rows
+          .map((l) => l.title)
+          .firstWhere((t) => t.isNotEmpty, orElse: () => ''));
+  List<String> _errors = const [];
+
+  @override
+  void dispose() {
+    _code.dispose();
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final code = _code.text.trim(), name = _name.text.trim();
+    if (!validName(code)) {
+      setState(() => _errors = ['Enter a master SKU without "/"']);
+      return;
+    }
+    if (findCode(code, widget.d.all.keys) != null) {
+      setState(() => _errors = [
+            '$code already exists. Use "Set master SKU" to link to it'
+          ]);
+      return;
+    }
+    try {
+      await saveMasters({
+        code: {'code': code, 'name': name, 'parts': <String, int>{}}
+      });
+      await saveLinks(
+          [for (final l in widget.rows) LinkRow(l.sku, l.account, code)],
+          widget.d);
+    } catch (e) {
+      if (mounted) setState(() => _errors = ['Not saved: $e']);
+      return;
+    }
+    if (mounted) Navigator.pop(context, code);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('New master SKU'),
+        content: SizedBox(
+          width: 460,
+          child: SingleChildScrollView(
+            child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                      'One product for ${widget.rows.length} channel '
+                      'SKU${widget.rows.length == 1 ? '' : 's'}.',
+                      style: mutedSmall),
+                  const SizedBox(height: 12),
+                  TextField(
+                      controller: _code,
+                      decoration:
+                          const InputDecoration(labelText: 'Master SKU *')),
+                  const SizedBox(height: 14),
+                  TextField(
+                      controller: _name,
+                      decoration:
+                          const InputDecoration(labelText: 'Product name')),
+                  ErrorBox(_errors),
+                ]),
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          BusyButton(label: 'Create and link', onPressed: _save),
+        ],
+      );
+}
+
+class _UploadListings extends StatefulWidget {
+  const _UploadListings(this.d);
+  final ImsData d;
+
+  @override
+  State<_UploadListings> createState() => _UploadListingsState();
+}
+
+class _UploadListingsState extends State<_UploadListings> {
+  String _acc = '';
+  String _file = '';
+  Map<String, String> _found = const {};
+  List<String> _errors = const [];
+
+  /// SKUs of the file that this account does not have yet.
+  Map<String, String> get _fresh {
+    final have = {
+      for (final l in widget.d.links)
+        if (l.account == _acc) l.sku.toLowerCase()
+    };
+    return {
+      for (final e in _found.entries)
+        if (!have.contains(e.key.toLowerCase())) e.key: e.value
+    };
+  }
+
+  Future<void> _pick() async {
+    final f = await pickSheet(text: true);
+    if (f == null || !mounted) return;
+    Map<String, String>? found;
+    var error = 'No "SKU" column found in this file';
+    try {
+      found = readListingFile(readSheets(f.$2));
+    } catch (e) {
+      error = 'Could not read this file. '
+          '${e is FormatException ? e.message : 'Use .xlsx, .csv or .txt'}';
+    }
+    if (!mounted) return;
+    setState(() {
+      _file = f.$1;
+      _found = found ?? const {};
+      _errors = _found.isEmpty ? [error] : const [];
+    });
+  }
+
+  Future<void> _save() async {
+    final skus = _fresh;
+    try {
+      await saveListings(_acc, skus);
+    } catch (e) {
+      if (mounted) setState(() => _errors = ['Not saved: $e']);
+      return;
+    }
+    if (!mounted) return;
+    toast(context, '${skus.length} channel SKUs added to $_acc');
+    Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fresh = _fresh;
+    final ready = _acc.isNotEmpty && fresh.isNotEmpty;
+    return AlertDialog(
+      title: const Text('Upload listings'),
+      content: SizedBox(
+        width: 460,
+        child: SingleChildScrollView(
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                    'Download the listing file from the seller panel and '
+                    'choose it here (.xlsx, .csv or .txt).',
+                    style: mutedSmall),
+                const SizedBox(height: 14),
+                Drop<String>(
+                    label: 'Account *',
+                    value: _acc,
+                    items: {for (final a in widget.d.accounts) a: a},
+                    onChanged: (v) => setState(() => _acc = v)),
+                const SizedBox(height: 14),
+                OutlinedButton.icon(
+                    onPressed: _pick,
+                    icon: const Icon(Icons.upload_file, size: 18),
+                    label: Text(_file.isEmpty ? 'Choose file' : _file)),
+                if (_found.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                      '${_found.length} SKUs in the file · ${fresh.length} new',
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  for (final e in fresh.entries.take(5))
+                    Text(
+                        e.value.isEmpty ? e.key : '${e.key} · ${e.value}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: mutedSmall),
+                ],
+                ErrorBox(_errors),
+              ]),
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel')),
+        BusyButton(
+            label: ready ? 'Add ${fresh.length} SKUs' : 'Add SKUs',
+            onPressed: ready ? _save : null),
       ],
     );
   }

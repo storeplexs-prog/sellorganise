@@ -21,7 +21,22 @@ List<List<String>> readSheet(Uint8List bytes) {
   return readCsv(utf8.decode(bytes, allowMalformed: true));
 }
 
-List<List<String>> _readXlsx(Uint8List bytes) {
+/// Every sheet of the file. Marketplace files often start with a help sheet.
+List<List<List<String>>> readSheets(Uint8List bytes) {
+  if (bytes.length > 1 && bytes[0] == 0x50 && bytes[1] == 0x4B) {
+    final names = ZipDecoder()
+        .decodeBytes(bytes)
+        .files
+        .map((f) => f.name)
+        .where((n) => n.startsWith('xl/worksheets/') && n.endsWith('.xml'))
+        .toList()
+      ..sort();
+    return [for (final n in names) _readXlsx(bytes, n)];
+  }
+  return [readSheet(bytes)];
+}
+
+List<List<String>> _readXlsx(Uint8List bytes, [String? sheet]) {
   final zip = ZipDecoder().decodeBytes(bytes);
   final files = {for (final f in zip.files) f.name: f};
   XmlDocument? doc(String name) {
@@ -40,10 +55,10 @@ List<List<String>> _readXlsx(Uint8List bytes) {
   }
 
   // First sheet, in the order shown in Excel.
-  String? path;
+  String? path = sheet;
   final wb = doc('xl/workbook.xml');
   final rels = doc('xl/_rels/workbook.xml.rels');
-  if (wb != null && rels != null) {
+  if (path == null && wb != null && rels != null) {
     final sheets = _all(wb, 'sheet');
     if (sheets.isNotEmpty) {
       String? rid;

@@ -13,8 +13,9 @@ import '../trash.dart';
 /// stockMoves: adjustment log. shelves, categories, kitJobs, imsUploads.
 
 class ChannelLink {
-  const ChannelLink(this.id, this.sku, this.account, this.master);
-  final String id, sku, account, master;
+  const ChannelLink(this.id, this.sku, this.account, this.master,
+      [this.title = '']);
+  final String id, sku, account, master, title;
 }
 
 class KitJob {
@@ -175,6 +176,18 @@ Future<void> saveLinks(List<LinkRow> rows, ImsData d) {
       },
   });
 }
+
+/// Channel SKUs from a listing file. They wait under "Un-linked".
+Future<void> saveListings(String account, Map<String, String> skus) =>
+    mergeDocs({
+      for (final e in skus.entries)
+        col('listingMap').doc(Uri.encodeComponent('$account|${e.key}')): {
+          'sku': e.key,
+          'account': account,
+          'master': '',
+          'title': e.value,
+        },
+    });
 
 Future<void> deleteLink(ChannelLink l) =>
     trashDocs([col('listingMap').doc(l.id)]);
