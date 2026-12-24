@@ -1,0 +1,258 @@
+/**
+ * SellOrganise - Flipkart order sync (Google Apps Script).
+ * Add as a new script file in the same project as the login codes, so it
+ * already has permission to write to the Firebase project.
+ *
+ * Script properties (Project Settings > Script properties):
+ *   FK_APP_ID      Flipkart application ID
+ *   FK_APP_SECRET  Flipkart application secret
+ *   FK_ACCOUNT     account name in the app, e.g. Flipkart (BalakBazaar)
+ *   FK_APP_ID_2, FK_APP_SECRET_2, FK_ACCOUNT_2   optional second account
+ * Then run flipkartSync once, and add a time trigger: every 5 minutes.
+ *
+ * It only reads from Flipkart. It never packs, cancels or changes an order.
+ */
+const FK_HOST = 'https://api.flipkart.net';
+const FK_PROJECT = 'sellorganise-6878f';
+const FK_DOCS = 'https://firestore.googleapis.com/v1/projects/' + FK_PROJECT +
+  '/databases/(default)/documents';
+const FK_DAYS = 10;
+const FK_RANK = { 'Pending': 1, 'Ready to ship': 2, 'Shipped': 3, 'Delivered': 4,
+  'Cancelled': 5, 'RTO': 5, 'Customer return': 5 };
+
+function flipkartSync() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return; // the last run is still going
+  const started = Date.now();
+  try {
+    const props = PropertiesService.getScriptProperties();
+    ['', '_2'].forEach(function (n) {
+      const id = props.getProperty('FK_APP_ID' + n);
+      const secret = props.getProperty('FK_APP_SECRET' + n);
+      if (!id || !secret) return;
+      const account = props.getProperty('FK_ACCOUNT' + n) || 'Flipkart (BalakBazaar)';
+      fkAccount_(props, n, id.trim(), secret.trim(), account.trim(), started);
+    });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function fkAccount_(props, n, id, secret, account, started) {
+  const token = fkToken_(n, id, secret);
+  const first = !props.getProperty('FK_STARTED' + n);
+  const now = new Date();
+  const from = new Date(now.getTime() - FK_DAYS * 864e5).toISOString();
+  const range = { from: from, to: now.toISOString() };
+
+  const items = {};
+  const add = function (list) {
+    list.forEach(function (x) {
+      const old = items[x.id];
+      if (!old || FK_RANK[x.status] > FK_RANK[old.status]) items[x.id] = x;
+    });
+  };
+  add(fkShipments_(token, { type: 'preDispatch', orderDate: range,
+    states: ['APPROVED', 'PACKING_IN_PROGRESS', 'PACKED', 'FORM_FAILED', 'READY_TO_DISPATCH'] }));
+  add(fkShipments_(token, { type: 'postDispatch', orderDate: range,
+    states: ['SHIPPED', 'PICKUP_COMPLETE', 'DELIVERED'] }));
+  add(fkShipments_(token, { type: 'cancelled', cancellationDate: range, states: ['CANCELLED'] }));
+
+  let added = 0, updated = 0, stopped = false;
+  const cache = CacheService.getScriptCache();
+  const keys = Object.keys(items);
+  for (let i = 0; i < keys.length; i++) {
+    if (Date.now() - started > 4.5 * 60000) { stopped = true; break; } // go on next run
+    const x = items[keys[i]];
+    const key = 'fk_' + x.id;
+    if (cache.get(key) === x.status) continue;
+    const r = fkSave_(account, x, first);
+    if (r === 'added') added++;
+    if (r === 'updated') updated++;
+    cache.put(key, x.status, 21600);
+  }
+
+  let returned = 0;
+  ['courier_return', 'customer_return'].forEach(function (source) {
+    fkReturns_(token, source, from).forEach(function (ret) {
+      if (Date.now() - started > 5 * 60000) return;
+      const key = 'fkr_' + ret.id;
+      if (cache.get(key)) return;
+      // Stock comes back only when the parcel has reached you.
+      const found = fkFind_(ret.id);
+      if (found && FK_RANK[found.status] < 5) {
+        fkPatch_(found.name, { status: source === 'courier_return' ? 'RTO' : 'Customer return' });
+        returned++;
+      }
+      if (found) cache.put(key, '1', 21600);
+    });
+  });
+
+  if (first && !stopped) props.setProperty('FK_STARTED' + n, now.toISOString());
+  console.log(account + ': ' + keys.length + ' order items seen, ' + added + ' new, ' +
+    updated + ' updated, ' + returned + ' returns' + (stopped ? ' (more on next run)' : ''));
+}
+
+/* ---------- Flipkart ---------- */
+
+function fkToken_(n, id, secret) {
+  const cache = CacheService.getScriptCache();
+  const saved = cache.get('fk_token' + n);
+  if (saved) return saved;
+  const r = UrlFetchApp.fetch(FK_HOST + '/oauth-service/oauth/token?grant_type=client_credentials&scope=Seller_Api', {
+    headers: { Authorization: 'Basic ' + Utilities.base64Encode(id + ':' + secret) },
+    muteHttpExceptions: true,
+  });
+  if (r.getResponseCode() !== 200) {
+    throw new Error('Flipkart login failed (' + r.getResponseCode() + '). Check the ID and secret. ' +
+      r.getContentText().slice(0, 200));
+  }
+  const token = JSON.parse(r.getContentText()).access_token;
+  cache.put('fk_token' + n, token, 21600);
+  return token;
+}
+
+function fkUrl_(next) {
+  if (next.indexOf('http') === 0) return next;
+  return FK_HOST + (next.indexOf('/sellers') === 0 ? '' : '/sellers') + next;
+}
+
+function fkCall_(token, url, body) {
+  const opts = { headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true };
+  if (body) {
+    opts.method = 'post';
+    opts.contentType = 'application/json';
+    opts.payload = JSON.stringify(body);
+  }
+  const r = UrlFetchApp.fetch(url, opts);
+  if (r.getResponseCode() !== 200) {
+    throw new Error('Flipkart ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 300));
+  }
+  return JSON.parse(r.getContentText() || '{}');
+}
+
+function fkStatus_(t, type) {
+  const s = String(t || '').toUpperCase();
+  if (type === 'cancelled' || s === 'CANCELLED') return 'Cancelled';
+  if (s === 'PACKED' || s === 'READY_TO_DISPATCH') return 'Ready to ship';
+  if (s === 'SHIPPED' || s === 'PICKUP_COMPLETE') return 'Shipped';
+  if (s === 'DELIVERED') return 'Delivered';
+  if (type === 'postDispatch') return 'Shipped';
+  return 'Pending';
+}
+
+function fkShipments_(token, filter) {
+  const out = [];
+  let res = fkCall_(token, FK_HOST + '/sellers/v3/shipments/filter/',
+    { filter: filter, pagination: { pageSize: 20 } });
+  for (let page = 0; page < 100; page++) {
+    (res.shipments || []).forEach(function (sh) {
+      (sh.orderItems || []).forEach(function (it) {
+        const price = it.priceComponents || {};
+        const id = String(it.orderItemId || it.orderId || '');
+        if (!id) return;
+        out.push({
+          id: id,
+          sku: String(it.sku || ''),
+          qty: Number(it.quantity) || 1,
+          amount: Number(price.sellingPrice || price.totalPrice) || null,
+          date: String(it.orderDate || sh.orderDate || new Date().toISOString()).slice(0, 10),
+          status: fkStatus_(it.status, filter.type),
+        });
+      });
+    });
+    if (!res.hasMore || !res.nextPageUrl) break;
+    res = fkCall_(token, fkUrl_(res.nextPageUrl));
+  }
+  return out;
+}
+
+/** Order item ids of returns that have reached the seller. */
+function fkReturns_(token, source, from) {
+  const out = [];
+  let url = FK_HOST + '/sellers/v2/returns?source=' + source +
+    '&modifiedAfter=' + encodeURIComponent(from);
+  for (let page = 0; page < 40 && url; page++) {
+    const res = fkCall_(token, url);
+    (res.returnItems || res.returns || []).forEach(function (r) {
+      const state = String(r.status || r.returnStatus || '');
+      if (!/deliver|complet/i.test(state) || /out.?for|not|un/i.test(state)) return;
+      const list = r.orderItems || [r];
+      list.forEach(function (x) {
+        const id = String(x.orderItemId || r.orderItemId || '');
+        if (id) out.push({ id: id });
+      });
+    });
+    url = res.nextUrl ? fkUrl_(res.nextUrl) : null;
+  }
+  return out;
+}
+
+/* ---------- Firestore (the app's database) ---------- */
+
+function fkDb_(url, method, body) {
+  const opts = {
+    method: method, muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'x-goog-user-project': FK_PROJECT },
+  };
+  if (body) {
+    opts.contentType = 'application/json';
+    opts.payload = JSON.stringify(body);
+  }
+  const r = UrlFetchApp.fetch(url, opts);
+  if (r.getResponseCode() !== 200) {
+    throw new Error('Database ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 300));
+  }
+  return JSON.parse(r.getContentText());
+}
+
+/** The order with this id, however it was added (sync or file upload). */
+function fkFind_(orderId) {
+  const res = fkDb_(FK_DOCS + ':runQuery', 'post', { structuredQuery: {
+    from: [{ collectionId: 'orders' }],
+    where: { fieldFilter: { field: { fieldPath: 'orderId' }, op: 'EQUAL', value: { stringValue: orderId } } },
+    limit: 1,
+  } });
+  const doc = res[0] && res[0].document;
+  if (!doc) return null;
+  const status = doc.fields.status ? doc.fields.status.stringValue : 'Pending';
+  return { name: doc.name, status: status };
+}
+
+function fkValue_(v) {
+  if (v === null || v === undefined) return { nullValue: null };
+  if (v instanceof Date) return { timestampValue: v.toISOString() };
+  if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  return { stringValue: String(v) };
+}
+
+function fkFields_(o) {
+  const f = {};
+  Object.keys(o).forEach(function (k) { f[k] = fkValue_(o[k]); });
+  return f;
+}
+
+function fkPatch_(name, changes) {
+  const mask = Object.keys(changes).map(function (k) { return 'updateMask.fieldPaths=' + k; }).join('&');
+  fkDb_('https://firestore.googleapis.com/v1/' + name + '?' + mask, 'patch', { fields: fkFields_(changes) });
+}
+
+function fkSave_(account, x, first) {
+  const old = fkFind_(x.id);
+  if (old) {
+    // Orders only move forward.
+    if (FK_RANK[x.status] <= FK_RANK[old.status]) return 'same';
+    fkPatch_(old.name, { status: x.status });
+    return 'updated';
+  }
+  const doc = {
+    orderId: x.id, account: account, sku: x.sku, qty: x.qty, amount: x.amount,
+    date: x.date, status: x.status, notes: '', createdAt: new Date(),
+  };
+  // On the very first run, parcels that already left must not be taken from stock again.
+  if (first && (x.status === 'Shipped' || x.status === 'Delivered')) doc.stockMove = 'out';
+  if (first && x.status === 'Cancelled') doc.stockMove = 'skip';
+  const docId = encodeURIComponent(account + '|' + (x.id + '|' + x.sku).toLowerCase());
+  fkDb_(FK_DOCS + '/orders?documentId=' + encodeURIComponent(docId), 'post', { fields: fkFields_(doc) });
+  return 'added';
+}
