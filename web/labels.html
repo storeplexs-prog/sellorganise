@@ -54,7 +54,6 @@ tr.c td{background:var(--bg);font-weight:700;padding-top:10px}
 <label id="drop" tabindex="0"><input id="inp" type="file" accept="application/pdf" multiple>
 <div><div class="ic">&#8595;</div><div class="big">Drop label PDFs here</div><p>or tap to choose files · you can add more than one</p></div></label>
 <div class="row">
-<div class="seg" id="pf" role="radiogroup" aria-label="Platform"><button data-v="meesho" class="on">Meesho</button><button data-v="flipkart">Flipkart</button><button data-v="amazon">Amazon</button></div><input type="hidden" id="platform" value="meesho">
 <div class="seg" id="seg" role="radiogroup" aria-label="Label size"><button data-v="3x5" class="on">3 x 5 in</button><button data-v="4x6">4 x 6 in</button><button data-v="a4">A4 full</button></div><input type="hidden" id="size" value="3x5">
 <button class="go" id="run" disabled>Sort labels</button>
 <span id="files">No file chosen</span></div>
@@ -138,6 +137,20 @@ async function inkBox(pg, vp, bottom) {
     }
   }
   if (x1 < 0) return null;
+  // A thin line on its own under the label is the cut-here line, not label.
+  const inked = y => { for (let x = 0; x < c.width; x++) { const i = (y * c.width + x) * 4;
+    if (d[i] + d[i + 1] + d[i + 2] < 690) return true; } return false; };
+  let end = y1;
+  while (end > y0 && inked(end - 1)) end--;
+  if (y1 - end < 6) {
+    let above = end - 1;
+    while (above > y0 && !inked(above)) above--;
+    if (end - above > 4) {
+      y1 = above; x0 = c.width; x1 = -1;
+      for (let y = y0; y <= y1; y++) for (let x = 0; x < c.width; x++) { const i = (y * c.width + x) * 4;
+        if (d[i] + d[i + 1] + d[i + 2] < 690) { if (x < x0) x0 = x; if (x > x1) x1 = x; } }
+    }
+  }
   const a = vp.convertToPdfPoint(Math.max(0, x0 - 5), Math.max(0, y0 - 5));
   const b = vp.convertToPdfPoint(Math.min(c.width, x1 + 6), Math.min(h, y1 + 6));
   return { left: Math.min(a[0], b[0]), right: Math.max(a[0], b[0]), bottom: Math.min(a[1], b[1]), top: Math.max(a[1], b[1]) };
@@ -150,6 +163,12 @@ function textLines(its) {
   }
   return lines.map(l => ({ items: l.items.sort((a, b) => a.x - b.x), s: l.items.map(i => i.s).join(" ") }));
 }
+function detect(items) {
+  const text = items.map(i => i.str).join(" ");
+  if (/SKU\s*ID/i.test(text)) return "flipkart";
+  if (/\bSKU\b/.test(text) && /Order\s*No/i.test(text)) return "meesho";
+  return "amazon"; // Amazon labels are pictures; their invoice carries the SKU
+}
 // Returns {invoice:true, skus} for an invoice page, else the label on the page.
 async function readOther(platform, pg, items) {
   const vp = pg.getViewport({ scale: 2 });
@@ -161,7 +180,11 @@ async function readOther(platform, pg, items) {
   const invoice = !!head && head.y < vp.height * 0.25;
   const all = its.map(i => i.s).join(" ");
   const amazonSkus = [...new Set([...all.matchAll(/\bB0[A-Z0-9]{8}\s*\(\s*([^()]+?)\s*\)/g)].map(m => m[1]))];
-  if (invoice) return { invoice: true, skus: platform === "amazon" ? amazonSkus : [] };
+  if (invoice) {
+    const q = its.find(i => /^Qty$/i.test(i.s));
+    const v = q && its.filter(i => i.y > q.y && Math.abs(i.x - q.x) < 30 && /^\d{1,3}$/.test(i.s)).sort((a, b) => a.y - b.y)[0];
+    return { invoice: true, skus: platform === "amazon" ? amazonSkus : [], qty: v ? +v.s : 1 };
+  }
   const bottom = head ? head.y - head.h - 2 : vp.height;
   const lab = its.filter(i => i.y <= bottom), lines = textLines(lab);
   const text = lab.map(i => i.s).join(" ");
@@ -195,12 +218,18 @@ function safeName(s) { return (s.replace(/[^A-Za-z0-9 ._-]+/g, "_").replace(/^[ 
 const MASTER_OF={"BB-CycleLock-01":"MS-LOCK1","BB-CycleLock-02":"MS-LOCK1","BB-CycleLock-03":"MS-LOCK1","BB-CycleLock-04":"MS-LOCK1","BB-CycleLock-05":"MS-LOCK1","BB-CycleLock-06":"MS-LOCK1","BB-CycleLock-07":"MS-LOCK1","BB-CycleLock-08":"MS-LOCK1","BB-CycleLock-09":"MS-LOCK1","BB-CycleLock-10":"MS-LOCK1","BB-LockPack2-01":"MS-LOCK2","BB-LockPack2-02":"MS-LOCK2","BB-LockPack2-03":"MS-LOCK2","BB-LockPack2-04":"MS-LOCK2","BB-LockPack2-05":"MS-LOCK2","BB-LockPack2-06":"MS-LOCK2","BB-LockPack2-07":"MS-LOCK2","BB-LockPack2-08":"MS-LOCK2","BB-LockPack2-09":"MS-LOCK2","BB-LockPack2-10":"MS-LOCK2","BB-MultiLight-01":"MS-LIGHT-MC","BB-MultiLight-02":"MS-LIGHT-MC","BB-MultiLight-03":"MS-LIGHT-MC","BB-MultiLight-04":"MS-LIGHT-MC","BB-MultiLight-05":"MS-LIGHT-MC","BB-MultiLight-06":"MS-LIGHT-MC","BB-MultiLight-07":"MS-LIGHT-MC","BB-MultiLight-08":"MS-LIGHT-MC","BB-MultiLight-09":"MS-LIGHT-MC","BB-MultiLight-10":"MS-LIGHT-MC","BB-BlueLight-01":"MS-LIGHT-BL","BB-BlueLight-02":"MS-LIGHT-BL","BB-BlueLight-03":"MS-LIGHT-BL","BB-BlueLight-04":"MS-LIGHT-BL","BB-BlueLight-05":"MS-LIGHT-BL","BB-BlueLight-06":"MS-LIGHT-BL","BB-BlueLight-07":"MS-LIGHT-BL","BB-BlueLight-08":"MS-LIGHT-BL","BB-BlueLight-09":"MS-LIGHT-BL","BB-BlueLight-10":"MS-LIGHT-BL","BB-LockLight-Combo1-M-01":"MS-C1-M","BB-LockLight-Combo1-M-02":"MS-C1-M","BB-LockLight-Combo1-M-03":"MS-C1-M","BB-LockLight-Combo1-M-04":"MS-C1-M","BB-LockLight-Combo1-M-05":"MS-C1-M","BB-LockLight-Combo1-M-06":"MS-C1-M","BB-LockLight-Combo1-M-07":"MS-C1-M","BB-LockLight-Combo1-M-08":"MS-C1-M","BB-LockLight-Combo1-M-09":"MS-C1-M","BB-LockLight-Combo1-M-10":"MS-C1-M","BB-LockLight-Combo2-M-01":"MS-C2-M","BB-LockLight-Combo2-M-02":"MS-C2-M","BB-LockLight-Combo2-M-03":"MS-C2-M","BB-LockLight-Combo2-M-04":"MS-C2-M","BB-LockLight-Combo2-M-05":"MS-C2-M","BB-LockLight-Combo2-M-06":"MS-C2-M","BB-LockLight-Combo2-M-07":"MS-C2-M","BB-LockLight-Combo2-M-08":"MS-C2-M","BB-LockLight-Combo2-M-09":"MS-C2-M","BB-LockLight-Combo2-M-10":"MS-C2-M","BB-LockLight-Combo3-M-01":"MS-C3-M","BB-LockLight-Combo3-M-02":"MS-C3-M","BB-LockLight-Combo3-M-03":"MS-C3-M","BB-LockLight-Combo3-M-04":"MS-C3-M","BB-LockLight-Combo3-M-05":"MS-C3-M","BB-LockLight-Combo3-M-06":"MS-C3-M","BB-LockLight-Combo3-M-07":"MS-C3-M","BB-LockLight-Combo3-M-08":"MS-C3-M","BB-LockLight-Combo3-M-09":"MS-C3-M","BB-LockLight-Combo3-M-10":"MS-C3-M","BB-LockLight-Combo4-M-01":"MS-C4-M","BB-LockLight-Combo4-M-02":"MS-C4-M","BB-LockLight-Combo4-M-03":"MS-C4-M","BB-LockLight-Combo4-M-04":"MS-C4-M","BB-LockLight-Combo4-M-05":"MS-C4-M","BB-LockLight-Combo4-M-06":"MS-C4-M","BB-LockLight-Combo4-M-07":"MS-C4-M","BB-LockLight-Combo4-M-08":"MS-C4-M","BB-LockLight-Combo4-M-09":"MS-C4-M","BB-LockLight-Combo4-M-10":"MS-C4-M","BB-LockLight-Combo1-B-01":"MS-C1-B","BB-LockLight-Combo1-B-02":"MS-C1-B","BB-LockLight-Combo1-B-03":"MS-C1-B","BB-LockLight-Combo1-B-04":"MS-C1-B","BB-LockLight-Combo1-B-05":"MS-C1-B","BB-LockLight-Combo1-B-06":"MS-C1-B","BB-LockLight-Combo1-B-07":"MS-C1-B","BB-LockLight-Combo1-B-08":"MS-C1-B","BB-LockLight-Combo1-B-09":"MS-C1-B","BB-LockLight-Combo1-B-10":"MS-C1-B","BB-LockLight-Combo2-B-01":"MS-C2-B","BB-LockLight-Combo2-B-02":"MS-C2-B","BB-LockLight-Combo2-B-03":"MS-C2-B","BB-LockLight-Combo2-B-04":"MS-C2-B","BB-LockLight-Combo2-B-05":"MS-C2-B","BB-LockLight-Combo2-B-06":"MS-C2-B","BB-LockLight-Combo2-B-07":"MS-C2-B","BB-LockLight-Combo2-B-08":"MS-C2-B","BB-LockLight-Combo2-B-09":"MS-C2-B","BB-LockLight-Combo2-B-10":"MS-C2-B","BB-LockPack2-02-N":"MS-LOCK2","BB-LockPack2-07-N":"MS-LOCK2","BB-LockLight-Combo1-M-03-N":"MS-C1-M","BB-LockLight-Combo1-M-05-N":"MS-C1-M","BB-LockLight-Combo1-M-07-N":"MS-C1-M","BB-LockLight-Combo2-M-04-N":"MS-C2-M","BB-LockLight-Combo2-M-05-N":"MS-C2-M","BB-LockLight-Combo2-M-07-N":"MS-C2-M","BB-LockLight-Combo3-M-01-N":"MS-C3-M","BB-LockLight-Combo3-M-06-N":"MS-C3-M","BB-LockLight-Combo3-M-08-N":"MS-C3-M","BB-LockLight-Combo3-M-10-N":"MS-C3-M","BB-LockLight-Combo4-M-01-N":"MS-C4-M","BB-CableLock-1":"MS-LOCK1","BB-CableLockPack-2":"MS-LOCK2"};
 const MASTERS={"MS-LOCK1":["1 lock",1,0],"MS-LOCK2":["2 locks",2,0],"MS-LIGHT-MC":["2 multicolour lights",0,2],"MS-LIGHT-BL":["2 blue lights",0,2],"MS-C1-M":["1 lock + 2 multicolour lights",1,2],"MS-C2-M":["2 locks + 2 multicolour lights",2,2],"MS-C3-M":["1 lock + 4 multicolour lights",1,4],"MS-C4-M":["2 locks + 4 multicolour lights",2,4],"MS-C1-B":["1 lock + 2 blue lights",1,2],"MS-C2-B":["2 locks + 2 blue lights",2,2]};
 // The strip under each label: master SKU and the items in it (no titles).
-function mskuOf(sku) { return MASTER_OF[sku] || (MASTERS[sku] ? sku : ""); }
+const loose = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
+function mskuOf(sku) {
+  if (MASTER_OF[sku]) return MASTER_OF[sku];
+  if (MASTERS[sku]) return sku;
+  const k = loose(sku), of = Object.keys(MASTER_OF).find(x => loose(x) === k);
+  return of ? MASTER_OF[of] : Object.keys(MASTERS).find(x => loose(x) === k) || "";
+}
 function stripLines(p) {
   const out = [];
   for (const sku of p.skus) {
     const m = mskuOf(sku);
-    if (!m) continue;
+    if (!m) { if (sku !== "Unknown SKU") out.push("SKU: " + sku + (p.qty > 1 ? "  (Qty " + p.qty + ")" : ""), "Not linked to a master SKU"); continue; }
     const x = MASTERS[m] || [];
     const items = x[3] || x[0] || "";
     const qty = p.skus.length === 1 && p.qty > 1 ? "  (Qty " + p.qty + ")" : "";
@@ -231,7 +260,7 @@ async function buildGroupPdf(PDFLib, pages, size) {
   for (const p of pages) {
     const src = p.doc.getPage(p.index);
     const text = stripLines(p);
-    if (size === "a4") {
+    if (size === "a4" && p.pf === "meesho") {
       const [cp] = await out.copyPages(p.doc, [p.index]); out.addPage(cp);
       write(cp, wrapLines(text, font, 9, cp.getWidth() - 16), 9, cp.getWidth());
       continue;
@@ -241,8 +270,9 @@ async function buildGroupPdf(PDFLib, pages, size) {
     const b = p.box, w = b.right - b.left, h = b.top - b.bottom;
     const turn = ((src.getRotation().angle % 360) + 360) % 360;
     const W = turn % 180 ? h : w, H = turn % 180 ? w : h;
-    let [PW, FULL] = SIZES[size];
-    if (size !== "a4-one" && W > H) [PW, FULL] = [FULL, PW];
+    const to = size === "a4" ? "a4-one" : size;
+    let [PW, FULL] = SIZES[to];
+    if (to !== "a4-one" && W > H) [PW, FULL] = [FULL, PW];
     const lines = wrapLines(text, font, 8.5, PW - 10);
     const strip = lines.length ? lines.length * 8.5 * 1.2 + 8 : 0;
     const PH = FULL - strip;
@@ -261,13 +291,11 @@ async function buildGroupPdf(PDFLib, pages, size) {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-let files=[],groups=[],zipBlob=null,packing={rows:[],o:0,l:0,t:0};
+let files=[],groups=[],zipBlob=null,zipName="Labels Sorted.zip",packing={rows:[],o:0,l:0,t:0};
 const setFiles=fl=>{files=[...fl].filter(f=>/pdf$/i.test(f.name)||f.type==="application/pdf");
  $("files").textContent=files.length?files.map(f=>f.name).join(", "):"No PDF chosen";$("run").disabled=!files.length};
 $("seg").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;e.preventDefault();
  [...$("seg").children].forEach(x=>x.classList.toggle("on",x===b));$("size").value=b.dataset.v});
-$("pf").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;e.preventDefault();
- [...$("pf").children].forEach(x=>x.classList.toggle("on",x===b));$("platform").value=b.dataset.v});
 $("inp").addEventListener("change",e=>setFiles(e.target.files));
 const d=$("drop");
 ["dragenter","dragover"].forEach(t=>d.addEventListener(t,e=>{e.preventDefault();d.classList.add("over")}));
@@ -282,27 +310,28 @@ $("run").addEventListener("click",async()=>{
  $("run").disabled=true;$("out").style.display="none";zipBlob=null;
  try{
   const size=$("size").value,map=new Map(),found=[];let total=0,done=0;const docs=[];
-  const platform=$("platform").value,pages=[];let invoices=0;
+  const pages=[];let invoices=0;
   for(const f of files){const b=new Uint8Array(await f.arrayBuffer());
    const pd=await pdfjsLib.getDocument({data:b.slice()}).promise;const src=await PDFLib.PDFDocument.load(b);
    docs.push({pd,src});total+=pd.numPages}
   for(const {pd,src} of docs){
    for(let i=1;i<=pd.numPages;i++){
     const pg=await pd.getPage(i),tc=await pg.getTextContent();
+    const platform=detect(tc.items);
     const r=platform==="meesho"?readPage(tc.items,pg.view):await readOther(platform,pg,tc.items);
     done++;prog(`Reading page ${done} of ${total}`,done/total*0.5);
     if(r.invoice){invoices++;
      // Amazon prints the SKU on the invoice that follows its label.
      const last=pages[pages.length-1];
-     if(last&&last.doc===src)last.skus=[...new Set(last.skus.concat(r.skus))];
+     if(last&&last.doc===src&&last.pf==="amazon"&&r.skus.length){last.skus=[...new Set(last.skus.concat(r.skus))];last.qty=r.qty}
      continue}
     if(r.empty)continue;
-    pages.push({doc:src,index:i-1,box:r.box,skus:r.skus.filter(s=>s!=="Unknown SKU"),qty:r.qty,courier:r.courier,orderId:r.orderId});
+    pages.push({pf:platform,doc:src,index:i-1,box:r.box,skus:r.skus.filter(s=>s!=="Unknown SKU"),qty:r.qty,courier:r.courier,orderId:r.orderId});
    }}
-  if(!pages.length){prog(`No ${PLATFORMS[platform]} label found in this file. Check the platform you picked.`,0);$("run").disabled=false;return}
+  if(!pages.length){prog("No label found in this file.",0);$("run").disabled=false;return}
   for(const p of pages){
    if(!p.skus.length)p.skus=["Unknown SKU"];
-   if(platform==="meesho"&&p.orderId&&p.skus.length===1&&p.skus[0]!=="Unknown SKU")found.push({orderId:p.orderId,sku:p.skus[0],qty:p.qty});
+   if(p.pf==="meesho"&&p.orderId&&p.skus.length===1&&p.skus[0]!=="Unknown SKU")found.push({orderId:p.orderId,sku:p.skus[0],qty:p.qty});
    const k=p.courier+"\u0000"+groupKey(p);
    if(!map.has(k))map.set(k,{c:p.courier,s:groupKey(p),p:[]});
    map.get(k).p.push(p);
@@ -311,14 +340,16 @@ $("run").addEventListener("click",async()=>{
   const zip=new JSZip(),csv=[["Master SKU","Courier","Orders","Channel SKUs","Contents"]];
   for(let j=0;j<groups.length;j++){const g=groups[j];
    prog(`Making PDF ${j+1} of ${groups.length}`,0.5+(j+1)/groups.length*0.45);
-   g.bytes=await buildGroupPdf(PDFLib,g.p,platform!=="meesho"&&size==="a4"?"a4-one":size);zip.file(fname(g),g.bytes);const m=mskuOf(g.p[0].skus[0])===g.s?g.s:"";csv.push([g.s,g.c,g.p.length,[...new Set(g.p.flatMap(p=>p.skus))].join(" + "),(MASTERS[m]||[""])[0]])}
+   g.bytes=await buildGroupPdf(PDFLib,g.p,size);zip.file(fname(g),g.bytes);const m=mskuOf(g.p[0].skus[0])===g.s?g.s:"";csv.push([g.s,g.c,g.p.length,[...new Set(g.p.flatMap(p=>p.skus))].join(" + "),(MASTERS[m]||[""])[0]])}
   const n=groups.reduce((a,g)=>a+g.p.length,0);csv.push(["TOTAL","",n,"",""]);
   packing=packList(groups);
   zip.file("packing-list.csv",[["Master SKU","Contents","Orders","Locks to pack","Lights to pack"]].concat(packing.rows.map(r=>[r.m,r.c,r.o,r.l,r.t])).concat([["TOTAL","",packing.o,packing.l,packing.t]]).map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n"));
   zip.file("summary.csv",csv.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n"));
+  const seen=[...new Set(pages.map(p=>PLATFORMS[p.pf]))];
+  zipName=(seen.length===1?seen[0]+" ":"")+"Labels Sorted.zip";
   zipBlob=await zip.generateAsync({type:"blob"});
   const bare=groups.reduce((a,g)=>a+g.p.filter(p=>!p.skus.some(mskuOf)).length,0);
-  render(n);prog(`Done. ${n} labels sorted into ${groups.length} PDFs.`+(bare?` ${bare} have no master SKU printed: link their SKU in the app.`:"")+(invoices?` ${invoices} invoice pages left out.`:""),1);
+  render(n);prog(`Done. ${n} ${seen.join(" + ")} labels sorted into ${groups.length} PDFs.`+(bare?` ${bare} are not linked to a master SKU: link them in the app.`:"")+(invoices?` ${invoices} invoice pages left out.`:""),1);
   if(window.flutter_inappwebview){try{window.flutter_inappwebview.callHandler("summary",groups.map(g=>({courier:g.c,sku:g.s,orders:g.p.length})))}catch(e){}}
   if(found.length){
    if(window.flutter_inappwebview){try{window.flutter_inappwebview.callHandler("orders",found)}catch(e){}}
@@ -364,7 +395,7 @@ async function save(name,blob){
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);$("dlmsg").textContent="Downloaded "+name;
  }catch(e){$("dlmsg").textContent="Download did not work. Try again."}
 }
-$("zip").addEventListener("click",()=>zipBlob&&save(PLATFORMS[$("platform").value]+" Labels Sorted.zip",zipBlob));
+$("zip").addEventListener("click",()=>zipBlob&&save(zipName,zipBlob));
 $("rows").addEventListener("click",e=>{const b=e.target.closest(".dl");if(!b)return;const g=groups[+b.dataset.i];
  save(`${safeName(g.s)} - ${safeName(g.c)} - ${g.p.length} order${g.p.length>1?"s":""}.pdf`,new Blob([g.bytes],{type:"application/pdf"}))});
 }
