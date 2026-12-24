@@ -6,12 +6,12 @@ import 'package:flutter/material.dart';
 class AppColors {
   static const ink = Color(0xFF0F172A);
   static const ink2 = Color(0xFF1E293B);
-  static const primary = Color(0xFF1E5EFF);
-  static const primaryDark = Color(0xFF1546C4);
+  static const primary = Color(0xFF2458D3);
+  static const primaryDark = Color(0xFF1B429F);
   static const accent = Color(0xFF9DB8FF); // on dark
-  static const mint = Color(0xFFEAF1FF);
-  static const bg = Color(0xFFF3F5F9);
-  static const border = Color(0xFFE3E8EF);
+  static const mint = Color(0xFFEEF3FD);
+  static const bg = Color(0xFFF7F8FA);
+  static const border = Color(0xFFE4E7EC);
   static const text = Color(0xFF0F172A);
   static const muted = Color(0xFF64748B);
   static const green = Color(0xFF0F7A55);
@@ -24,7 +24,7 @@ class AppColors {
   static const brand = LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
-      colors: [Color(0xFF2F6BFF), Color(0xFF1A4FD6)]);
+      colors: [Color(0xFF2458D3), Color(0xFF1B429F)]);
   static const night = LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
@@ -111,7 +111,7 @@ String channelShort(String account) {
 ThemeData appTheme() {
   const font = 'Jakarta';
   final scheme = ColorScheme.fromSeed(
-    seedColor: const Color(0xFF1E5EFF),
+    seedColor: const Color(0xFF2458D3),
   ).copyWith(
     primary: AppColors.primary,
     onPrimary: Colors.white,
@@ -138,12 +138,24 @@ ThemeData appTheme() {
   OutlineInputBorder field(Color c, [double w = 1]) => OutlineInputBorder(
       borderRadius: radius, borderSide: BorderSide(color: c, width: w));
   const strong = TextStyle(
-      fontFamily: font, fontWeight: FontWeight.w700, fontSize: 13.5);
+      fontFamily: font, fontWeight: FontWeight.w700, fontSize: 13);
 
   return ThemeData(
     useMaterial3: true,
     fontFamily: font,
     colorScheme: scheme,
+    visualDensity: const VisualDensity(horizontal: -1, vertical: -2),
+    tabBarTheme: const TabBarThemeData(
+      labelColor: AppColors.primary,
+      unselectedLabelColor: AppColors.muted,
+      indicatorColor: AppColors.primary,
+      indicatorSize: TabBarIndicatorSize.label,
+      dividerColor: AppColors.border,
+      labelStyle: TextStyle(
+          fontFamily: font, fontWeight: FontWeight.w700, fontSize: 13),
+      unselectedLabelStyle: TextStyle(
+          fontFamily: font, fontWeight: FontWeight.w600, fontSize: 13),
+    ),
     scaffoldBackgroundColor: AppColors.bg,
     canvasColor: Colors.white,
     dividerColor: AppColors.border,
@@ -180,8 +192,8 @@ ThemeData appTheme() {
       iconColor: AppColors.primary,
       titleTextStyle: TextStyle(
           fontFamily: font,
-          fontSize: 14.5,
-          fontWeight: FontWeight.w700,
+          fontSize: 13.5,
+          fontWeight: FontWeight.w600,
           color: AppColors.text),
       subtitleTextStyle: TextStyle(
           fontFamily: font, fontSize: 12.5, color: AppColors.muted),
@@ -194,7 +206,7 @@ ThemeData appTheme() {
       floatingLabelStyle: const TextStyle(color: AppColors.primary),
       border: field(AppColors.border),
       enabledBorder: field(AppColors.border),
-      focusedBorder: field(const Color(0xFF1E5EFF), 1.6),
+      focusedBorder: field(const Color(0xFF2458D3), 1.6),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -279,7 +291,7 @@ ThemeData appTheme() {
       trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
     ),
     progressIndicatorTheme:
-        const ProgressIndicatorThemeData(color: Color(0xFF1E5EFF)),
+        const ProgressIndicatorThemeData(color: Color(0xFF2458D3)),
     popupMenuTheme: PopupMenuThemeData(
       color: Colors.white,
       surfaceTintColor: Colors.transparent,

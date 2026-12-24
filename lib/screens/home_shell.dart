@@ -142,18 +142,18 @@ class _HomeShellState extends State<HomeShell> {
       };
 
   Widget _menu({bool drawer = false}) => Material(
-        color: AppColors.ink,
+        color: Colors.white,
         child: SafeArea(
-          child: ListView(padding: const EdgeInsets.all(12), children: [
+          child: ListView(padding: const EdgeInsets.all(10), children: [
             const Padding(
               padding: EdgeInsets.fromLTRB(6, 6, 6, 18),
               child: Row(children: [
-                LogoMark(size: 34),
+                LogoMark(size: 28),
                 SizedBox(width: 10),
                 Text('SellOrganise',
                     style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 17,
+                        color: AppColors.text,
+                        fontSize: 15.5,
                         fontWeight: FontWeight.w800)),
               ]),
             ),
@@ -257,7 +257,13 @@ class _HomeShellState extends State<HomeShell> {
           }
           return Scaffold(
             body: Row(children: [
-              SizedBox(width: 236, child: _menu()),
+              Container(
+                width: 224,
+                decoration: const BoxDecoration(
+                    border:
+                        Border(right: BorderSide(color: AppColors.border))),
+                child: _menu(),
+              ),
               Expanded(
                 child: Column(children: [
                   Container(
@@ -265,24 +271,22 @@ class _HomeShellState extends State<HomeShell> {
                         color: Colors.white,
                         border: Border(
                             bottom: BorderSide(color: AppColors.border))),
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+                    constraints: const BoxConstraints(minHeight: 56),
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
                     child: Row(children: [
                       Expanded(
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (_crumb != _page)
-                                Text(_crumb,
-                                    style: const TextStyle(
-                                        fontSize: 11.5,
-                                        color: AppColors.muted)),
-                              Text(_page,
-                                  style: const TextStyle(
-                                      letterSpacing: -0.3,
-                                      fontSize: 19,
-                                      fontWeight: FontWeight.w800,
-                                      color: AppColors.text)),
-                            ]),
+                        child: Text.rich(TextSpan(children: [
+                          if (_crumb != _page)
+                            TextSpan(
+                                text: '$_crumb  /  ',
+                                style: const TextStyle(
+                                    color: AppColors.muted,
+                                    fontWeight: FontWeight.w500)),
+                          TextSpan(text: _page),
+                        ], style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.text))),
                       ),
                       OutlinedButton.icon(
                         onPressed: _search,
@@ -320,42 +324,43 @@ class _MenuTile extends StatelessWidget {
   final bool? open;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Material(
-          color: selected ? AppColors.primary : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: () {
-              onTap();
-              // Lets an open drawer show the group that was just opened.
-              _Redraw().dispatch(context);
-            },
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                  icon == null ? 42 : 10, 10, 10, 10),
-              child: Row(children: [
-                if (icon != null) ...[
-                  Icon(icon,
-                      size: 20,
-                      color: selected ? Colors.white : Colors.white60),
-                  const SizedBox(width: 12),
-                ],
-                Expanded(
-                  child: Text(label,
-                      style: TextStyle(
-                          fontSize: icon == null ? 13.5 : 14.5,
-                          fontWeight:
-                              selected ? FontWeight.w800 : FontWeight.w600,
-                          color: selected ? Colors.white : Colors.white70)),
-                ),
-                if (open != null)
-                  Icon(open! ? Icons.expand_less : Icons.expand_more,
-                      size: 18, color: Colors.white38),
-              ]),
-            ),
+  Widget build(BuildContext context) {
+    final fg = selected ? AppColors.primary : const Color(0xFF475467);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      child: Material(
+        color: selected ? AppColors.mint : Colors.transparent,
+        borderRadius: BorderRadius.circular(6),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: () {
+            onTap();
+            // Lets an open drawer show the group that was just opened.
+            _Redraw().dispatch(context);
+          },
+          child: Padding(
+            padding:
+                EdgeInsets.fromLTRB(icon == null ? 38 : 10, 7, 10, 7),
+            child: Row(children: [
+              if (icon != null) ...[
+                Icon(icon, size: 18, color: fg),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: Text(label,
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight:
+                            selected ? FontWeight.w700 : FontWeight.w500,
+                        color: fg)),
+              ),
+              if (open != null)
+                Icon(open! ? Icons.expand_less : Icons.expand_more,
+                    size: 16, color: AppColors.muted),
+            ]),
           ),
         ),
-      );
+      ),
+    );
+  }
 }

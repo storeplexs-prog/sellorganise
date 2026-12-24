@@ -94,7 +94,9 @@ class _ReturnsPageState extends State<ReturnsPage> {
       );
 
   Widget _list(List<Doc> list, String tab) {
-    if (list.isEmpty) return const Center(child: Text('No returns here.'));
+    if (list.isEmpty) return const EmptyState('No returns here.',
+          icon: Icons.assignment_return_outlined,
+          hint: 'Returns from your uploads appear on this list.');
     Future<bool> mark(List<Doc> r, Map<String, dynamic> v) async {
       await writeMany(r.map((d) => d.reference), v);
       return true;

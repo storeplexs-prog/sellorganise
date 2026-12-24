@@ -186,7 +186,8 @@ class _ProcessScreenState extends State<ProcessScreen> {
 
   Widget _list(List<Doc> all, String stage) {
     final list = [for (final d in all) if (stageOf(d.data()) == stage) d];
-    if (list.isEmpty) return const Center(child: Text('Nothing here.'));
+    if (list.isEmpty) return const EmptyState('No orders at this stage.',
+        hint: 'Upload or sync orders to see them here.');
     final next = _next(stage);
     return ListView(padding: const EdgeInsets.only(bottom: 32), children: [
       BulkBar<Doc>(

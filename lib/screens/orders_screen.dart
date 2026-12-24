@@ -217,7 +217,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 if (list.isEmpty)
                   const Padding(
                     padding: EdgeInsets.all(24),
-                    child: Center(child: Text('No orders here.')),
+                    child: EmptyState('No orders here.'),
                   ),
                 for (final d in list)
                   Pickable(

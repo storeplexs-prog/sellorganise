@@ -388,3 +388,41 @@ Future<Map<String, dynamic>?> showRecordForm(
     },
   );
 }
+
+/// What a list shows when it has nothing: an icon, a line and a hint.
+class EmptyState extends StatelessWidget {
+  const EmptyState(this.title,
+      {super.key, this.icon = Icons.inbox_outlined, this.hint});
+  final String title;
+  final IconData icon;
+  final String? hint;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.border)),
+              child: Icon(icon, size: 26, color: AppColors.muted),
+            ),
+            const SizedBox(height: 12),
+            Text(title,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                    fontSize: 14, fontWeight: FontWeight.w700)),
+            if (hint != null) ...[
+              const SizedBox(height: 4),
+              Text(hint!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      fontSize: 12.5, color: AppColors.muted)),
+            ],
+          ]),
+        ),
+      );
+}
