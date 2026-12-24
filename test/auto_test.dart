@@ -12,6 +12,8 @@ import 'package:sellorganise/screens/batch_page.dart' show groupBatches, batchOp
 import 'package:sellorganise/screens/returns_page.dart' show returnTab;
 import 'package:sellorganise/screens/dashboard_screen.dart' show topSkus;
 import 'package:sellorganise/processor.dart';
+import 'package:sellorganise/screens/dispatch_page.dart' show toVerify;
+import 'package:sellorganise/ims/shelf_labels.dart' show shelfLabelsHtml;
 import 'package:sellorganise/screens/api_screen.dart' show channelState;
 import 'package:sellorganise/ims/logic.dart' show Msku;
 
@@ -138,5 +140,16 @@ void main() {
         'Stopped');
     expect(state('Amazon', null), 'Sync not built yet');
     expect(state(null, null), 'No API added');
+  });
+
+  test('dispatch list and shelf barcodes', () {
+    expect(toVerify([
+      {'orderId': 'B', 'status': 'Ready to ship'},
+      {'orderId': 'B', 'status': 'Ready to ship'},
+      {'orderId': 'C', 'status': 'Shipped'},
+    ]), ['B']);
+    final html = shelfLabelsHtml(['A<1', 'Main']);
+    expect(html, contains('<svg'));
+    expect(html, contains('A&lt;1'));
   });
 }

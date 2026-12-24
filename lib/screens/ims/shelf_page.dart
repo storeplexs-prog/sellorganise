@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../ims/logic.dart';
+import '../../ims/shelf_labels.dart';
 import '../../ims/store.dart';
 import '../../ui.dart';
 import '../../widgets.dart';
@@ -59,6 +60,10 @@ class _ShelfPageState extends State<ShelfPage> {
             onPressed: () => widget.go('SKU Shelf Mapping'),
             icon: const Icon(Icons.upload_file, size: 18),
             label: const Text('Excel')),
+        OutlinedButton.icon(
+            onPressed: () => giveShelfLabels(context, d.shelves),
+            icon: const Icon(Icons.qr_code, size: 18),
+            label: const Text('Barcodes')),
       ]),
       BulkBar<Msku>(
         rows: list,

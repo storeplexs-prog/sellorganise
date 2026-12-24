@@ -14,6 +14,7 @@ import '../update_check.dart';
 import 'api_screen.dart';
 import 'batch_page.dart';
 import 'dashboard_screen.dart';
+import 'dispatch_page.dart';
 import 'ims/ims_screen.dart';
 import 'ims/uploads_page.dart';
 import 'labels_screen.dart';
@@ -32,7 +33,7 @@ const appMenu = <(String, IconData, List<String>)>[
   ('Dashboard', Icons.space_dashboard_outlined, ['Dashboard']),
   ('Orders', Icons.shopping_bag_outlined, [
     'Shipments', 'Auto Processor', 'All Orders', 'Picklists', 'Manifests', 'Scan & Pack',
-    'Pack Verification', 'Labels',
+    'Pack Verification', 'Dispatch Verification', 'Labels',
   ]),
   ('Returns', Icons.assignment_return_outlined, ['Channel Returns']),
   ('Inventory', Icons.warehouse_outlined, [
@@ -130,6 +131,7 @@ class _HomeShellState extends State<HomeShell> {
         'Scan & Pack' => const ScanPage(key: ValueKey('scan'), verify: false),
         'Pack Verification' =>
           const ScanPage(key: ValueKey('verify'), verify: true),
+        'Dispatch Verification' => const DispatchPage(),
         'Labels' => const LabelsScreen(),
         'Channel Returns' => const ReturnsPage(),
         'Order Reports' => const OrderReportsPage(),
