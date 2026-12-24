@@ -8,6 +8,8 @@ import 'package:sellorganise/data.dart' as data;
 import 'package:sellorganise/screens/ims/ims_screen.dart';
 import 'package:sellorganise/ui.dart';
 
+import 'sample_data.dart';
+
 /// Opens every IMS page on PC and phone sizes with sample data. A page that
 /// breaks or overflows fails the test. Pictures go to test/shots.
 Future<void> loadFonts() async {
@@ -41,6 +43,7 @@ void main() {
       addTearDown(t.view.reset);
       data.db = FakeFirebaseFirestore();
       await data.seedIfEmpty();
+      await seedSample();
       final db = data.db;
       await db.collection('masterSkus').doc('MS-LOCK1').update({
         'cost': 10,
@@ -110,6 +113,7 @@ void main() {
     addTearDown(t.view.reset);
     data.db = FakeFirebaseFirestore();
     await data.seedIfEmpty();
+      await seedSample();
     await t.pumpWidget(MaterialApp(
         theme: appTheme(), home: const Scaffold(body: ImsScreen())));
     await t.pumpAndSettle();

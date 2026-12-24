@@ -65,15 +65,14 @@ function send_(user) {
   cache.put('fail_' + user.uid, '0', 600);
   mail_({
     to: user.email,
-    name: 'SellOrganise',
-    subject: 'SellOrganise login code: ' + code,
-    htmlBody:
-      '<div style="font-family:Arial,sans-serif;max-width:420px;margin:auto;padding:24px;border:1px solid #e7e5e0;border-radius:16px">' +
-      '<h2 style="margin:0 0 8px;color:#111827">SellOrganise</h2>' +
-      '<p style="color:#6b7280">Your login code is:</p>' +
-      '<div style="font-size:34px;font-weight:800;letter-spacing:8px;color:#059669;margin:12px 0">' + code + '</div>' +
-      '<p style="color:#6b7280;font-size:13px">It works for 10 minutes. If you did not try to log in, ignore this email and change your password.</p>' +
-      '</div>',
+    subject: code + ' is your SellOrganise login code',
+    text: 'Your SellOrganise login code is ' + code + '. It works for 10 minutes. ' +
+      'If you did not try to log in, reset your password.',
+    htmlBody: page_('Your login code is ' + code + '. It works for 10 minutes.', 'Verify your login',
+      p_('Enter this code to finish signing in to <b>' + esc_(user.email) + '</b>.') +
+      '<div style="background:#EEF3FD;border-radius:10px;padding:18px;text-align:center;font-size:34px;font-weight:700;letter-spacing:10px;color:#1B429F;margin:20px 0">' + code + '</div>' +
+      p_('The code works for 10 minutes. Never share it with anyone. SellOrganise will not ask you for it by phone or message.') +
+      note_('Did not try to log in? Someone may know your password. Reset it from the login screen.')),
   });
   return { ok: true };
 }
@@ -122,13 +121,35 @@ function api_() {
   return { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'x-goog-user-project': PROJECT };
 }
 
-function box_(title, body) {
-  return '<div style="font-family:Arial,sans-serif;max-width:460px;margin:auto;padding:24px;border:1px solid #e7e5e0;border-radius:16px">' +
-    '<h2 style="margin:0 0 8px;color:#111827">SellOrganise</h2><h3 style="margin:0 0 12px;color:#111827">' + title + '</h3>' + body + '</div>';
+function esc_(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/** One layout for every email: header, white card, footer. */
+function page_(preview, title, body) {
+  return '<div style="display:none;max-height:0;overflow:hidden">' + esc_(preview) + '</div>' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F2F4F7;font-family:Segoe UI,Roboto,Arial,sans-serif"><tr><td align="center" style="padding:32px 12px">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #E4E7EC;border-radius:14px;overflow:hidden">' +
+    '<tr><td style="background:#0F172A;padding:20px 32px;color:#ffffff;font-size:18px;font-weight:700">SellOrganise' +
+    '<div style="color:#9DB8FF;font-size:12px;font-weight:400;margin-top:2px">Every seller account in one place</div></td></tr>' +
+    '<tr><td style="padding:30px 32px 26px"><h1 style="margin:0 0 14px;font-size:22px;line-height:1.3;color:#0F172A">' + esc_(title) + '</h1>' + body +
+    '<p style="margin:26px 0 0;font-size:15px;line-height:1.6;color:#334155">Regards,<br>Team SellOrganise</p></td></tr>' +
+    '<tr><td style="border-top:1px solid #E4E7EC;background:#F9FAFB;padding:18px 32px;font-size:12px;line-height:1.7;color:#64748B">' +
+    'Need help? Write to <a href="mailto:' + FROM + '" style="color:#2458D3">' + FROM + '</a><br>' +
+    '<a href="' + APP_URL + '" style="color:#2458D3">app.sellorganise.online</a><br>' +
+    'This is an automatic email about your SellOrganise account.</td></tr></table></td></tr></table>';
+}
+
+function p_(html) {
+  return '<p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#334155">' + html + '</p>';
+}
+
+function note_(html) {
+  return '<p style="margin:20px 0 0;padding:12px 14px;background:#FFF7ED;border-radius:8px;font-size:13px;line-height:1.6;color:#7C4A03">' + html + '</p>';
 }
 
 function button_(url, text) {
-  return '<p><a href="' + url + '" style="display:inline-block;background:#059669;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:700">' + text + '</a></p>';
+  return '<p style="margin:20px 0"><a href="' + url + '" style="display:inline-block;background:#2458D3;color:#ffffff;padding:13px 26px;border-radius:8px;text-decoration:none;font-size:15px;font-weight:700">' + text + '</a></p>';
 }
 
 /** Makes a Firebase "set password" link without Firebase sending its own email. */
@@ -150,11 +171,14 @@ function isAdmin_(email) {
   return f.active && f.active.booleanValue === true && f.role && f.role.stringValue === 'Admin';
 }
 
-function appRow_(icon, title, sub, url, btn) {
-  return '<table role="presentation" width="100%" style="border:1px solid #e7e5e0;border-radius:12px;margin:8px 0;border-collapse:separate"><tr>' +
-    '<td style="padding:12px;font-size:24px;width:36px">' + icon + '</td>' +
-    '<td style="padding:12px 4px"><div style="font-weight:700;color:#111827">' + title + '</div><div style="color:#6b7280;font-size:13px">' + sub + '</div></td>' +
-    '<td style="padding:12px;text-align:right"><a href="' + url + '" style="background:#059669;color:#fff;padding:9px 14px;border-radius:9px;text-decoration:none;font-weight:700;font-size:14px">' + btn + '</a></td></tr></table>';
+function appRow_(title, sub, url, btn) {
+  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E4E7EC;border-radius:10px;margin:8px 0;border-collapse:separate"><tr>' +
+    '<td style="padding:12px 14px"><div style="font-size:14px;font-weight:700;color:#0F172A">' + title + '</div><div style="font-size:12px;color:#64748B">' + sub + '</div></td>' +
+    '<td align="right" style="padding:12px 14px"><a href="' + url + '" style="font-size:14px;font-weight:700;color:#2458D3;text-decoration:none">' + btn + ' &rarr;</a></td></tr></table>';
+}
+
+function step_(text) {
+  return '<p style="margin:22px 0 8px;font-size:15px;font-weight:700;color:#0F172A">' + text + '</p>';
 }
 
 /** Admin added a member: send a welcome email with a set-password link. */
@@ -165,17 +189,22 @@ function invite_(user, req) {
   const link = resetLink_(email);
   if (!link) return { ok: false, error: 'No login found for ' + email };
   mail_({
-    to: email, name: 'SellOrganise', subject: 'You are added to SellOrganise',
-    htmlBody: box_('Welcome' + (name ? ', ' + name : ''),
-      '<p style="color:#374151">' + user.email + ' added you to the SellOrganise team.</p>' +
-      '<p style="color:#111827;font-weight:700;margin:18px 0 4px">Step 1 &middot; Set your password</p>' +
-      button_(link, 'Set password') +
-      '<p style="color:#6b7280;font-size:13px;margin:0">Your login email: <b>' + email + '</b></p>' +
-      '<p style="color:#111827;font-weight:700;margin:22px 0 4px">Step 2 &middot; Open the app (any one)</p>' +
-      appRow_('&#127760;', 'Web app', 'Open in any browser, nothing to install', APP_URL, 'Open') +
-      appRow_('&#128187;', 'PC app (Windows)', 'Download, run SellOrganise-Setup.exe', PC_URL, 'Download') +
-      appRow_('&#128241;', 'Phone app (Android)', 'Download, open the APK, allow install', APK_URL, 'Download') +
-      '<p style="color:#6b7280;font-size:13px;margin-top:18px">Step 3 &middot; Log in with your email and password. Each login sends a 6-digit code to this email. Apps update themselves with an "Update now" popup.</p>'),
+    to: email,
+    subject: 'Welcome to SellOrganise: set up your login',
+    text: 'Welcome to SellOrganise. ' + user.email + ' added you to the team. Set your password: ' + link +
+      '\nThen open ' + APP_URL,
+    htmlBody: page_('Set your password to start using SellOrganise.', 'Welcome' + (name ? ', ' + name : ' to SellOrganise'),
+      p_('<b>' + esc_(user.email) + '</b> has added you to their SellOrganise team. You can now work on orders, packing, returns and stock.') +
+      step_('1. Set your password') +
+      button_(link, 'Set my password') +
+      p_('Your login email is <b>' + esc_(email) + '</b>.') +
+      step_('2. Open the app') +
+      appRow_('Web app', 'Any browser, nothing to install', APP_URL, 'Open') +
+      appRow_('Windows PC', 'SellOrganise-Setup.exe', PC_URL, 'Download') +
+      appRow_('Android phone', 'SellOrganise.apk, allow install when asked', APK_URL, 'Download') +
+      step_('3. Sign in') +
+      p_('Use your email and password. We then email you a 6-digit code to confirm it is you.') +
+      note_('The password link can be used once and expires. If it does not work, tap "Forgot password" on the login screen.')),
   });
   return { ok: true };
 }
@@ -211,9 +240,14 @@ function reset_(email) {
   const link = resetLink_(email);
   if (link) {
     mail_({
-      to: email, name: 'SellOrganise', subject: 'Reset your SellOrganise password',
-      htmlBody: box_('Reset password', '<p style="color:#374151">Click to set a new password:</p>' + button_(link, 'Set new password') +
-        '<p style="color:#6b7280;font-size:13px">If you did not ask for this, ignore this email.</p>'),
+      to: email,
+      subject: 'Reset your SellOrganise password',
+      text: 'Set a new SellOrganise password: ' + link + '\nIf you did not ask for this, ignore this email.',
+      htmlBody: page_('Use this link to set a new password.', 'Reset your password',
+        p_('We received a request to reset the password for <b>' + esc_(email) + '</b>.') +
+        button_(link, 'Set a new password') +
+        p_('The link can be used once and expires.') +
+        note_('Did not ask for this? Ignore this email. Your password stays the same.')),
     });
   }
   // Same answer either way, so nobody can test which emails have logins.
@@ -228,7 +262,7 @@ function mail_(o) {
   try {
     if (GmailApp.getAliases().indexOf(FROM) >= 0) opts.from = FROM;
   } catch (e) {}
-  GmailApp.sendEmail(o.to, o.subject, 'Open this email in an app that shows HTML.', opts);
+  GmailApp.sendEmail(o.to, o.subject, o.text || 'Open this email in an app that shows HTML.', opts);
 }
 
 /** Run once from the editor to give the script permission (click Allow). */
