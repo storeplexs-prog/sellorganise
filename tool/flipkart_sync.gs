@@ -41,6 +41,7 @@ function flipkartSync() {
 function fkAccount_(props, n, id, secret, account, started) {
   const token = fkToken_(n, id, secret);
   const first = !props.getProperty('FK_STARTED' + n);
+  if (first) fkEnsureAccount_(account);
   const now = new Date();
   const from = new Date(now.getTime() - FK_DAYS * 864e5).toISOString();
   const range = { from: from, to: now.toISOString() };
@@ -235,6 +236,17 @@ function fkFields_(o) {
 function fkPatch_(name, changes) {
   const mask = Object.keys(changes).map(function (k) { return 'updateMask.fieldPaths=' + k; }).join('&');
   fkDb_('https://firestore.googleapis.com/v1/' + name + '?' + mask, 'patch', { fields: fkFields_(changes) });
+}
+
+/** Adds the account to the app when it is not there yet. */
+function fkEnsureAccount_(name) {
+  const res = fkDb_(FK_DOCS + ':runQuery', 'post', { structuredQuery: {
+    from: [{ collectionId: 'accounts' }],
+    where: { fieldFilter: { field: { fieldPath: 'name' }, op: 'EQUAL', value: { stringValue: name } } },
+    limit: 1,
+  } });
+  if (res[0] && res[0].document) return;
+  fkDb_(FK_DOCS + '/accounts', 'post', { fields: fkFields_({ name: name, order: 100 }) });
 }
 
 function fkSave_(account, x, first) {
