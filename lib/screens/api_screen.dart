@@ -1,5 +1,9 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import '../data.dart';
 import '../otp.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -39,6 +43,37 @@ const _portals = [
   ]),
 ];
 
+/// The live state of one channel: (label, colour, detail). [sync] is what the
+/// script last reported for the account.
+(String, Color, String) channelState(
+    String? portal, Map<String, dynamic>? sync, DateTime now) {
+  if (portal == null) return ('No API added', AppColors.muted, '');
+  if (portal != 'Flipkart') {
+    return ('Sync not built yet', AppColors.muted, 'Keys are saved');
+  }
+  DateTime? time(String k) => (sync?[k] as Timestamp?)?.toDate();
+  String ago(DateTime t) {
+    final m = now.difference(t).inMinutes;
+    if (m < 1) return 'just now';
+    if (m < 60) return '$m min ago';
+    if (m < 60 * 24) return '${m ~/ 60} h ago';
+    return '${m ~/ (60 * 24)} days ago';
+  }
+
+  final at = time('at');
+  if (at == null) return ('Not checked yet', AppColors.amber, 'Press Check now');
+  final good = time('okAt');
+  final last = good == null ? 'Never synced' : 'Last good sync ${ago(good)}';
+  if (sync!['ok'] != true) {
+    return ('Not working', AppColors.red,
+        '${sync['error']}\n$last · checked ${ago(at)}');
+  }
+  if (now.difference(at).inMinutes > 15) {
+    return ('Stopped', AppColors.amber, 'No check since ${ago(at)}');
+  }
+  return ('Working', AppColors.green, 'Synced ${ago(at)}');
+}
+
 /// Seller accounts connected by API. Keys go straight to the private script;
 /// they are never stored in the app or its database.
 class ApiScreen extends StatefulWidget {
@@ -54,11 +89,29 @@ class ApiScreen extends StatefulWidget {
 class _ApiScreenState extends State<ApiScreen> {
   List<Map<String, dynamic>>? _list;
   String? _error;
+  Timer? _tick;
+  bool _checking = false;
 
   @override
   void initState() {
     super.initState();
     _load();
+    // Keeps "5 min ago" honest.
+    _tick = Timer.periodic(const Duration(minutes: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _check() async {
+    setState(() => _checking = true);
+    final r = await mailService({'action': 'api_check'});
+    if (!mounted) return;
+    setState(() => _checking = false);
+    if (r['ok'] != true) toast(context, '${r['error']}');
   }
 
   Future<void> _load() async {
@@ -97,57 +150,84 @@ class _ApiScreenState extends State<ApiScreen> {
             label: const Text('Add account')),
         body: _list == null
             ? const Center(child: CircularProgressIndicator())
-            : ListView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-                children: [
-                  if (_error != null)
-                    Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Text(_error!,
-                            style: const TextStyle(color: AppColors.red))),
-                  if (_list!.isEmpty && _error == null)
-                    const Padding(
-                        padding: EdgeInsets.all(32),
-                        child: Center(child: Text('No account connected yet.'))),
-                  for (final (i, c) in _list!.indexed)
-                    Appear(
-                      order: i,
-                      child: Card(
-                        child: ListTile(
-                          leading: CircleAvatar(
-                              backgroundColor: channelColor('${c['portal']}'),
-                              child: Text(channelShort('${c['portal']}'),
-                                  style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w800))),
-                          title: Text('${c['account']}'),
-                          subtitle: Text(c['portal'] == 'Flipkart'
-                              ? 'Order sync on'
-                              : 'Saved, sync not built yet'),
-                          trailing: '${c['key']}'.isEmpty
-                              ? null
-                              : IconButton(
-                                  tooltip: 'Remove',
-                                  icon: const Icon(Icons.link_off),
-                                  onPressed: () async {
-                                    if (!await confirm(context,
-                                        'Remove ${c['account']}? Its keys are deleted.')) {
-                                      return;
-                                    }
-                                    final r = await mailService(
-                                        {'action': 'api_remove', 'key': c['key']});
-                                    if (context.mounted && r['ok'] != true) {
-                                      toast(context, '${r['error']}');
-                                    }
-                                    _load();
-                                  }),
-                        ),
-                      ),
-                    ),
-                ],
+            : AccountsBuilder(
+                builder: (context, accounts) =>
+                    StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                  stream: col('syncStatus').snapshots(),
+                  builder: (context, snap) => _channels(accounts, {
+                    for (final d in snap.data?.docs ?? <Doc>[])
+                      s(d.data()['account']): d.data()
+                  }),
+                ),
               ),
       );
+
+  Widget _channels(
+      List<String> accounts, Map<String, Map<String, dynamic>> sync) {
+    final connected = {for (final c in _list!) '${c['account']}'};
+    final rows = <Map<String, dynamic>>[
+      ..._list!,
+      for (final a in accounts)
+        if (!connected.contains(a)) {'account': a},
+    ];
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+              onPressed: _checking ? null : _check,
+              icon: const Icon(Icons.sync),
+              label: Text(_checking ? 'Checking…' : 'Check now')),
+        ),
+        if (_error != null)
+          Padding(
+              padding: const EdgeInsets.all(12),
+              child:
+                  Text(_error!, style: const TextStyle(color: AppColors.red))),
+        for (final (i, c) in rows.indexed) Appear(order: i, child: _row(c, sync)),
+      ],
+    );
+  }
+
+  Widget _row(
+      Map<String, dynamic> c, Map<String, Map<String, dynamic>> sync) {
+    final account = '${c['account']}';
+    final portal = c['portal'] as String?;
+    final (label, color, detail) =
+        channelState(portal, sync[account], DateTime.now());
+    final key = '${c['key'] ?? ''}';
+    return Card(
+      child: ListTile(
+        leading: CircleAvatar(
+            backgroundColor: channelColor(portal ?? account),
+            child: Text(channelShort(portal ?? account),
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800))),
+        title: Text(account),
+        subtitle: detail.isEmpty ? null : Text(detail),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          Pill(label, color),
+          if (key.isNotEmpty)
+            IconButton(
+                tooltip: 'Remove',
+                icon: const Icon(Icons.link_off),
+                onPressed: () async {
+                  if (!await confirm(
+                      context, 'Remove $account? Its keys are deleted.')) {
+                    return;
+                  }
+                  final r = await mailService(
+                      {'action': 'api_remove', 'key': key});
+                  if (mounted && r['ok'] != true) toast(context, '${r['error']}');
+                  _load();
+                }),
+        ]),
+      ),
+    );
+  }
 }
 
 class _AddDialog extends StatefulWidget {

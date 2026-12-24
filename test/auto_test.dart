@@ -12,6 +12,7 @@ import 'package:sellorganise/screens/batch_page.dart' show groupBatches, batchOp
 import 'package:sellorganise/screens/returns_page.dart' show returnTab;
 import 'package:sellorganise/screens/dashboard_screen.dart' show topSkus;
 import 'package:sellorganise/processor.dart';
+import 'package:sellorganise/screens/api_screen.dart' show channelState;
 import 'package:sellorganise/ims/logic.dart' show Msku;
 
 void main() {
@@ -120,5 +121,22 @@ void main() {
     final packed = planAuto(
         orders, masters, {}, const AutoRules(on: true, pack: true), 'P');
     expect(packed.changes['1']!['status'], 'Ready to ship');
+  });
+
+  test('channel status says when sync is not working', () {
+    final now = DateTime(2026, 12, 25, 2);
+    final at = Timestamp.fromDate(now.subtract(const Duration(minutes: 2)));
+    String state(String? p, Map<String, dynamic>? x) =>
+        channelState(p, x, now).$1;
+    expect(state('Flipkart', {'ok': true, 'at': at, 'okAt': at}), 'Working');
+    expect(state('Flipkart', {'ok': false, 'at': at, 'error': 'x'}), 'Not working');
+    expect(
+        state('Flipkart', {
+          'ok': true,
+          'at': Timestamp.fromDate(now.subtract(const Duration(hours: 1)))
+        }),
+        'Stopped');
+    expect(state('Amazon', null), 'Sync not built yet');
+    expect(state(null, null), 'No API added');
   });
 }

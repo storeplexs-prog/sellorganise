@@ -30,11 +30,14 @@ function flipkartSync() {
     fkConnections_(props).forEach(function (c) {
       try {
         fkAccount_(props, c.n, c.id, c.secret, c.account, started);
+        fkReport_(c.account, true, '');
       } catch (e) {
         errors.push(c.account + ': ' + e.message);
+        fkReport_(c.account, false, e.message);
       }
     });
-    if (errors.length) throw new Error(errors.join(' | '));
+    // Not thrown: the app shows it, and a timer would mail every failure.
+    if (errors.length) console.error(errors.join(' | '));
   } finally {
     lock.releaseLock();
   }
@@ -96,6 +99,19 @@ function fkAccount_(props, n, id, secret, account, started) {
     updated + ' updated, ' + returned + ' returns' + (stopped ? ' (more on next run)' : ''));
 }
 
+/** Shown live on the app's Channels page. */
+function fkReport_(account, ok, error) {
+  const now = new Date();
+  const f = { account: account, ok: ok, error: String(error).slice(0, 300), at: now };
+  if (ok) f.okAt = now;
+  try {
+    fkPatch_('projects/' + FK_PROJECT + '/databases/(default)/documents/syncStatus/' +
+      encodeURIComponent(account.replace(/\//g, '-')), f);
+  } catch (e) {
+    console.error('Status not saved: ' + e.message);
+  }
+}
+
 /** Flipkart accounts from the app's API page and from the old properties. */
 function fkConnections_(props) {
   const out = [];
@@ -148,6 +164,10 @@ function apiAction_(user, req) {
         account: props.getProperty('FK_ACCOUNT') || 'Flipkart (BalakBazaar)' });
     }
     return { ok: true, list: list };
+  }
+  if (req.action === 'api_check') {
+    flipkartSync();
+    return { ok: true };
   }
   if (req.action === 'api_remove') {
     if (String(req.key).indexOf('API_') === 0) props.deleteProperty(String(req.key));
@@ -307,6 +327,7 @@ function fkFind_(orderId) {
 
 function fkValue_(v) {
   if (v === null || v === undefined) return { nullValue: null };
+  if (typeof v === 'boolean') return { booleanValue: v };
   if (v instanceof Date) return { timestampValue: v.toISOString() };
   if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
   return { stringValue: String(v) };
