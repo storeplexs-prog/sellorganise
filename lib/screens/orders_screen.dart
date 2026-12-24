@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import '../data.dart';
 import '../widgets.dart';
 import 'tasks_screen.dart' show AccountFilter;
+import '../bulk.dart';
+import '../ims/files.dart';
+import 'ims/common.dart' show pickFrom;
 
 List<FieldSpec> orderFields(List<String> accounts) => [
       const FieldSpec('orderId', 'Order / sub-order ID', required: true),
@@ -48,6 +51,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   String _account = allAccounts;
   String? _status;
   String _search = '';
+  final _picked = <String>{};
 
   @override
   Widget build(BuildContext context) {
@@ -147,12 +151,59 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     ),
                 ]),
                 const SizedBox(height: 8),
+                BulkBar<Doc>(
+                  rows: list,
+                  keyOf: (d) => d.id,
+                  picked: _picked,
+                  onChanged: () => setState(() {}),
+                  actions: [
+                    BulkAction('Change status', Icons.flag_outlined, (r) async {
+                      final v = await pickFrom(
+                          context,
+                          'Status for ${r.length} orders',
+                          {for (final x in orderStatuses) x: ''});
+                      if (v == null) return false;
+                      await writeMany(r.map((d) => d.reference), {'status': v});
+                      return true;
+                    }),
+                    BulkAction('Excel', Icons.download, (r) async {
+                      await giveSheet(context, 'orders-${today()}.xlsx', [
+                        ['Order ID', 'Account', 'SKU', 'Qty', 'Amount', 'Date', 'Status', 'Notes'],
+                        for (final d in r)
+                          [
+                            for (final k in ['orderId', 'account', 'sku', 'qty', 'amount'])
+                              d.data()[k],
+                            parseDate(d.data()['date']) == null
+                                ? ''
+                                : dayFmt.format(parseDate(d.data()['date'])!),
+                            s(d.data()['status']),
+                            s(d.data()['notes']),
+                          ],
+                      ]);
+                      return true;
+                    }),
+                    BulkAction('Delete', Icons.delete_outline, (r) async {
+                      if (!await confirm(context,
+                          'Delete ${r.length} orders? This cannot be undone.')) {
+                        return false;
+                      }
+                      await writeMany(r.map((d) => d.reference), null);
+                      return true;
+                    }),
+                  ],
+                ),
                 if (list.isEmpty)
                   const Padding(
                     padding: EdgeInsets.all(24),
                     child: Center(child: Text('No orders here.')),
                   ),
-                for (final d in list) _tile(context, d, accounts),
+                for (final d in list)
+                  Pickable(
+                      key: ValueKey(d.id),
+                      id: d.id,
+                      picked: _picked,
+                      onChanged: () => setState(() {}),
+                      child: _tile(context, d, accounts)),
               ],
             );
           },

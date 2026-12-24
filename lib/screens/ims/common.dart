@@ -90,7 +90,8 @@ class PickField extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
           onTap: () async {
-            final v = await _open(context);
+            final v =
+                await pickFrom(context, label, options, allowNew: allowNew);
             if (v != null) onPicked(v);
           },
           child: InputDecorator(
@@ -103,8 +104,13 @@ class PickField extends StatelessWidget {
           ),
         ),
       );
+}
 
-  Future<String?> _open(BuildContext context) => showDialog<String>(
+/// Searchable list in a dialog. Returns the choice, or null.
+Future<String?> pickFrom(
+        BuildContext context, String label, Map<String, String> options,
+        {bool allowNew = false}) =>
+    showDialog<String>(
         context: context,
         builder: (ctx) {
           var q = '';
@@ -164,7 +170,6 @@ class PickField extends StatelessWidget {
           });
         },
       );
-}
 
 Map<String, String> skuOptions(ImsData d,
         {bool Function(Msku m)? where}) =>

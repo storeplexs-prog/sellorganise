@@ -8,6 +8,7 @@ import '../../ims/logic.dart';
 import '../../ui.dart';
 import '../../widgets.dart';
 import 'common.dart';
+import '../../bulk.dart';
 
 final _when = DateFormat('d MMM yyyy, h:mm a');
 String whenText(dynamic t) =>
@@ -35,19 +36,22 @@ class _LogsPageState extends State<LogsPage> {
   String _q = '';
   String _type = '';
   int _limit = 200;
+  final _picked = <String>{};
 
   @override
   Widget build(BuildContext context) => QueryList(
         key: ValueKey(_limit),
         query: col('stockMoves').orderBy('at', descending: true).limit(_limit),
         builder: (context, docs) {
-          final list = docs.map((d) => d.data()).where((m) {
+          final shown = docs.where((d) {
+            final m = d.data();
             if (_type.isNotEmpty && s(m['type']) != _type) return false;
             return _q.isEmpty ||
                 '${s(m['code'])} ${s(m['note'])} ${s(m['by'])} ${s(m['shelf'])}'
                     .toLowerCase()
                     .contains(_q);
           }).toList();
+          final list = [for (final d in shown) d.data()];
           return Column(children: [
             ToolBar(children: [
               SearchBox(
@@ -74,6 +78,19 @@ class _LogsPageState extends State<LogsPage> {
                         [logHeader, for (final m in list) logCells(m)]),
               ),
             ]),
+            BulkBar<Doc>(
+              rows: shown,
+              keyOf: (d) => d.id,
+              picked: _picked,
+              onChanged: () => setState(() {}),
+              actions: [
+                BulkAction('Excel', Icons.download, (r) async {
+                  await giveSheet(context, 'stock-log-${today()}.xlsx',
+                      [logHeader, for (final d in r) logCells(d.data())]);
+                  return true;
+                }),
+              ],
+            ),
             Expanded(
               child: ListView.builder(
                 padding: const EdgeInsets.only(top: 4, bottom: 40),
@@ -93,7 +110,11 @@ class _LogsPageState extends State<LogsPage> {
                   }
                   final m = list[i];
                   final q = n(m['qty']);
-                  return RowCard(
+                  return Pickable(
+                      id: shown[i].id,
+                      picked: _picked,
+                      onChanged: () => setState(() {}),
+                      child: RowCard(
                     title: s(m['code']),
                     subtitle: [
                       whenText(m['at']),
@@ -110,7 +131,7 @@ class _LogsPageState extends State<LogsPage> {
                           color: q < 0 ? AppColors.red : AppColors.green),
                       Figure('Stock', qtyText(n(m['stock']))),
                     ],
-                  );
+                  ));
                 },
               ),
             ),

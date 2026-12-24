@@ -5,6 +5,7 @@ import '../../ims/store.dart';
 import '../../ui.dart';
 import '../../widgets.dart';
 import 'common.dart';
+import '../../bulk.dart';
 
 /// Kit Production: pack bundles in advance from their parts.
 class KitPage extends StatefulWidget {
@@ -17,6 +18,7 @@ class KitPage extends StatefulWidget {
 
 class _KitPageState extends State<KitPage> {
   String _tab = 'Open jobs';
+  final _picked = <String>{};
 
   Future<void> _finish(KitJob j) async {
     final b = widget.d.all[j.code];
@@ -71,6 +73,24 @@ class _KitPageState extends State<KitPage> {
             icon: const Icon(Icons.add, size: 18),
             label: const Text('Create job')),
       ]),
+      if (_tab == 'Open jobs')
+        BulkBar<KitJob>(
+          rows: list,
+          keyOf: (j) => j.id,
+          picked: _picked,
+          onChanged: () => setState(() {}),
+          actions: [
+            BulkAction('Cancel jobs', Icons.close, (r) async {
+              if (!await confirm(context, 'Cancel ${r.length} jobs?')) {
+                return false;
+              }
+              for (final j in r) {
+                await cancelKitJob(j);
+              }
+              return true;
+            }),
+          ],
+        ),
       Expanded(
         child: list.isEmpty
             ? EmptyNote(_tab == 'Open jobs'
@@ -82,7 +102,7 @@ class _KitPageState extends State<KitPage> {
                 itemBuilder: (context, i) {
                   final j = list[i];
                   final b = d.all[j.code];
-                  return RowCard(
+                  final card = RowCard(
                     key: ValueKey(j.id),
                     title: j.code,
                     subtitle: [
@@ -116,6 +136,13 @@ class _KitPageState extends State<KitPage> {
                                 : AppColors.muted),
                     ],
                   );
+                  if (!j.open) return card;
+                  return Pickable(
+                      key: ValueKey('pick ${j.id}'),
+                      id: j.id,
+                      picked: _picked,
+                      onChanged: () => setState(() {}),
+                      child: card);
                 },
               ),
       ),

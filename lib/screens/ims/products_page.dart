@@ -5,6 +5,7 @@ import '../../ims/logic.dart';
 import '../../ims/store.dart';
 import '../../widgets.dart';
 import 'common.dart';
+import '../../bulk.dart';
 
 /// Products (single master SKUs) and Bundles.
 class ProductsPage extends StatefulWidget {
@@ -21,6 +22,7 @@ class ProductsPage extends StatefulWidget {
 class _ProductsPageState extends State<ProductsPage> {
   late String _tab = widget.bundles ? 'Virtual bundles' : 'Active';
   String _q = '';
+  final _picked = <String>{};
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +64,27 @@ class _ProductsPageState extends State<ProductsPage> {
             icon: const Icon(Icons.upload_file, size: 18),
             label: const Text('Excel')),
       ]),
+      BulkBar<Msku>(
+        rows: list,
+        keyOf: (m) => m.code,
+        picked: _picked,
+        onChanged: () => setState(() {}),
+        actions: [
+          BulkAction('Set category', Icons.category_outlined,
+              (r) => bulkCategory(context, d, r)),
+          BulkAction('Low stock alert', Icons.notifications_outlined,
+              (r) => bulkLow(context, r)),
+          BulkAction(
+              _tab == 'Inactive' ? 'Make active' : 'Make inactive',
+              Icons.visibility_outlined, (r) async {
+            await saveMasters(
+                {for (final m in r) m.code: {'active': _tab == 'Inactive'}});
+            return true;
+          }),
+          BulkAction('Delete', Icons.delete_outline,
+              (r) => bulkDeleteMasters(context, d, r)),
+        ],
+      ),
       Expanded(
         child: list.isEmpty
             ? const EmptyNote('Nothing here yet.')
@@ -73,7 +96,12 @@ class _ProductsPageState extends State<ProductsPage> {
                   final links = d.linksOf[m.code]?.length ?? 0;
                   final cost = costOf(m, d.all);
                   final can = d.sellableOf(m);
-                  return RowCard(
+                  return Pickable(
+                      key: ValueKey(m.code),
+                      id: m.code,
+                      picked: _picked,
+                      onChanged: () => setState(() {}),
+                      child: RowCard(
                     title: m.code,
                     subtitle: [
                       if (m.name.isNotEmpty) m.name,
@@ -107,12 +135,72 @@ class _ProductsPageState extends State<ProductsPage> {
                         },
                       ),
                     ],
-                  );
+                  ));
                 },
               ),
       ),
     ]);
   }
+}
+
+Future<bool> bulkCategory(
+    BuildContext context, ImsData d, List<Msku> rows) async {
+  final v = await pickFrom(context, 'Category for ${rows.length} SKUs',
+      {for (final c in d.categories.keys) c: ''},
+      allowNew: true);
+  if (v == null) return false;
+  await ensureNames('categories', [v], d.categories.keys);
+  await saveMasters({for (final m in rows) m.code: {'category': v}});
+  return true;
+}
+
+Future<bool> bulkShelf(BuildContext context, ImsData d, List<Msku> rows) async {
+  final v = await pickFrom(
+      context, 'Shelf for ${rows.length} SKUs', shelfOptions(d),
+      allowNew: true);
+  if (v == null) return false;
+  await ensureNames('shelves', [v], d.shelves);
+  await saveMasters({for (final m in rows) m.code: {'shelf': v}});
+  return true;
+}
+
+Future<bool> bulkLow(BuildContext context, List<Msku> rows) async {
+  final out = await showRecordForm(context,
+      title: 'Low stock alert for ${rows.length} SKUs',
+      fields: const [FieldSpec('low', 'Alert at or below', type: FieldType.number)]);
+  final v = out?['low'];
+  if (v is! num || v < 0) return false;
+  await saveMasters({for (final m in rows) m.code: {'lowStock': v}});
+  return true;
+}
+
+/// Deletes many master SKUs. Ones used by a kept bundle or an open kit job stay.
+Future<bool> bulkDeleteMasters(
+    BuildContext context, ImsData d, List<Msku> rows) async {
+  final going = {for (final m in rows) m.code};
+  final ok = [
+    for (final m in rows)
+      if (!d.items.any((x) =>
+              !going.contains(x.code) && x.parts.containsKey(m.code)) &&
+          !d.jobs.any((j) => j.open && j.code == m.code))
+        m
+  ];
+  final kept = rows.length - ok.length;
+  if (ok.isEmpty) {
+    toast(context, 'These are used in a bundle or kit job. Remove them there first');
+    return false;
+  }
+  if (!await confirm(
+      context,
+      'Delete ${ok.length} SKUs?\n\nTheir stock counts are deleted too and '
+      'their channel SKUs become un-linked. This cannot be undone.'
+      '${kept == 0 ? '' : '\n\n$kept used in a bundle or kit job will stay.'}')) {
+    return false;
+  }
+  for (final m in ok) {
+    await deleteMaster(m, d);
+  }
+  return true;
 }
 
 Future<void> openMaster(BuildContext context, ImsData d,

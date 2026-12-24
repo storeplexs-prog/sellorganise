@@ -7,6 +7,9 @@ import '../../ui.dart';
 import '../../widgets.dart';
 import 'common.dart';
 import 'update_page.dart';
+import '../../bulk.dart';
+import '../../ims/files.dart';
+import 'products_page.dart';
 
 /// Inventory: every master SKU with its stock.
 class InventoryPage extends StatefulWidget {
@@ -22,6 +25,7 @@ class _InventoryPageState extends State<InventoryPage> {
   String _tab = 'All';
   String _q = '';
   String _shelf = '';
+  final _picked = <String>{};
 
   @override
   Widget build(BuildContext context) {
@@ -118,6 +122,28 @@ class _InventoryPageState extends State<InventoryPage> {
           onChanged: (v) => setState(() => _tab = v),
         ),
       ),
+      BulkBar<Msku>(
+        rows: list,
+        keyOf: (m) => m.code,
+        picked: _picked,
+        onChanged: () => setState(() {}),
+        actions: [
+          BulkAction('Set category', Icons.category_outlined,
+              (r) => bulkCategory(context, d, r)),
+          BulkAction('Set shelf', Icons.shelves,
+              (r) => bulkShelf(context, d, r)),
+          BulkAction('Low stock alert', Icons.notifications_outlined,
+              (r) => bulkLow(context, r)),
+          BulkAction('Excel', Icons.download, (r) async {
+            await giveSheet(context, 'inventory.xlsx', [
+              ['Master SKU', 'Name', 'Category', 'Available', 'Unsellable', 'Total'],
+              for (final m in r)
+                [m.code, m.name, m.category, d.sellableOf(m), m.bad, m.good + m.bad],
+            ]);
+            return true;
+          }),
+        ],
+      ),
     ]);
 
     return ListView.builder(
@@ -126,7 +152,13 @@ class _InventoryPageState extends State<InventoryPage> {
       itemBuilder: (context, i) {
         if (i == 0) return head;
         if (list.isEmpty) return const EmptyNote('No master SKU here.');
-        return _row(context, list[i - 1]);
+        final m = list[i - 1];
+        return Pickable(
+            key: ValueKey(m.code),
+            id: m.code,
+            picked: _picked,
+            onChanged: () => setState(() {}),
+            child: _row(context, m));
       },
     );
   }

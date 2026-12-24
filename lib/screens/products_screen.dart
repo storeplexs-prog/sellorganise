@@ -5,6 +5,9 @@ import '../data.dart';
 import '../widgets.dart';
 import 'master_screen.dart';
 import 'tasks_screen.dart' show AccountFilter;
+import '../bulk.dart';
+import '../ims/files.dart';
+import 'ims/common.dart' show pickFrom;
 
 List<FieldSpec> productFields(List<String> accounts) => [
       const FieldSpec('sku', 'SKU', required: true),
@@ -53,6 +56,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
   String _account = allAccounts;
   String _search = '';
   bool _lowOnly = false;
+  final _picked = <String>{};
 
   @override
   Widget build(BuildContext context) {
@@ -123,11 +127,73 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 if (list.isEmpty) {
                   return const Center(child: Text('No products here.'));
                 }
-                return ListView.builder(
-                  padding: const EdgeInsets.only(bottom: 96),
-                  itemCount: list.length,
-                  itemBuilder: (context, i) => _tile(context, list[i], accounts),
-                );
+                return Column(children: [
+                  BulkBar<Doc>(
+                    rows: list,
+                    keyOf: (d) => d.id,
+                    picked: _picked,
+                    onChanged: () => setState(() {}),
+                    actions: [
+                      BulkAction('Set account', Icons.storefront_outlined,
+                          (r) async {
+                        final v = await pickFrom(
+                            context, 'Account for ${r.length} products', {
+                          for (final a in [allAccounts, ...accounts]) a: ''
+                        });
+                        if (v == null) return false;
+                        await writeMany(
+                            r.map((d) => d.reference), {'account': v});
+                        return true;
+                      }),
+                      BulkAction(
+                          'Low stock alert', Icons.notifications_outlined,
+                          (r) async {
+                        final out = await showRecordForm(context,
+                            title: 'Low stock alert for ${r.length} products',
+                            fields: const [
+                              FieldSpec('low', 'Warn at or below',
+                                  type: FieldType.number)
+                            ]);
+                        final v = out?['low'];
+                        if (v is! num || v < 0) return false;
+                        await writeMany(
+                            r.map((d) => d.reference), {'lowStock': v});
+                        return true;
+                      }),
+                      BulkAction('Excel', Icons.download, (r) async {
+                        await giveSheet(context, 'stock-${today()}.xlsx', [
+                          ['SKU', 'Name', 'Account', 'Cost', 'Payout', 'Stock'],
+                          for (final d in r)
+                            [
+                              for (final k in ['sku', 'name', 'account', 'cost', 'price', 'stock'])
+                                d.data()[k]
+                            ],
+                        ]);
+                        return true;
+                      }),
+                      BulkAction('Delete', Icons.delete_outline, (r) async {
+                        if (!await confirm(context,
+                            'Delete ${r.length} products? This cannot be undone.')) {
+                          return false;
+                        }
+                        await writeMany(r.map((d) => d.reference), null);
+                        return true;
+                      }),
+                    ],
+                  ),
+                  Expanded(
+                    child: ListView.builder(
+                      padding: const EdgeInsets.only(bottom: 96),
+                      itemCount: list.length,
+                      itemBuilder: (context, i) => Pickable(
+                          key: ValueKey(list[i].id),
+                          id: list[i].id,
+                          picked: _picked,
+                          onChanged: () => setState(() {}),
+                          child: _tile(context, list[i], accounts)),
+                    ),
+                  ),
+                ]);
               },
             ),
           ),

@@ -5,6 +5,8 @@ import '../../ims/store.dart';
 import '../../ui.dart';
 import '../../widgets.dart';
 import 'common.dart';
+import '../../bulk.dart';
+import 'products_page.dart';
 
 /// Shelf Mapping: where each master SKU is kept.
 class ShelfPage extends StatefulWidget {
@@ -19,6 +21,7 @@ class ShelfPage extends StatefulWidget {
 class _ShelfPageState extends State<ShelfPage> {
   String _tab = 'Un-mapped';
   String _q = '';
+  final _picked = <String>{};
 
   Future<void> _map(Msku m, String shelf) async {
     try {
@@ -57,6 +60,21 @@ class _ShelfPageState extends State<ShelfPage> {
             icon: const Icon(Icons.upload_file, size: 18),
             label: const Text('Excel')),
       ]),
+      BulkBar<Msku>(
+        rows: list,
+        keyOf: (m) => m.code,
+        picked: _picked,
+        onChanged: () => setState(() {}),
+        actions: [
+          BulkAction('Set shelf', Icons.shelves,
+              (r) => bulkShelf(context, d, r)),
+          if (_tab == 'Mapped')
+            BulkAction('Remove shelf', Icons.link_off, (r) async {
+              await saveMasters({for (final m in r) m.code: {'shelf': ''}});
+              return true;
+            }),
+        ],
+      ),
       Expanded(
         child: list.isEmpty
             ? EmptyNote(_tab == 'Mapped'
@@ -67,7 +85,12 @@ class _ShelfPageState extends State<ShelfPage> {
                 itemCount: list.length,
                 itemBuilder: (context, i) {
                   final m = list[i];
-                  return RowCard(
+                  return Pickable(
+                      key: ValueKey(m.code),
+                      id: m.code,
+                      picked: _picked,
+                      onChanged: () => setState(() {}),
+                      child: RowCard(
                     title: m.code,
                     subtitle: m.name,
                     right: [
@@ -87,7 +110,7 @@ class _ShelfPageState extends State<ShelfPage> {
                           onPressed: () => _map(m, ''),
                         ),
                     ],
-                  );
+                  ));
                 },
               ),
       ),

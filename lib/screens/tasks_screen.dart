@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 
 import '../data.dart';
 import '../widgets.dart';
+import '../bulk.dart';
+import 'ims/common.dart' show pickFrom;
 
 bool taskDone(Map<String, dynamic> t, String day) {
   if (t['daily'] == true) {
@@ -66,6 +68,8 @@ class _TasksScreenState extends State<TasksScreen> {
   String _view = 'This week';
   String _account = allAccounts;
   bool _showDone = false;
+  bool _selecting = false;
+  final _picked = <String>{};
 
   @override
   Widget build(BuildContext context) {
@@ -103,6 +107,14 @@ class _TasksScreenState extends State<TasksScreen> {
                     label: const Text('Show done'),
                     selected: _showDone,
                     onSelected: (v) => setState(() => _showDone = v),
+                  ),
+                  FilterChip(
+                    label: const Text('Select'),
+                    selected: _selecting,
+                    onSelected: (v) => setState(() {
+                      _selecting = v;
+                      _picked.clear();
+                    }),
                   ),
                 ],
               ),
@@ -174,7 +186,7 @@ class _TasksScreenState extends State<TasksScreen> {
       return const Center(child: Text('No tasks here. Tap + Task to add one.'));
     }
 
-    return ListView(
+    final view = ListView(
       padding: const EdgeInsets.only(bottom: 96),
       children: [
         for (final sec in sections) ...[
@@ -191,6 +203,45 @@ class _TasksScreenState extends State<TasksScreen> {
         ],
       ],
     );
+    if (!_selecting) return view;
+
+    Future<bool> done(List<Doc> rows) async {
+      await writeMany(
+          rows.where((d) => d.data()['daily'] == true).map((d) => d.reference),
+          {'doneDates': FieldValue.arrayUnion([t0])});
+      await writeMany(
+          rows.where((d) => d.data()['daily'] != true).map((d) => d.reference),
+          {'status': 'Done'});
+      return true;
+    }
+
+    return Column(children: [
+      BulkBar<Doc>(
+        rows: [for (final sec in sections) ...sec.$2],
+        keyOf: (d) => d.id,
+        picked: _picked,
+        onChanged: () => setState(() {}),
+        actions: [
+          BulkAction('Mark done', Icons.check, done),
+          BulkAction('Priority', Icons.flag_outlined, (r) async {
+            final v = await pickFrom(context, 'Priority for ${r.length} tasks',
+                {for (final x in priorities) x: ''});
+            if (v == null) return false;
+            await writeMany(r.map((d) => d.reference), {'priority': v});
+            return true;
+          }),
+          BulkAction('Delete', Icons.delete_outline, (r) async {
+            if (!await confirm(
+                context, 'Delete ${r.length} tasks? This cannot be undone.')) {
+              return false;
+            }
+            await writeMany(r.map((d) => d.reference), null);
+            return true;
+          }),
+        ],
+      ),
+      Expanded(child: view),
+    ]);
   }
 
   Widget _tile(BuildContext context, Doc d, String t0, List<String> accounts) {
@@ -204,8 +255,12 @@ class _TasksScreenState extends State<TasksScreen> {
     ].join(' · ');
     return ListTile(
       leading: Checkbox(
-        value: done,
+        value: _selecting ? _picked.contains(d.id) : done,
         onChanged: (v) async {
+          if (_selecting) {
+            setState(() => v == true ? _picked.add(d.id) : _picked.remove(d.id));
+            return;
+          }
           if (t['daily'] == true) {
             await d.reference.update({
               'doneDates': v == true

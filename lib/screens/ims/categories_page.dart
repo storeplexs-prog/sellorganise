@@ -5,10 +5,48 @@ import '../../ims/logic.dart';
 import '../../ims/store.dart';
 import '../../widgets.dart';
 import 'common.dart';
+import '../../bulk.dart';
 
-class CategoriesPage extends StatelessWidget {
+class CategoriesPage extends StatefulWidget {
   const CategoriesPage(this.d, {super.key});
   final ImsData d;
+
+  @override
+  State<CategoriesPage> createState() => _CategoriesPageState();
+}
+
+class _CategoriesPageState extends State<CategoriesPage> {
+  final _picked = <String>{};
+  ImsData get d => widget.d;
+
+  Future<bool> _bulkGst(List<String> rows) async {
+    final out = await showRecordForm(context,
+        title: 'GST for ${rows.length} categories',
+        fields: const [FieldSpec('gst', 'GST %', type: FieldType.number)]);
+    final v = out?['gst'];
+    if (v is! num || v < 0) return false;
+    await mergeDocs({
+      for (final c in rows) col('categories').doc(c): {'name': c, 'gst': v}
+    });
+    return true;
+  }
+
+  Future<bool> _bulkDelete(List<String> rows) async {
+    final free = [
+      for (final c in rows)
+        if (!d.items.any((m) => m.category == c)) c
+    ];
+    if (free.isEmpty) {
+      toast(context, 'Products use these categories. Move them first');
+      return false;
+    }
+    if (!await confirm(context,
+        'Delete ${free.length} categories that no product uses?')) {
+      return false;
+    }
+    await writeMany(free.map((c) => col('categories').doc(c)), null);
+    return true;
+  }
 
   Future<void> _edit(BuildContext context, [String? name]) async {
     final used = name == null
@@ -51,6 +89,16 @@ class CategoriesPage extends StatelessWidget {
             icon: const Icon(Icons.add, size: 18),
             label: const Text('Add category')),
       ]),
+      BulkBar<String>(
+        rows: names,
+        keyOf: (c) => c,
+        picked: _picked,
+        onChanged: () => setState(() {}),
+        actions: [
+          BulkAction('Set GST', Icons.percent, _bulkGst),
+          BulkAction('Delete', Icons.delete_outline, _bulkDelete),
+        ],
+      ),
       Expanded(
         child: names.isEmpty
             ? const EmptyNote('No category yet.')
@@ -58,7 +106,11 @@ class CategoriesPage extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 4, bottom: 40),
                 children: [
                     for (final c in names)
-                      RowCard(
+                      Pickable(
+                        id: c,
+                        picked: _picked,
+                        onChanged: () => setState(() {}),
+                        child: RowCard(
                         title: c,
                         onTap: () => _edit(context, c),
                         right: [
@@ -70,7 +122,7 @@ class CategoriesPage extends StatelessWidget {
                           Figure('Products',
                               '${d.items.where((m) => m.category == c).length}'),
                         ],
-                      ),
+                      )),
                   ]),
       ),
     ]);

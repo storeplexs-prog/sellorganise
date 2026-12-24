@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import '../data.dart';
 import '../widgets.dart';
 import 'tasks_screen.dart' show AccountFilter;
+import '../bulk.dart';
+import '../ims/files.dart';
 
 List<FieldSpec> pnlFields(List<String> accounts) => [
       FieldSpec('account', 'Account',
@@ -49,6 +51,7 @@ class PnlScreen extends StatefulWidget {
 
 class _PnlScreenState extends State<PnlScreen> {
   String _account = allAccounts;
+  final _picked = <String>{};
 
   @override
   Widget build(BuildContext context) {
@@ -105,12 +108,42 @@ class _PnlScreenState extends State<PnlScreen> {
                       color: profit >= 0 ? Colors.green : Colors.red),
                 ]),
                 const SizedBox(height: 8),
+                BulkBar<Doc>(
+                  rows: list,
+                  keyOf: (d) => d.id,
+                  picked: _picked,
+                  onChanged: () => setState(() {}),
+                  actions: [
+                    BulkAction('Excel', Icons.download, (r) async {
+                      final keys = [for (final f in pnlFields(accounts)) f.key];
+                      await giveSheet(context, 'sales-${today()}.xlsx', [
+                        [for (final f in pnlFields(accounts)) f.label],
+                        for (final d in r) [for (final k in keys) d.data()[k]],
+                      ]);
+                      return true;
+                    }),
+                    BulkAction('Delete', Icons.delete_outline, (r) async {
+                      if (!await confirm(context,
+                          'Delete ${r.length} entries? This cannot be undone.')) {
+                        return false;
+                      }
+                      await writeMany(r.map((d) => d.reference), null);
+                      return true;
+                    }),
+                  ],
+                ),
                 if (list.isEmpty)
                   const Padding(
                     padding: EdgeInsets.all(24),
                     child: Center(child: Text('No sales entries yet.')),
                   ),
-                for (final d in list) _card(context, d, accounts),
+                for (final d in list)
+                  Pickable(
+                      key: ValueKey(d.id),
+                      id: d.id,
+                      picked: _picked,
+                      onChanged: () => setState(() {}),
+                      child: _card(context, d, accounts)),
               ],
             );
           },

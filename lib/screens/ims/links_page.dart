@@ -6,6 +6,7 @@ import '../../ims/store.dart';
 import '../../ui.dart';
 import '../../widgets.dart';
 import 'common.dart';
+import '../../bulk.dart';
 
 /// Channel SKUs seen in Orders and the Stock tab that have no link yet.
 Future<List<LinkRow>> findUnlinked(ImsData d) async {
@@ -40,6 +41,32 @@ class _LinksPageState extends State<LinksPage> {
   String _q = '';
   String _acc = '';
   List<LinkRow> _seen = const [];
+  final _picked = <String>{};
+
+  static String _key(ChannelLink l) => '${l.account}|${l.sku}';
+
+  Future<bool> _bulkLink(List<ChannelLink> rows) async {
+    final v = await pickFrom(context,
+        'Master SKU for ${rows.length} channel SKUs', skuOptions(widget.d));
+    if (v == null) return false;
+    await saveLinks(
+        [for (final l in rows) LinkRow(l.sku, l.account, v)], widget.d);
+    if (mounted) toast(context, '${rows.length} SKUs → $v');
+    return true;
+  }
+
+  Future<bool> _bulkDelete(List<ChannelLink> rows) async {
+    final saved = rows.where((l) => l.id.isNotEmpty).toList();
+    if (saved.isEmpty) {
+      toast(context, 'These come from orders. There is nothing to delete');
+      return false;
+    }
+    if (!await confirm(context, 'Remove ${saved.length} channel SKUs?')) {
+      return false;
+    }
+    await writeMany(saved.map((l) => col('listingMap').doc(l.id)), null);
+    return true;
+  }
 
   @override
   void initState() {
@@ -104,6 +131,16 @@ class _LinksPageState extends State<LinksPage> {
             icon: const Icon(Icons.upload_file, size: 18),
             label: const Text('Excel')),
       ]),
+      BulkBar<ChannelLink>(
+        rows: list,
+        keyOf: _key,
+        picked: _picked,
+        onChanged: () => setState(() {}),
+        actions: [
+          BulkAction('Set master SKU', Icons.link, _bulkLink),
+          BulkAction('Delete', Icons.delete_outline, _bulkDelete),
+        ],
+      ),
       Expanded(
         child: list.isEmpty
             ? EmptyNote(_tab == 'Linked'
@@ -116,7 +153,11 @@ class _LinksPageState extends State<LinksPage> {
                   final l = list[i];
                   final m = d.all[l.master];
                   final can = m == null ? null : d.sellableOf(m);
-                  return RowCard(
+                  return Pickable(
+                      id: _key(l),
+                      picked: _picked,
+                      onChanged: () => setState(() {}),
+                      child: RowCard(
                     title: l.sku,
                     subtitle: l.master.isNotEmpty && m == null
                         ? 'Master SKU ${l.master} is missing. Choose again'
@@ -153,7 +194,7 @@ class _LinksPageState extends State<LinksPage> {
                           },
                         ),
                     ],
-                  );
+                  ));
                 },
               ),
       ),
