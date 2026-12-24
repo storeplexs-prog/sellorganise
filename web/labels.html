@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Meesho label sorter · SellOrganise</title>
+<title>Label sorter · SellOrganise</title>
 <style>
 :root{--bg:#F7F5F0;--ink:#17151C;--mut:#746F66;--brand:#86601C;--brandDark:#634610;--line:#E9E3D6;--card:#fff;--mint:#F5ECD6}
 *{box-sizing:border-box;min-width:0}
@@ -49,11 +49,12 @@ tr.c td{background:var(--bg);font-weight:700;padding-top:10px}
 .cc{background:var(--bg);border-radius:14px;padding:12px}.cc .n{font-size:26px;font-weight:800}.cc .l{color:var(--mut);font-size:13px}
 #drop .ic{width:56px;height:56px;border-radius:50%;background:var(--mint);display:grid;place-items:center;margin:0 auto 10px;color:var(--brandDark);font-size:26px}
 </style></head><body><script>if(/embed=1/.test(location.search))document.body.classList.add('embed')</script><main>
-<header><h1>Meesho label sorter</h1><p>Sorts labels by courier and SKU, crops them to label size, and packs them in one ZIP.</p></header>
+<header><h1>Label sorter</h1><p>Sorts labels by courier and SKU, crops them to label size, and packs them in one ZIP.</p></header>
 <div class="panel"><div class="steps"><span><b>1</b>Add label PDFs</span><span><b>2</b>Pick label size</span><span><b>3</b>Sort and print</span></div>
 <label id="drop" tabindex="0"><input id="inp" type="file" accept="application/pdf" multiple>
 <div><div class="ic">&#8595;</div><div class="big">Drop label PDFs here</div><p>or tap to choose files · you can add more than one</p></div></label>
 <div class="row">
+<div class="seg" id="pf" role="radiogroup" aria-label="Platform"><button data-v="meesho" class="on">Meesho</button><button data-v="flipkart">Flipkart</button><button data-v="amazon">Amazon</button></div><input type="hidden" id="platform" value="meesho">
 <div class="seg" id="seg" role="radiogroup" aria-label="Label size"><button data-v="3x5" class="on">3 x 5 in</button><button data-v="4x6">4 x 6 in</button><button data-v="a4">A4 full</button></div><input type="hidden" id="size" value="3x5">
 <button class="go" id="run" disabled>Sort labels</button>
 <span id="files">No file chosen</span></div>
@@ -72,11 +73,12 @@ tr.c td{background:var(--bg);font-weight:700;padding-top:10px}
 const COURIERS = [
   ["Xpress Bees", /xpress\s*bees/i], ["Delhivery", /delhivery/i],
   ["Shadowfax", /shadow\s*fax/i], ["Ecom Express", /ecom\s*express/i],
-  ["Valmo", /valmo/i], ["Ekart", /ekart/i], ["DTDC", /dtdc/i],
+  ["Valmo", /valmo/i], ["Ekart", /e-?\s*kart/i], ["DTDC", /dtdc/i],
   ["Bluedart", /blue\s*dart/i], ["Shiprocket", /shiprocket/i],
   ["Amazon Shipping", /amazon\s*(shipping|transportation)/i],
 ];
-const SIZES = { "3x5": [216, 360], "4x6": [288, 432] };
+const SIZES = { "3x5": [216, 360], "4x6": [288, 432], "a4-one": [595, 842] };
+const PLATFORMS = { meesho: "Meesho", flipkart: "Flipkart", amazon: "Amazon" };
 
 function readPage(items, view) {
   const its = items.filter(i => i.str && i.str.trim()).map(i => ({
@@ -118,6 +120,70 @@ function readPage(items, view) {
     ? { left, right: Math.min(W, W - left + 4), bottom: cut, top: Math.min(H, top + 6) }
     : { left: 0, right: W, bottom: cut, top: H };
   return { courier, skus: skus.length ? skus : ["Unknown SKU"], box, empty: !its.length, orderId, qty };
+}
+// Flipkart and Amazon. The crop follows what is printed on the page (text,
+// barcodes, borders), so nothing on the label is cut off; the invoice is left out.
+async function inkBox(pg, vp, bottom) {
+  const c = document.createElement("canvas");
+  c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+  await pg.render({ canvasContext: g, viewport: vp, intent: "print" }).promise;
+  const h = Math.max(1, Math.min(c.height, Math.floor(bottom))), d = g.getImageData(0, 0, c.width, h).data;
+  let x0 = c.width, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < c.width; x++) {
+    const i = (y * c.width + x) * 4;
+    if (d[i] + d[i + 1] + d[i + 2] < 690) {
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+  }
+  if (x1 < 0) return null;
+  const a = vp.convertToPdfPoint(Math.max(0, x0 - 5), Math.max(0, y0 - 5));
+  const b = vp.convertToPdfPoint(Math.min(c.width, x1 + 6), Math.min(h, y1 + 6));
+  return { left: Math.min(a[0], b[0]), right: Math.max(a[0], b[0]), bottom: Math.min(a[1], b[1]), top: Math.max(a[1], b[1]) };
+}
+function textLines(its) {
+  const lines = [];
+  for (const i of [...its].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    const l = lines[lines.length - 1];
+    if (l && Math.abs(l.y - i.y) < 3) l.items.push(i); else lines.push({ y: i.y, items: [i] });
+  }
+  return lines.map(l => ({ items: l.items.sort((a, b) => a.x - b.x), s: l.items.map(i => i.s).join(" ") }));
+}
+// Returns {invoice:true, skus} for an invoice page, else the label on the page.
+async function readOther(platform, pg, items) {
+  const vp = pg.getViewport({ scale: 2 });
+  const its = items.filter(i => i.str && i.str.trim()).map(i => {
+    const [x, y] = vp.convertToViewportPoint(i.transform[4], i.transform[5]);
+    return { s: i.str.trim(), x, y, h: (i.height || 8) * 2 };
+  });
+  const head = its.filter(i => /tax\s*invoice|bill of supply/i.test(i.s)).sort((a, b) => a.y - b.y)[0];
+  const invoice = !!head && head.y < vp.height * 0.25;
+  const all = its.map(i => i.s).join(" ");
+  const amazonSkus = [...new Set([...all.matchAll(/\bB0[A-Z0-9]{8}\s*\(\s*([^()]+?)\s*\)/g)].map(m => m[1]))];
+  if (invoice) return { invoice: true, skus: platform === "amazon" ? amazonSkus : [] };
+  const bottom = head ? head.y - head.h - 2 : vp.height;
+  const lab = its.filter(i => i.y <= bottom), lines = textLines(lab);
+  const text = lab.map(i => i.s).join(" ");
+  const courier = (COURIERS.find(c => c[1].test(text)) ||
+    (/\bATS\b/.test(text) ? ["Amazon Shipping"] : [PLATFORMS[platform]]))[0];
+  let skus = platform === "amazon" ? amazonSkus : [], qty = 1;
+  if (platform === "flipkart") {
+    const at = lines.findIndex(l => /SKU\s*ID/i.test(l.s));
+    if (at >= 0) {
+      const q = lines[at].items.find(i => /^QTY$/i.test(i.s));
+      for (const l of lines.slice(at + 1)) {
+        const m = l.s.match(/^(?:\d{1,2}\s+)?([^|]+?)\s*\|/);
+        if (!m) continue;
+        skus.push(m[1]);
+        const v = q && l.items.find(i => Math.abs(i.x - q.x) < 30 && /^\d{1,3}$/.test(i.s));
+        if (v) qty = +v.s;
+      }
+      skus = [...new Set(skus)];
+    }
+  }
+  const box = await inkBox(pg, vp, bottom);
+  return { courier, skus, qty, box, empty: !box };
 }
 function groupKey(p) { return p.skus.length > 1 ? "MULTI SKU" : p.skus[0]; }
 function safeName(s) { return (s.replace(/[^A-Za-z0-9 ._-]+/g, "_").replace(/^[ ._]+|[ ._]+$/g, "") || "NA").slice(0, 80); }
@@ -196,6 +262,8 @@ const setFiles=fl=>{files=[...fl].filter(f=>/pdf$/i.test(f.name)||f.type==="appl
  $("files").textContent=files.length?files.map(f=>f.name).join(", "):"No PDF chosen";$("run").disabled=!files.length};
 $("seg").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;e.preventDefault();
  [...$("seg").children].forEach(x=>x.classList.toggle("on",x===b));$("size").value=b.dataset.v});
+$("pf").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;e.preventDefault();
+ [...$("pf").children].forEach(x=>x.classList.toggle("on",x===b));$("platform").value=b.dataset.v});
 $("inp").addEventListener("change",e=>setFiles(e.target.files));
 const d=$("drop");
 ["dragenter","dragover"].forEach(t=>d.addEventListener(t,e=>{e.preventDefault();d.classList.add("over")}));
@@ -210,37 +278,49 @@ $("run").addEventListener("click",async()=>{
  $("run").disabled=true;$("out").style.display="none";zipBlob=null;
  try{
   const size=$("size").value,map=new Map(),found=[];let total=0,done=0;const docs=[];
+  const platform=$("platform").value,pages=[];let invoices=0;
   for(const f of files){const b=new Uint8Array(await f.arrayBuffer());
    const pd=await pdfjsLib.getDocument({data:b.slice()}).promise;const src=await PDFLib.PDFDocument.load(b);
    docs.push({pd,src});total+=pd.numPages}
   for(const {pd,src} of docs){
    for(let i=1;i<=pd.numPages;i++){
-    const pg=await pd.getPage(i),tc=await pg.getTextContent(),r=readPage(tc.items,pg.view);
-    done++;prog(`Reading label ${done} of ${total}`,done/total*0.5);
+    const pg=await pd.getPage(i),tc=await pg.getTextContent();
+    const r=platform==="meesho"?readPage(tc.items,pg.view):await readOther(platform,pg,tc.items);
+    done++;prog(`Reading page ${done} of ${total}`,done/total*0.5);
+    if(r.invoice){invoices++;
+     // Amazon prints the SKU on the invoice that follows its label.
+     const last=pages[pages.length-1];
+     if(last&&last.doc===src)last.skus=[...new Set(last.skus.concat(r.skus))];
+     continue}
     if(r.empty)continue;
-    if(r.orderId&&r.skus.length===1&&r.skus[0]!=="Unknown SKU")found.push({orderId:r.orderId,sku:r.skus[0],qty:r.qty});
-    const k=r.courier+"\u0000"+groupKey(r);
-    if(!map.has(k))map.set(k,{c:r.courier,s:groupKey(r),p:[]});
-    map.get(k).p.push({doc:src,index:i-1,box:r.box,skus:r.skus,qty:r.qty});
+    pages.push({doc:src,index:i-1,box:r.box,skus:r.skus.filter(s=>s!=="Unknown SKU"),qty:r.qty,courier:r.courier,orderId:r.orderId});
    }}
+  if(!pages.length){prog(`No ${PLATFORMS[platform]} label found in this file. Check the platform you picked.`,0);$("run").disabled=false;return}
+  for(const p of pages){
+   if(!p.skus.length)p.skus=["Unknown SKU"];
+   if(platform==="meesho"&&p.orderId&&p.skus.length===1&&p.skus[0]!=="Unknown SKU")found.push({orderId:p.orderId,sku:p.skus[0],qty:p.qty});
+   const k=p.courier+"\u0000"+groupKey(p);
+   if(!map.has(k))map.set(k,{c:p.courier,s:groupKey(p),p:[]});
+   map.get(k).p.push(p);
+  }
   groups=[...map.values()].sort((a,b)=>a.c.localeCompare(b.c)||a.s.localeCompare(b.s));
   const zip=new JSZip(),csv=[["Courier","SKU","Orders","Master SKU","Contents"]];
   for(let j=0;j<groups.length;j++){const g=groups[j];
    prog(`Making PDF ${j+1} of ${groups.length}`,0.5+(j+1)/groups.length*0.45);
-   g.bytes=await buildGroupPdf(PDFLib,g.p,size);zip.file(fname(g),g.bytes);csv.push([g.c,g.s,g.p.length,MASTER_OF[g.s]||"",(MASTERS[MASTER_OF[g.s]]||[""])[0]])}
+   g.bytes=await buildGroupPdf(PDFLib,g.p,platform!=="meesho"&&size==="a4"?"a4-one":size);zip.file(fname(g),g.bytes);csv.push([g.c,g.s,g.p.length,MASTER_OF[g.s]||"",(MASTERS[MASTER_OF[g.s]]||[""])[0]])}
   const n=groups.reduce((a,g)=>a+g.p.length,0);csv.push(["TOTAL","",n]);
   packing=packList(groups);
   zip.file("packing-list.csv",[["Master SKU","Contents","Orders","Locks to pack","Lights to pack"]].concat(packing.rows.map(r=>[r.m,r.c,r.o,r.l,r.t])).concat([["TOTAL","",packing.o,packing.l,packing.t]]).map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n"));
   zip.file("summary.csv",csv.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n"));
   zipBlob=await zip.generateAsync({type:"blob"});
   const bare=groups.reduce((a,g)=>a+g.p.filter(p=>!p.skus.some(mskuOf)).length,0);
-  render(n);prog(`Done. ${n} labels sorted into ${groups.length} PDFs.`+(bare?` ${bare} have no master SKU printed: link their SKU in the app.`:""),1);
+  render(n);prog(`Done. ${n} labels sorted into ${groups.length} PDFs.`+(bare?` ${bare} have no master SKU printed: link their SKU in the app.`:"")+(invoices?` ${invoices} invoice pages left out.`:""),1);
   if(window.flutter_inappwebview){try{window.flutter_inappwebview.callHandler("summary",groups.map(g=>({courier:g.c,sku:g.s,orders:g.p.length})))}catch(e){}}
   if(found.length){
    if(window.flutter_inappwebview){try{window.flutter_inappwebview.callHandler("orders",found)}catch(e){}}
    else if(window.parent!==window)window.parent.postMessage(JSON.stringify({so:"orders",rows:found}),location.origin);
   }
- }catch(e){console.error(e);prog("Could not read this file. Is it a Meesho label PDF?",0)}
+ }catch(e){console.error(e);prog("Could not read this file. Is it a label PDF?",0)}
  $("run").disabled=false;
 });
 
@@ -280,7 +360,7 @@ async function save(name,blob){
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);$("dlmsg").textContent="Downloaded "+name;
  }catch(e){$("dlmsg").textContent="Download did not work. Try again."}
 }
-$("zip").addEventListener("click",()=>zipBlob&&save("Meesho Labels Sorted.zip",zipBlob));
+$("zip").addEventListener("click",()=>zipBlob&&save(PLATFORMS[$("platform").value]+" Labels Sorted.zip",zipBlob));
 $("rows").addEventListener("click",e=>{const b=e.target.closest(".dl");if(!b)return;const g=groups[+b.dataset.i];
  save(`${safeName(g.c)} - ${safeName(g.s)} - ${g.p.length} order${g.p.length>1?"s":""}.pdf`,new Blob([g.bytes],{type:"application/pdf"}))});
 }
