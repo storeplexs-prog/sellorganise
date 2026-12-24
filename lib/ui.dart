@@ -87,10 +87,13 @@ class _HoverLiftState extends State<HoverLift> {
       );
 }
 
+/// "fk" is how Flipkart accounts are often named.
+final _fk = RegExp(r'\bfk\b');
+
 /// Colour per marketplace, picked from the account name.
 Color channelColor(String account) {
   final a = account.toLowerCase();
-  if (a.contains('flipkart')) return const Color(0xFF2874F0);
+  if (a.contains('flipkart') || _fk.hasMatch(a)) return const Color(0xFF2874F0);
   if (a.contains('amazon')) return const Color(0xFFFF9900);
   if (a.contains('meesho')) return const Color(0xFFE2367E);
   if (a.contains('etsy')) return const Color(0xFFF1641E);
@@ -100,7 +103,7 @@ Color channelColor(String account) {
 
 String channelShort(String account) {
   final a = account.toLowerCase();
-  if (a.contains('flipkart')) return 'FK';
+  if (a.contains('flipkart') || _fk.hasMatch(a)) return 'FK';
   if (a.contains('amazon')) return 'AZ';
   if (a.contains('meesho')) return 'MS';
   if (a.contains('etsy')) return 'ET';

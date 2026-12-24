@@ -131,9 +131,9 @@ class _ApiScreenState extends State<ApiScreen> {
     });
   }
 
-  Future<void> _add() async {
+  Future<void> _add([String? account]) async {
     final note = await showDialog<String>(
-        context: context, builder: (_) => const _AddDialog());
+        context: context, builder: (_) => _AddDialog(account: account));
     if (note == null || !mounted) return;
     toast(context, note);
     _load();
@@ -199,6 +199,7 @@ class _ApiScreenState extends State<ApiScreen> {
     final key = '${c['key'] ?? ''}';
     return Card(
       child: ListTile(
+        onTap: portal == null ? () => _add(account) : null,
         leading: CircleAvatar(
             backgroundColor: channelColor(portal ?? account),
             child: Text(channelShort(portal ?? account),
@@ -210,6 +211,12 @@ class _ApiScreenState extends State<ApiScreen> {
         subtitle: detail.isEmpty ? null : Text(detail),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
           Pill(label, color),
+          if (portal == null) ...[
+            const SizedBox(width: 8),
+            OutlinedButton(
+                onPressed: () => _add(account),
+                child: const Text('Add details')),
+          ],
           if (key.isNotEmpty)
             IconButton(
                 tooltip: 'Remove',
@@ -231,15 +238,20 @@ class _ApiScreenState extends State<ApiScreen> {
 }
 
 class _AddDialog extends StatefulWidget {
-  const _AddDialog();
+  const _AddDialog({this.account});
+
+  /// The account whose details are being added, if picked from its row.
+  final String? account;
 
   @override
   State<_AddDialog> createState() => _AddDialogState();
 }
 
 class _AddDialogState extends State<_AddDialog> {
-  _Portal _portal = _portals.first;
-  final _account = TextEditingController();
+  late _Portal _portal = _portals.firstWhere(
+      (p) => channelShort(widget.account ?? '') == channelShort(p.name),
+      orElse: () => _portals.first);
+  late final _account = TextEditingController(text: widget.account);
   final _values = <String, TextEditingController>{};
   bool _busy = false;
   String? _error;
@@ -280,7 +292,7 @@ class _AddDialogState extends State<_AddDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Add account'),
+        title: Text(widget.account == null ? 'Add account' : 'Add details'),
         content: SizedBox(
           width: 420,
           child: SingleChildScrollView(
