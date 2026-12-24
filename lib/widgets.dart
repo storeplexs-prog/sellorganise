@@ -399,17 +399,24 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Padding(
+          child: Appear(
+              child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0.4, end: 1),
+              duration: const Duration(milliseconds: 700),
+              curve: Curves.elasticOut,
+              builder: (_, v, child) =>
+                  Transform.scale(scale: v, child: child),
+              child: Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                   color: Colors.white,
                   shape: BoxShape.circle,
                   border: Border.all(color: AppColors.border)),
               child: Icon(icon, size: 26, color: AppColors.muted),
-            ),
+            )),
             const SizedBox(height: 12),
             Text(title,
                 textAlign: TextAlign.center,
@@ -424,5 +431,5 @@ class EmptyState extends StatelessWidget {
             ],
           ]),
         ),
-      );
+      ));
 }

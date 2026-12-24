@@ -56,7 +56,7 @@ class OpsBoard extends StatelessWidget {
       ..sort((a, b) => b.value.compareTo(a.value));
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      LayoutBuilder(builder: (context, box) {
+      Appear(order: 0, child: LayoutBuilder(builder: (context, box) {
         final w = box.maxWidth >= 600 ? (box.maxWidth - 12) / 2 : box.maxWidth;
         return Wrap(spacing: 12, runSpacing: 12, children: [
           SizedBox(
@@ -68,9 +68,9 @@ class OpsBoard extends StatelessWidget {
               child: _Today('Today\'s orders', Icons.shopping_bag_outlined,
                   AppColors.primary, t.$1, y.$1, (v) => v.toStringAsFixed(0))),
         ]);
-      }),
+      })),
       const SizedBox(height: 12),
-      AppCard(
+      Appear(order: 2, child: AppCard(
         title: 'Fulfilment',
         subtitle: 'Tap a stage to work on it',
         child: Row(children: [
@@ -86,9 +86,9 @@ class OpsBoard extends StatelessWidget {
             ),
           ],
         ]),
-      ),
+      )),
       const SizedBox(height: 12),
-      AppCard(
+      Appear(order: 4, child: AppCard(
         title: 'Orders',
         subtitle: 'Last 7 days',
         child: _Week([
@@ -98,16 +98,16 @@ class OpsBoard extends StatelessWidget {
               dayTotals(orders, ymd(now.subtract(Duration(days: i)))).$1
             )
         ]),
-      ),
+      )),
       if (rows.isNotEmpty) ...[
         const SizedBox(height: 12),
-        AppCard(
+        Appear(order: 6, child: AppCard(
           title: 'Orders by channel',
           subtitle: 'Last 7 days',
           child: BarList(rows: [
             for (final e in rows) (e.key, e.value, channelColor(e.key))
           ]),
-        ),
+        )),
       ],
     ]);
   }
@@ -224,7 +224,8 @@ class _Stage extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) => HoverLift(
+          child: InkWell(
         onTap: onTap,
         child: Container(
           decoration: BoxDecoration(
@@ -249,5 +250,5 @@ class _Stage extends StatelessWidget {
                     color: AppColors.muted)),
           ]),
         ),
-      );
+      ));
 }

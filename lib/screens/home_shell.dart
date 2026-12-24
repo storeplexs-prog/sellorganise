@@ -328,10 +328,17 @@ class _MenuTile extends StatelessWidget {
     final fg = selected ? AppColors.primary : const Color(0xFF475467);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1),
-      child: Material(
-        color: selected ? AppColors.mint : Colors.transparent,
-        borderRadius: BorderRadius.circular(6),
-        child: InkWell(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+            color: selected
+                ? AppColors.mint
+                : AppColors.mint.withValues(alpha: 0),
+            borderRadius: BorderRadius.circular(6)),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
           borderRadius: BorderRadius.circular(6),
           onTap: () {
             onTap();
@@ -340,8 +347,18 @@ class _MenuTile extends StatelessWidget {
           },
           child: Padding(
             padding:
-                EdgeInsets.fromLTRB(icon == null ? 38 : 10, 7, 10, 7),
+                EdgeInsets.fromLTRB(icon == null ? 29 : 1, 7, 10, 7),
             child: Row(children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOutBack,
+                width: 3,
+                height: selected ? 16 : 0,
+                margin: const EdgeInsets.only(right: 6),
+                decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    borderRadius: BorderRadius.circular(2)),
+              ),
               if (icon != null) ...[
                 Icon(icon, size: 18, color: fg),
                 const SizedBox(width: 10),
@@ -359,6 +376,7 @@ class _MenuTile extends StatelessWidget {
                     size: 16, color: AppColors.muted),
             ]),
           ),
+        ),
         ),
       ),
     );
