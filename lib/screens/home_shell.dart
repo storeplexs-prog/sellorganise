@@ -13,7 +13,6 @@ import 'orders_screen.dart';
 import 'panels_screen.dart';
 import '../update_check.dart';
 import 'pnl_screen.dart';
-import 'products_screen.dart';
 import 'search.dart';
 import 'settings_screen.dart';
 import 'tasks_screen.dart';
@@ -36,8 +35,6 @@ const _pages = [
   _Page('Money', 'Sales, costs and profit by account',
       Icons.account_balance_wallet_outlined,
       Icons.account_balance_wallet_rounded),
-  _Page('Stock', 'Products, cost and stock levels',
-      Icons.inventory_2_outlined, Icons.inventory_2_rounded),
   _Page('Orders', 'Orders, returns and RTO across channels',
       Icons.local_shipping_outlined, Icons.local_shipping_rounded),
   _Page('Panels', 'Log in to each seller panel, press Done, get the numbers',
@@ -49,7 +46,7 @@ const _pages = [
 ];
 
 /// Order in the menus (page numbers above stay fixed; other files use them).
-const _menuOrder = [0, 1, 2, 3, 7, 4, 5, 6];
+const _menuOrder = [0, 1, 2, 6, 3, 4, 5];
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -84,14 +81,13 @@ class _HomeShellState extends State<HomeShell> {
       DashboardScreen(onOpen: _go),
       const TasksScreen(),
       const PnlScreen(),
-      const ProductsScreen(),
       const OrdersScreen(),
       const PanelsScreen(),
       const LabelsScreen(),
       const ImsScreen(),
     ];
     // Panels and Labels hold web views, which must not be faded or moved.
-    final body = _index == 5 || _index == 6
+    final body = _index == 4 || _index == 5
         ? pages[_index]
         : Appear(key: ValueKey(_index), child: pages[_index]);
     final page = _pages[_index];
@@ -140,8 +136,7 @@ class _HomeShellState extends State<HomeShell> {
                           label: Text('${badges[i] ?? 0}'),
                           child: Icon(_pages[i].icon),
                         ),
-                        selectedIcon: Icon(_pages[i].iconOn,
-                            color: AppColors.primaryDark),
+                        selectedIcon: Icon(_pages[i].iconOn),
                         label: _pages[i].label,
                       ),
                   ],
@@ -167,9 +162,18 @@ class _HomeShellState extends State<HomeShell> {
                           children: [
                             Text(page.label,
                                 style: const TextStyle(
-                                    fontSize: 26,
+                                    letterSpacing: -0.6,
+                                    fontSize: 28,
                                     fontWeight: FontWeight.w800,
                                     color: AppColors.text)),
+                            Container(
+                              width: 34,
+                              height: 3,
+                              margin: const EdgeInsets.only(top: 2, bottom: 6),
+                              decoration: BoxDecoration(
+                                  gradient: AppColors.brand,
+                                  borderRadius: BorderRadius.circular(2)),
+                            ),
                             Text(page.subtitle,
                                 style: const TextStyle(color: AppColors.muted)),
                           ],
@@ -195,7 +199,7 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
-/// Live counts shown as badges: 1 = tasks due/overdue, 4 = orders to dispatch.
+/// Live counts shown as badges: 1 = tasks due/overdue, 3 = orders to dispatch.
 class _Badges extends StatelessWidget {
   const _Badges({required this.builder});
   final Widget Function(Map<int, int> badges) builder;
@@ -221,7 +225,7 @@ class _Badges extends StatelessWidget {
             final st = s(d.data()['status']);
             if (st == 'Pending' || st == 'Ready to ship') dispatch++;
           }
-          return builder({1: due, 4: dispatch});
+          return builder({1: due, 3: dispatch});
         },
       ),
     );
@@ -240,7 +244,7 @@ class _Rail extends StatelessWidget {
   Widget build(BuildContext context) {
     final email = FirebaseAuth.instance.currentUser?.email;
     return Container(
-      width: 96,
+      width: 104,
       margin: const EdgeInsets.fromLTRB(14, 14, 0, 14),
       decoration: BoxDecoration(
         gradient: AppColors.night,
@@ -329,14 +333,14 @@ class _RailItem extends StatelessWidget {
               label: Text('$badge'),
               backgroundColor: AppColors.red,
               child: Icon(selected ? page.iconOn : page.icon,
-                  color: selected ? Colors.white : Colors.white60),
+                  color: selected ? AppColors.ink : Colors.white60),
             ),
             const SizedBox(height: 4),
             Text(page.label,
                 style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
-                    color: selected ? Colors.white : Colors.white60)),
+                    color: selected ? AppColors.ink : Colors.white60)),
           ]),
         ),
       ),
@@ -344,7 +348,7 @@ class _RailItem extends StatelessWidget {
   }
 }
 
-/// "+ New" menu: add a task, order, product or sales entry from anywhere.
+/// "+ New" menu: add a task, order or sales entry from anywhere.
 class _NewMenu extends StatelessWidget {
   const _NewMenu({required this.onDone, this.big = false});
   final ValueChanged<int> onDone;
@@ -360,9 +364,6 @@ class _NewMenu extends StatelessWidget {
             onDone(1);
           case 'order':
             await addOrEditOrder(context, accounts);
-            onDone(4);
-          case 'product':
-            await addOrEditProduct(context, accounts);
             onDone(3);
           case 'sale':
             await addOrEditPnl(context, accounts);
@@ -380,11 +381,6 @@ class _NewMenu extends StatelessWidget {
             child: ListTile(
                 leading: Icon(Icons.local_shipping_outlined),
                 title: Text('Order'))),
-        const PopupMenuItem(
-            value: 'product',
-            child: ListTile(
-                leading: Icon(Icons.inventory_2_outlined),
-                title: Text('Product'))),
         const PopupMenuItem(
             value: 'sale',
             child: ListTile(
@@ -411,11 +407,11 @@ class _NewMenu extends StatelessWidget {
             boxShadow: AppColors.softShadow,
           ),
           child: const Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.add, color: Colors.white, size: 18),
+            Icon(Icons.add, color: AppColors.ink, size: 18),
             SizedBox(width: 6),
             Text('New',
                 style: TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.w700)),
+                    color: AppColors.ink, fontWeight: FontWeight.w800)),
           ]),
         ),
       );

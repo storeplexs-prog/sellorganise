@@ -5,16 +5,16 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../data.dart';
+import '../ims/logic.dart';
 import '../ui.dart';
 import '../widgets.dart';
-import 'products_screen.dart' show isLowStock;
 import 'tasks_screen.dart' show taskDone;
 
 /// "Today": hero summary, attention list, channels, plan and sales.
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key, required this.onOpen});
 
-  /// Opens a tab: 1 Plan, 2 Money, 3 Stock, 4 Orders.
+  /// Opens a tab: 1 Plan, 2 Money, 3 Orders, 6 IMS.
   final ValueChanged<int> onOpen;
 
   @override
@@ -28,7 +28,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void initState() {
     super.initState();
-    for (final name in ['tasks', 'orders', 'products', 'pnl', 'accounts']) {
+    for (final name in ['tasks', 'orders', 'masterSkus', 'pnl', 'accounts']) {
       _subs.add(col(name).snapshots().listen(
             (snap) => setState(() => _data[name] = snap.docs),
             onError: (Object e) => debugPrint('$name: $e'),
@@ -91,9 +91,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final returnRate = finished == 0 ? 0.0 : returns / finished * 100;
 
     // Stock
-    final products = _get('products');
-    final low = products.where((d) => isLowStock(d.data())).toList();
-    final noCost = products.where((d) => d.data()['cost'] == null).length;
+    final all = <String, Msku>{};
+    for (final d in _get('masterSkus')) {
+      final m = Msku.fromMap(d.id, d.data());
+      all[m.code] = m;
+    }
+    final products = all.values.where((m) => m.active).toList();
+    final low = products.where((m) {
+      final can = sellable(m, all, const <String, num>{});
+      return can != null && can <= m.low;
+    }).toList();
+    final noCost = products.where((m) => costOf(m, all) == null).length;
 
     // Money
     num sales = 0, profit = 0;
@@ -134,7 +142,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               color: AppColors.amber,
               title: '$toDispatch order${toDispatch == 1 ? '' : 's'} to dispatch',
               text: 'Pack and hand over before courier pickup',
-              onTap: () => open(4)),
+              onTap: () => open(3)),
         if (overdue > 0)
           AttentionRow(
               icon: Icons.history_toggle_off,
@@ -146,23 +154,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
           AttentionRow(
               icon: Icons.inventory_2_outlined,
               color: AppColors.red,
-              title: '${low.length} product${low.length == 1 ? '' : 's'} low on stock',
-              text: low.take(3).map((d) => s(d.data()['sku'])).join(', '),
-              onTap: () => open(3)),
+              title: '${low.length} SKU${low.length == 1 ? '' : 's'} low on stock',
+              text: low.take(3).map((m) => m.code).join(', '),
+              onTap: () => open(6)),
         if (noCost > 0)
           AttentionRow(
               icon: Icons.price_change_outlined,
               color: AppColors.blue,
-              title: 'Cost price missing for $noCost product${noCost == 1 ? '' : 's'}',
+              title: 'Cost price missing for $noCost SKU${noCost == 1 ? '' : 's'}',
               text: 'Add it to see real profit per piece',
-              onTap: () => open(3)),
+              onTap: () => open(6)),
         if (returnRate >= 20)
           AttentionRow(
               icon: Icons.assignment_return_outlined,
               color: AppColors.violet,
               title: 'High returns: ${returnRate.toStringAsFixed(0)}%',
               text: 'Check listing photos, size and packing',
-              onTap: () => open(4)),
+              onTap: () => open(3)),
       ];
 
       // Channel tiles
@@ -291,37 +299,37 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   fb: 2,
                 ),
                 const SizedBox(height: 26),
-                const _SectionTitle('Stock', 'Quick look at your products'),
+                const _SectionTitle('Stock', 'From your IMS master SKUs'),
                 const SizedBox(height: 10),
                 Wrap(spacing: gap, runSpacing: gap, children: [
                   StatCard(
                       width: wide ? (inner - gap * 3) / 4 : (inner - gap) / 2,
-                      label: 'Products',
+                      label: 'Master SKUs',
                       value: '${products.length}',
                       icon: Icons.inventory_2_outlined,
                       color: AppColors.primary,
-                      onTap: () => open(3)),
+                      onTap: () => open(6)),
                   StatCard(
                       width: wide ? (inner - gap * 3) / 4 : (inner - gap) / 2,
                       label: 'Low stock',
                       value: '${low.length}',
                       icon: Icons.trending_down,
                       color: low.isEmpty ? AppColors.green : AppColors.red,
-                      onTap: () => open(3)),
+                      onTap: () => open(6)),
                   StatCard(
                       width: wide ? (inner - gap * 3) / 4 : (inner - gap) / 2,
                       label: 'No cost price',
                       value: '$noCost',
                       icon: Icons.price_change_outlined,
                       color: noCost == 0 ? AppColors.green : AppColors.blue,
-                      onTap: () => open(3)),
+                      onTap: () => open(6)),
                   StatCard(
                       width: wide ? (inner - gap * 3) / 4 : (inner - gap) / 2,
                       label: 'Cancelled orders',
                       value: '${counts['Cancelled'] ?? 0}',
                       icon: Icons.block,
                       color: AppColors.muted,
-                      onTap: () => open(4)),
+                      onTap: () => open(3)),
                 ]),
               ],
             ),
@@ -364,7 +372,7 @@ class _Hero extends StatelessWidget {
           dark: true,
           icon: Icons.local_shipping_outlined,
           label: 'Dispatch',
-          onTap: () => onOpen(4)),
+          onTap: () => onOpen(3)),
       ActionPill(
           dark: true,
           icon: Icons.event_note_outlined,
@@ -374,7 +382,7 @@ class _Hero extends StatelessWidget {
           dark: true,
           icon: Icons.inventory_2_outlined,
           label: 'Stock',
-          onTap: () => onOpen(3)),
+          onTap: () => onOpen(6)),
       ActionPill(
           dark: true,
           icon: Icons.account_balance_wallet_outlined,

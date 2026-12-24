@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sellorganise/data.dart' as data;
 import 'package:sellorganise/screens/orders_screen.dart';
 import 'package:sellorganise/screens/pnl_screen.dart';
-import 'package:sellorganise/screens/products_screen.dart';
 import 'package:sellorganise/screens/tasks_screen.dart';
 import 'package:sellorganise/ui.dart';
 
@@ -16,7 +15,6 @@ void main() {
   ]) {
     for (final (coll, screen) in <(String, Widget)>[
       ('orders', const OrdersScreen()),
-      ('products', const ProductsScreen()),
       ('pnl', const PnlScreen()),
       ('tasks', const TasksScreen()),
     ]) {

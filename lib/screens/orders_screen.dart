@@ -104,9 +104,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                       child: TextField(
                         decoration: const InputDecoration(
                             prefixIcon: Icon(Icons.search),
-                            hintText: 'Search order ID or SKU',
-                            isDense: true,
-                            border: OutlineInputBorder()),
+                            hintText: 'Search order ID or SKU'),
                         onChanged: (v) =>
                             setState(() => _search = v.trim().toLowerCase()),
                       ),

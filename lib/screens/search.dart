@@ -4,12 +4,12 @@ import '../data.dart';
 import '../ui.dart';
 
 /// Search across tasks, products and orders. [go] opens a tab:
-/// 1 Tasks, 3 Products, 4 Orders.
+/// 1 Tasks, 3 Orders, 6 IMS.
 Future<void> openGlobalSearch(
     BuildContext context, ValueChanged<int> go) async {
   final results = await Future.wait([
     col('tasks').get(),
-    col('products').get(),
+    col('masterSkus').get(),
     col('orders').get(),
   ]);
   if (!context.mounted) return;
@@ -19,11 +19,10 @@ Future<void> openGlobalSearch(
       (1, Icons.task_alt_outlined, s(d.data()['title']),
           'Task · ${s(d.data()['account'])}'),
     for (final d in results[1].docs)
-      (3, Icons.inventory_2_outlined,
-          '${s(d.data()['sku'])}  ${s(d.data()['name'])}',
-          'Product · ${s(d.data()['account'])}'),
+      (6, Icons.inventory_2_outlined,
+          '${d.id}  ${s(d.data()['name'])}', 'Master SKU'),
     for (final d in results[2].docs)
-      (4, Icons.local_shipping_outlined, s(d.data()['orderId']),
+      (3, Icons.local_shipping_outlined, s(d.data()['orderId']),
           'Order · ${s(d.data()['account'])} · ${s(d.data()['status'])}'),
   ];
 

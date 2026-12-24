@@ -299,16 +299,14 @@ class _SideMenu extends StatelessWidget {
                         padding: const EdgeInsets.fromLTRB(40, 9, 8, 9),
                         width: double.infinity,
                         decoration: BoxDecoration(
-                          color: x == page
-                              ? Colors.white.withValues(alpha: 0.13)
-                              : null,
+                          gradient: x == page ? AppColors.brand : null,
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(x,
                             style: TextStyle(
                                 fontSize: 13.5,
                                 color: x == page
-                                    ? Colors.white
+                                    ? AppColors.ink
                                     : Colors.white70,
                                 fontWeight: x == page
                                     ? FontWeight.w700
