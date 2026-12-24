@@ -229,4 +229,16 @@ void main() {
     expect((await data.col('orders').get()).docs.first['account'], 'Amazon (X)');
     expect((await data.col('accounts').get()).docs.first['name'], 'Amazon (X)');
   });
+
+  test('old account names are replaced and duplicates merged', () async {
+    data.db = FakeFirebaseFirestore();
+    for (final a in ['Flipkart (Storeplexs)', 'storeplexs fk']) {
+      await data.col('accounts').add({'name': a});
+    }
+    await data.col('orders').add({'account': 'storeplexs fk'});
+    await data.fixAccountNames();
+    expect((await data.col('accounts').get()).docs.length, 1);
+    expect((await data.col('orders').get()).docs.first['account'],
+        'Flipkart (Storeplexs)');
+  });
 }

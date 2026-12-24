@@ -24,10 +24,10 @@ const List<String> orderStatuses = [
 ];
 
 const List<String> defaultAccounts = [
-  'Flipkart (old account)',
+  'Flipkart (Storeplexs)',
   'Flipkart (BalakBazaar)',
-  'Amazon (old account)',
-  'Amazon (new account)',
+  'Amazon (STOREPLEXS)',
+  'Amazon (BALAK BAZAAR)',
   'Meesho (BALAK BAZAAR)',
   'Meesho (STOREPLEXS)',
   'Etsy (preciousinlay)',
@@ -89,13 +89,34 @@ Future<void> renameAccount(String from, String to) async {
   for (final name in ['orders', 'listingMap', 'pnl', 'tasks', 'accounts']) {
     final field = name == 'accounts' ? 'name' : 'account';
     final docs = (await col(name).where(field, isEqualTo: from).get()).docs;
+    final merge = name == 'accounts' &&
+        (await col(name).where(field, isEqualTo: to).get()).docs.isNotEmpty;
     for (var i = 0; i < docs.length; i += 400) {
       final b = db.batch();
       for (final d in docs.skip(i).take(400)) {
-        b.update(d.reference, {field: to});
+        // Two accounts becoming one must not leave the name twice.
+        merge ? b.delete(d.reference) : b.update(d.reference, {field: to});
       }
       await b.commit();
     }
+  }
+}
+
+/// Early account names, and what each is really called.
+const accountRenames = {
+  'Flipkart (old account)': 'Flipkart (Storeplexs)',
+  'storeplexs fk': 'Flipkart (Storeplexs)',
+  'BalakBazaar fk': 'Flipkart (BalakBazaar)',
+  'Amazon (old account)': 'Amazon (STOREPLEXS)',
+  'Amazon (new account)': 'Amazon (BALAK BAZAAR)',
+};
+
+Future<void> fixAccountNames() async {
+  final names = {
+    for (final d in (await col('accounts').get()).docs) s(d.data()['name'])
+  };
+  for (final e in accountRenames.entries) {
+    if (names.contains(e.key)) await renameAccount(e.key, e.value);
   }
 }
 
@@ -111,6 +132,7 @@ num profitOf(Map<String, dynamic> e) =>
 
 /// First-time data: accounts, the 7-day plan, known results.
 Future<void> seedIfEmpty() async {
+  await fixAccountNames();
   final acc = await col('accounts').limit(1).get();
   if (acc.docs.isEmpty) {
     final b = db.batch();
@@ -183,11 +205,11 @@ const List<List<String?>> _seedTasks = [
   ['Post 1 reel or post on Instagram', 'Shopify (Dreamora Crafts)', null, 'Medium', 'dreamoracraftsofficial'],
   ['List cycle locks: single and Pack of 2', 'Flipkart (BalakBazaar)', '2026-12-16', 'High', "SKU starts with BB-. Don't write 'Buy 1 Get 1'"],
   ['Copy best-selling grill listings to this account', 'Flipkart (BalakBazaar)', '2026-12-16', 'High', 'New wording, price ₹10 below old account'],
-  ['Check grill listings: ratings, stock, free offers', 'Flipkart (old account)', '2026-12-16', 'Medium', null],
-  ['Use trademark application to raise brand complaint', 'Flipkart (old account)', '2026-12-17', 'High', 'Remove other seller from grill listing (Flipkart + Amazon)'],
+  ['Check grill listings: ratings, stock, free offers', 'Flipkart (Storeplexs)', '2026-12-16', 'Medium', null],
+  ['Use trademark application to raise brand complaint', 'Flipkart (Storeplexs)', '2026-12-17', 'High', 'Remove other seller from grill listing (Flipkart + Amazon)'],
   ['List grill and cycle locks', 'Meesho (BALAK BAZAAR)', '2026-12-17', 'High', null],
   ['Get quotes for a real stainless steel grill', allAccounts, '2026-12-17', 'Medium', null],
-  ['List best-selling grill', 'Amazon (new account)', '2026-12-18', 'High', 'Price to be decided'],
+  ['List best-selling grill', 'Amazon (BALAK BAZAAR)', '2026-12-18', 'High', 'Price to be decided'],
   ['Apply for Flipkart Minutes, Amazon Now and Blinkit (Delhi)', allAccounts, '2026-12-18', 'High', 'Prem Vihar GST address'],
   ['Follow up on Meesho API ticket', 'Meesho (BALAK BAZAAR)', '2026-12-18', 'Low', null],
   ['Check cable lock listings: stock, returns, reviews', 'Meesho (STOREPLEXS)', '2026-12-19', 'Medium', 'SKU starts with SP-'],
@@ -195,6 +217,6 @@ const List<List<String?>> _seedTasks = [
   ['Change Pinterest pin links to preciousinlay.etsy.com', 'Etsy (preciousinlay)', '2026-12-20', 'Medium', null],
   ['Connect Razorpay, check policies, place a test order', 'Shopify (Dreamora Crafts)', '2026-12-21', 'High', null],
   ['Move Etsy inlay listings to Shopify', 'Shopify (Dreamora Crafts)', '2026-12-21', 'Medium', null],
-  ['Check listing health, fix inactive listings', 'Amazon (old account)', '2026-12-21', 'Medium', null],
+  ['Check listing health, fix inactive listings', 'Amazon (STOREPLEXS)', '2026-12-21', 'Medium', null],
   ["Check week's sales per account and plan next week", allAccounts, '2026-12-22', 'High', null],
 ];
