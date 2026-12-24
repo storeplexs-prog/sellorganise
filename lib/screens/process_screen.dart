@@ -6,6 +6,7 @@ import '../ims/files.dart';
 import '../ims/logic.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'ops_board.dart';
 import 'tasks_screen.dart' show AccountFilter;
 
 /// SKU -> total pieces to pick, biggest first.
@@ -22,7 +23,10 @@ List<(String, num, int)> pickList(Iterable<Map<String, dynamic>> orders) {
 
 /// Orders waiting to be packed or handed over, oldest first.
 class ProcessScreen extends StatefulWidget {
-  const ProcessScreen({super.key});
+  const ProcessScreen({super.key, this.initial = 0});
+
+  /// Stage to open first.
+  final int initial;
 
   @override
   State<ProcessScreen> createState() => _ProcessScreenState();
@@ -33,6 +37,15 @@ class _ProcessScreenState extends State<ProcessScreen> {
   final _picked = <String>{};
   Map<String, Msku> _masters = const {};
   Map<String, String> _links = const {};
+  final _code = TextEditingController();
+  final _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _code.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -70,17 +83,51 @@ class _ProcessScreenState extends State<ProcessScreen> {
     return have < n(o['qty']) ? 'Only $have in stock' : 'In stock: $have';
   }
 
+  /// What moves an order from [stage] to the next one.
+  (String, Map<String, dynamic>)? _next(String stage) => switch (stage) {
+        'New' => ('Mark picked', {'picked': true}),
+        'Picked' => ('Mark packed', {'status': 'Ready to ship'}),
+        'Ready to ship' => ('Add to manifest', {'manifest': today()}),
+        'Manifest' => ('Mark dispatched', {'status': 'Shipped'}),
+        _ => null,
+      };
+
+  /// Scan or type an order ID to pack it.
+  Future<void> _scan(List<Doc> mine, String code) async {
+    final k = code.trim().toLowerCase();
+    if (k.isEmpty) return;
+    final hit = [
+      for (final d in mine)
+        if (s(d.data()['orderId']).toLowerCase() == k &&
+            s(d.data()['status']) == 'Pending')
+          d
+    ];
+    if (hit.isEmpty) {
+      toast(context, 'No order waiting to be packed with ID $code');
+      return;
+    }
+    await writeMany(hit.map((d) => d.reference), {'status': 'Ready to ship'});
+    if (mounted) {
+      toast(context, 'Packed: ${[for (final d in hit) s(d.data()['sku'])].join(', ')}');
+    }
+  }
+
   @override
   Widget build(BuildContext context) => AccountsBuilder(
         builder: (context, accounts) => DefaultTabController(
-          length: 2,
+          length: stages.length,
+          initialIndex: widget.initial,
           child: Scaffold(
             appBar: AppBar(
               title: const Text('Process orders'),
-              bottom: const TabBar(tabs: [Tab(text: 'To pack'), Tab(text: 'To hand over')]),
+              bottom: TabBar(
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  tabs: [for (final st in stages) Tab(text: st)]),
             ),
             body: QueryList(
-              query: col('orders').where('status', whereIn: ['Pending', 'Ready to ship']),
+              query: col('orders')
+                  .where('status', whereIn: ['Pending', 'Ready to ship', 'Shipped']),
               builder: (context, docs) {
                 final mine = [
                   for (final d in docs)
@@ -89,13 +136,30 @@ class _ProcessScreenState extends State<ProcessScreen> {
                 return Column(children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-                    child: AccountFilter(
-                        accounts: accounts,
-                        value: _account,
-                        onChanged: (v) => setState(() {
-                              _account = v;
-                              _picked.clear();
-                            })),
+                    child: Wrap(spacing: 8, runSpacing: 8, children: [
+                      AccountFilter(
+                          accounts: accounts,
+                          value: _account,
+                          onChanged: (v) => setState(() {
+                                _account = v;
+                                _picked.clear();
+                              })),
+                      SizedBox(
+                        width: 260,
+                        child: TextField(
+                          controller: _code,
+                          focusNode: _focus,
+                          decoration: const InputDecoration(
+                              prefixIcon: Icon(Icons.qr_code_scanner),
+                              hintText: 'Scan or type order ID to pack'),
+                          onSubmitted: (v) async {
+                            _code.clear();
+                            _focus.requestFocus();
+                            await _scan(mine, v);
+                          },
+                        ),
+                      ),
+                    ]),
                   ),
                   const Padding(
                     padding: EdgeInsets.symmetric(horizontal: 16),
@@ -105,10 +169,8 @@ class _ProcessScreenState extends State<ProcessScreen> {
                   ),
                   const SizedBox(height: 8),
                   Expanded(
-                    child: TabBarView(children: [
-                      _list(mine, 'Pending', 'Mark packed', 'Ready to ship'),
-                      _list(mine, 'Ready to ship', 'Mark shipped', 'Shipped'),
-                    ]),
+                    child: TabBarView(
+                        children: [for (final st in stages) _list(mine, st)]),
                   ),
                 ]);
               },
@@ -117,9 +179,10 @@ class _ProcessScreenState extends State<ProcessScreen> {
         ),
       );
 
-  Widget _list(List<Doc> all, String status, String action, String next) {
-    final list = [for (final d in all) if (s(d.data()['status']) == status) d];
-    if (list.isEmpty) return const Center(child: Text('Nothing waiting.'));
+  Widget _list(List<Doc> all, String stage) {
+    final list = [for (final d in all) if (stageOf(d.data()) == stage) d];
+    if (list.isEmpty) return const Center(child: Text('Nothing here.'));
+    final next = _next(stage);
     return ListView(padding: const EdgeInsets.only(bottom: 32), children: [
       BulkBar<Doc>(
         rows: list,
@@ -127,10 +190,11 @@ class _ProcessScreenState extends State<ProcessScreen> {
         picked: _picked,
         onChanged: () => setState(() {}),
         actions: [
-          BulkAction(action, Icons.check, (r) async {
-            await writeMany(r.map((d) => d.reference), {'status': next});
-            return true;
-          }),
+          if (next != null)
+            BulkAction(next.$1, Icons.check, (r) async {
+              await writeMany(r.map((d) => d.reference), next.$2);
+              return true;
+            }),
           BulkAction('Pick list', Icons.download, (r) async {
             await giveSheet(context, 'pick-list-${today()}.xlsx', [
               ['SKU', 'Pieces', 'Orders'],
@@ -139,26 +203,46 @@ class _ProcessScreenState extends State<ProcessScreen> {
             ]);
             return false;
           }),
+          BulkAction('Manifest sheet', Icons.assignment_outlined, (r) async {
+            await giveSheet(context, 'manifest-${today()}.xlsx', [
+              ['#', 'Order ID', 'Account', 'SKU', 'Qty', 'Courier signature'],
+              for (final (i, d) in r.indexed)
+                [
+                  i + 1,
+                  d.data()['orderId'],
+                  d.data()['account'],
+                  d.data()['sku'],
+                  d.data()['qty'],
+                  '',
+                ],
+            ]);
+            return false;
+          }),
         ],
       ),
-      for (final d in list)
-        Pickable(
+      for (final (i, d) in list.indexed)
+        Appear(
           key: ValueKey(d.id),
-          id: d.id,
-          picked: _picked,
-          onChanged: () => setState(() {}),
-          child: Card(
-            margin: const EdgeInsets.fromLTRB(4, 4, 16, 4),
-            child: ListTile(
-              title: Text('${s(d.data()['sku'])} × ${n(d.data()['qty']).toStringAsFixed(0)}'),
-              subtitle: Text([
-                s(d.data()['orderId']),
-                s(d.data()['account']),
-                _stock(d.data()),
-              ].join(' · ')),
-              trailing: TextButton(
-                  onPressed: () => d.reference.update({'status': next}),
-                  child: Text(action)),
+          order: i,
+          child: Pickable(
+            id: d.id,
+            picked: _picked,
+            onChanged: () => setState(() {}),
+            child: Card(
+              margin: const EdgeInsets.fromLTRB(4, 4, 16, 4),
+              child: ListTile(
+                title: Text('${s(d.data()['sku'])} × ${n(d.data()['qty']).toStringAsFixed(0)}'),
+                subtitle: Text([
+                  s(d.data()['orderId']),
+                  s(d.data()['account']),
+                  if (next != null) _stock(d.data()),
+                ].join(' · ')),
+                trailing: next == null
+                    ? null
+                    : TextButton(
+                        onPressed: () => d.reference.update(next.$2),
+                        child: Text(next.$1)),
+              ),
             ),
           ),
         ),

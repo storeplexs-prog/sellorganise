@@ -10,6 +10,7 @@ import '../ui.dart';
 import '../widgets.dart';
 import 'tasks_screen.dart' show taskDone;
 import '../auto.dart';
+import 'ops_board.dart';
 
 /// "Today": hero summary, attention list, channels, plan and sales.
 class DashboardScreen extends StatefulWidget {
@@ -210,6 +211,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   onOpen: open,
                   wide: wide,
                 )),
+                const SizedBox(height: gap),
+                Appear(
+                    order: 1,
+                    child: OpsBoard(
+                        orders: [for (final d in _get('orders')) d.data()])),
                 const SizedBox(height: gap),
                 Appear(order: 2, child: twoCols(
                   AppCard(

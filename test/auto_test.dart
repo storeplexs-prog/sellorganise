@@ -7,6 +7,7 @@ import 'package:sellorganise/ims/order_logic.dart';
 import 'package:sellorganise/import_orders.dart';
 import 'package:sellorganise/trash.dart';
 import 'package:sellorganise/screens/process_screen.dart' show pickList;
+import 'package:sellorganise/screens/ops_board.dart' show stageOf, dayTotals;
 
 void main() {
   setUp(() => data.db = FakeFirebaseFirestore());
@@ -69,5 +70,16 @@ void main() {
       {'sku': 'B', 'qty': 5},
       {'sku': 'A', 'qty': 2},
     ]), [('B', 5, 1), ('A', 3, 2)]);
+  });
+
+  test('order stages and day totals', () {
+    expect(stageOf({'status': 'Pending'}), 'New');
+    expect(stageOf({'status': 'Pending', 'picked': true}), 'Picked');
+    expect(stageOf({'status': 'Ready to ship', 'manifest': '2026-12-25'}), 'Manifest');
+    expect(stageOf({'status': 'Delivered'}), null);
+    expect(dayTotals([
+      {'date': 'd', 'amount': 100, 'status': 'Pending'},
+      {'date': 'd', 'amount': 50, 'status': 'Cancelled'},
+    ], 'd'), (1, 100));
   });
 }
