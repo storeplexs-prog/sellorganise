@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../team.dart';
 import '../../ui.dart';
 import '../batch_page.dart';
 import '../dispatch_page.dart';
@@ -47,6 +48,26 @@ const phoneTools = <(String, List<(String, IconData, Color)>)>[
     ('Reports Dashboard', Icons.pie_chart_outline, AppColors.violet),
   ]),
 ];
+
+/// Which part of the app a tool belongs to.
+String partOf(String tool) => switch (tool) {
+      'Panel Reports' || 'Stock Files' => 'Upload',
+      'Channel Returns' || 'Putaway' => 'Returns',
+      'Order Reports' || 'Reports Dashboard' => 'Reports',
+      'Products' || 'Bundles' || 'Link Channel SKUs' || 'Product Category' =>
+        'Products',
+      'All Orders' ||
+      'Shipments' ||
+      'Auto Processor' ||
+      'Picklists' ||
+      'Manifests' ||
+      'Dispatch Check' ||
+      'Saved Labels' =>
+        'Orders',
+      _ => 'Inventory',
+    };
+
+bool canSeeTool(String tool) => canSee(partOf(tool));
 
 /// The tools on the phone's first screen.
 const phoneShortcuts = [

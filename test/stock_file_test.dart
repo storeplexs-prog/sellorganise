@@ -16,7 +16,8 @@ void main() {
         qty);
     final rows = readSheet(f.bytes);
     expect(f.platform, 'Flipkart');
-    expect((f.filled, f.skipped), (1, ['other']));
+    expect(f.filled, 1);
+    expect(f.skipped, ['other']);
     expect(rows[1][3], '7');
     expect(rows[2][3], '5');
   });
@@ -31,7 +32,8 @@ void main() {
         ]),
         qty);
     final rows = readSheet(f.bytes);
-    expect((f.platform, f.filled, f.skipped), ('Meesho', 1, ['other']));
+    expect((f.platform, f.filled), ('Meesho', 1));
+    expect(f.skipped, ['other']);
     expect(rows[2], ['1', 'lock', '100', '7']);
     expect(rows[3].length, 3);
   });
@@ -50,7 +52,8 @@ void main() {
         qty,
         amazonSkus: ['grill & jali', 'unknown']);
     final rows = readSheet(f.bytes);
-    expect((f.platform, f.filled, f.skipped), ('Amazon', 1, ['unknown']));
+    expect((f.platform, f.filled), ('Amazon', 1));
+    expect(f.skipped, ['unknown']);
     expect(rows[2].first, 'ABC123');
     expect(rows[3],
         ['grill & jali', 'Fulfillment by Merchant (Default)', '3']);

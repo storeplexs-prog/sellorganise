@@ -164,8 +164,12 @@ class _MobileShellState extends State<MobileShell> {
                   ]),
             ),
             const SizedBox(height: 12),
-            const AppCard(
-                title: 'Quick tools', child: ToolGrid(phoneShortcuts)),
+            AppCard(
+                title: 'Quick tools',
+                child: ToolGrid([
+                  for (final t in phoneShortcuts)
+                    if (canSeeTool(t)) t
+                ])),
             const SizedBox(height: 16),
             const Padding(
               padding: EdgeInsets.fromLTRB(4, 0, 4, 10),
@@ -275,10 +279,16 @@ class _MobileShellState extends State<MobileShell> {
       ]);
 
   Widget _moreTab() => ListView(padding: const EdgeInsets.all(12), children: [
-        for (final (group, tools) in phoneTools) ...[
-          AppCard(title: group, child: ToolGrid([for (final t in tools) t.$1])),
-          const SizedBox(height: 10),
-        ],
+        for (final (group, tools) in phoneTools)
+          if (tools.any((t) => canSeeTool(t.$1))) ...[
+            AppCard(
+                title: group,
+                child: ToolGrid([
+                  for (final t in tools)
+                    if (canSeeTool(t.$1)) t.$1
+                ])),
+            const SizedBox(height: 10),
+          ],
         Card(
           child: Column(children: [
             if (me?.isAdmin == true)

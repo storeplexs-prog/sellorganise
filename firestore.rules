@@ -10,6 +10,12 @@ service cloud.firestore {
     function me() { return get(/databases/$(database)/documents/members/$(request.auth.token.email)).data; }
     function member() { return owner() || (verified() && exists(/databases/$(database)/documents/members/$(request.auth.token.email)) && me().active == true); }
     function admin() { return owner() || (member() && me().role == 'Admin'); }
+    // Orders and buyer details are only for people given an order part.
+    // Same list as orderParts in lib/team.dart.
+    function seesOrders() {
+      return admin() || (member() && (!('parts' in me())
+        || me().parts.hasAny(['Orders', 'Returns', 'Upload', 'Reports'])));
+    }
     match /otp/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
       allow write: if false;
@@ -19,7 +25,8 @@ service cloud.firestore {
       allow write: if admin();
     }
     match /{coll}/{id} {
-      allow read, write: if coll != 'members' && coll != 'otp' && member();
+      allow read, write: if coll != 'members' && coll != 'otp' && member()
+        && (!(coll in ['orders', 'labels', 'trash', 'pnl']) || seesOrders());
     }
   }
 }

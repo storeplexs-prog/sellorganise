@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../team.dart' show seesOrders;
 import '../../data.dart';
 import '../../ims/files.dart';
 import '../../ims/logic.dart';
@@ -14,7 +15,8 @@ import '../../bulk.dart';
 Future<List<LinkRow>> findUnlinked(ImsData d) async {
   final known = {for (final l in d.links) '${l.account}|${l.sku}'.toLowerCase()};
   final snaps = await Future.wait([
-    col('orders').orderBy('date', descending: true).limit(500).get(),
+    if (seesOrders)
+      col('orders').orderBy('date', descending: true).limit(500).get(),
     col('products').get(),
   ]);
   final out = <LinkRow>[];
