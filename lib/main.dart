@@ -99,8 +99,9 @@ class _FreshTokenState extends State<_FreshToken> {
           return NewPasswordScreen(
               onDone: () => setState(() => _ready = _refresh()));
         }
-        // The phone has its own, smaller app.
-        return !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+        // Phones (the Android app, or a phone's browser) get the phone app.
+        return defaultTargetPlatform == TargetPlatform.android ||
+                defaultTargetPlatform == TargetPlatform.iOS
             ? const MobileShell()
             : const HomeShell();
       },

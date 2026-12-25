@@ -60,6 +60,8 @@ if [ -f web/manifest.json ]; then
 fi
 if [ -f web/index.html ]; then
   sed -i.bak 's#<title>[^<]*</title>#<title>SellOrganise</title>#' web/index.html
+  # Something to see while the app downloads, instead of a blank page.
+  sed -i.bak 's|<body>|<body><div id="so-load" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#F7F5F0;color:#121116;font:600 20px sans-serif">SellOrganise is opening...</div><script>addEventListener("flutter-first-frame",function(){var e=document.getElementById("so-load");if(e)e.remove()})</script>|' web/index.html
   rm -f web/index.html.bak
 fi
 echo "prepare done"
