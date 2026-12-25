@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 
 import 'ui.dart';
 import 'update/installer.dart';
@@ -99,11 +100,12 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         if (mounted) setState(() => _progress = p);
       });
       if (mounted) Navigator.pop(context);
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         setState(() {
           _progress = null;
-          _error = 'Could not update: $e';
+          _error =
+              'The download did not finish. Check your internet and try again.';
         });
       }
     }
@@ -177,6 +179,12 @@ class _UpdateDialogState extends State<_UpdateDialog> {
                                 child: const Text('Update now',
                                     style: TextStyle(fontSize: 16))),
                           ),
+                          if (_error != null)
+                            OutlinedButton(
+                                onPressed: () => launchUrl(
+                                    Uri.parse(widget.url),
+                                    mode: LaunchMode.externalApplication),
+                                child: const Text('Download in browser')),
                           TextButton(
                               onPressed: () => Navigator.pop(context),
                               child: const Text('Later')),
