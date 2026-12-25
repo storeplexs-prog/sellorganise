@@ -308,7 +308,7 @@ class _StockDialogState extends State<_StockDialog> {
     await _doc.set({'on': _on, 'skus': _all ? '' : _skus.text.trim()});
     if (!mounted) return;
     toast(context,
-        _on ? 'Saved. Stock is sent within 15 minutes.' : 'Stock update is off.');
+        _on ? 'Saved. Stock is sent within 5 minutes.' : 'Stock update is off.');
     Navigator.pop(context);
   }
 

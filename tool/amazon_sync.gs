@@ -281,14 +281,24 @@ function azSetQty_(token, sellerId, sku, qty) {
   return 'updated';
 }
 
-/** Runs at most every 15 minutes for one account. */
+/** Name of the newest document, a one-read way to see that something changed. */
+function azNewest_(collection, field) {
+  const res = fkDb_(FK_DOCS + ':runQuery', 'post', { structuredQuery: {
+    from: [{ collectionId: collection }],
+    orderBy: [{ field: { fieldPath: field }, direction: 'DESCENDING' }],
+    limit: 1,
+  } });
+  return res[0] && res[0].document ? res[0].document.name : '';
+}
+
+/** Runs on every sync, but reads all the stock only after a change, or hourly. */
 function azStockAccount_(c, started) {
   const cache = CacheService.getScriptCache();
   try {
-    if (cache.get('azStockRan' + c.key)) return;
     const set = azStockSetting_(c.account);
     if (!set) return;
-    cache.put('azStockRan' + c.key, '1', 840);
+    const stamp = [set.skus || '', azNewest_('stockMoves', 'at'), azNewest_('orders', 'createdAt')].join('|');
+    if (cache.get('azStamp' + c.key) === stamp) return;
     const wanted = String(set.skus || '').split(/[\n,]+/).map(function (x) {
       return x.trim().toLowerCase();
     }).filter(String);
@@ -304,9 +314,9 @@ function azStockAccount_(c, started) {
       azQuery_('orders', ['createdAt', 'GREATER_THAN', new Date(Date.now() - 30 * 864e5)]),
       links);
     const token = azToken_(c);
-    let updated = 0, noStock = 0, fba = 0, failed = 0, why = '';
+    let updated = 0, noStock = 0, fba = 0, failed = 0, why = '', done = true;
     for (let i = 0; i < mine.length; i++) {
-      if (Date.now() - started > 5 * 60000) break; // the rest next time
+      if (Date.now() - started > 5 * 60000) { done = false; break; } // the rest next time
       const sku = String(mine[i].sku);
       const qty = sellable(mine[i].master);
       if (qty === null) { noStock++; continue; }
@@ -328,6 +338,7 @@ function azStockAccount_(c, started) {
     if (fba) note += ', ' + fba + ' FBA skipped';
     if (failed) note += ', ' + failed + ' failed (' + why + ')';
     azStockNote_(c.account, note);
+    if (done && !failed) cache.put('azStamp' + c.key, stamp, 3600);
   } catch (e) {
     console.error(c.account + ' stock: ' + e.message);
     azStockNote_(c.account, 'Stock update failed: ' + e.message);
