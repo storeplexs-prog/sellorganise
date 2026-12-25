@@ -186,7 +186,13 @@ Future<Map<String, Object>> labelMasters() async {
   for (final d in (await col('masterSkus').get()).docs) {
     final m = d.data();
     final text = s(m['contents']).isNotEmpty ? s(m['contents']) : s(m['name']);
-    masters[d.id] = [text, n(m['locks']), n(m['lights']), labelItems(d.id, m)];
+    masters[d.id] = [
+      text,
+      n(m['locks']),
+      n(m['lights']),
+      labelItems(d.id, m),
+      Msku.fromMap(d.id, m).parts,
+    ];
   }
   final of = <String, String>{};
   for (final d in (await col('listingMap').get()).docs) {

@@ -151,9 +151,20 @@ async function inkBox(pg, vp, bottom) {
         if (d[i] + d[i + 1] + d[i + 2] < 690) { if (x < x0) x0 = x; if (x > x1) x1 = x; } }
     }
   }
+  // The tallest empty band inside the label (border lines may cross it).
+  const L = Math.max(0, x0 - 5), T = Math.max(0, y0 - 5), R = Math.min(c.width, x1 + 6), B = Math.min(h, y1 + 6);
+  let gap = null, from = -1;
+  for (let y = y0 + 1; y <= y1; y++) {
+    let ink = 0;
+    for (let x = x0; x <= x1; x++) { const i = (y * c.width + x) * 4; if (d[i] + d[i + 1] + d[i + 2] < 690) ink++; }
+    if (ink <= (x1 - x0) * 0.012) { if (from < 0) from = y; continue; }
+    // At least 11 points high, so the text is easy to read.
+    if (from >= 0 && y - from >= 22 && (!gap || y - from > gap.px)) gap = { px: y - from, top: (from - T) / (B - T), bottom: (y - T) / (B - T) };
+    from = -1;
+  }
   const a = vp.convertToPdfPoint(Math.max(0, x0 - 5), Math.max(0, y0 - 5));
   const b = vp.convertToPdfPoint(Math.min(c.width, x1 + 6), Math.min(h, y1 + 6));
-  return { left: Math.min(a[0], b[0]), right: Math.max(a[0], b[0]), bottom: Math.min(a[1], b[1]), top: Math.max(a[1], b[1]) };
+  return { left: Math.min(a[0], b[0]), right: Math.max(a[0], b[0]), bottom: Math.min(a[1], b[1]), top: Math.max(a[1], b[1]), gap };
 }
 function textLines(its) {
   const lines = [];
@@ -324,7 +335,16 @@ async function buildGroupPdf(PDFLib, pages, size) {
     const to = size === "a4" ? "a4-one" : size;
     let [PW, FULL] = SIZES[to];
     if (to !== "a4-one" && W > H) [PW, FULL] = [FULL, PW];
-    const lines = wrapLines(text, font, 6, PW - 8);
+    // Amazon leaves empty space on its label: write there, in bigger letters.
+    let inside = null;
+    if (p.pf === "amazon" && b.gap && text.length) {
+      const guess = Math.min(PW / W, FULL / H), room = (b.gap.bottom - b.gap.top) * H * guess - 4;
+      for (let fs = 11; fs >= 7 && !inside; fs--) {
+        const t = wrapLines(text, font, fs, W * guess - 16);
+        if (t.length * fs * 1.15 <= room) inside = { t, fs };
+      }
+    }
+    const lines = inside ? [] : wrapLines(text, font, 6, PW - 8);
     const strip = lines.length ? lines.length * 6 * 1.15 + 4 : 0;
     const PH = FULL - strip;
     const emb = await out.embedPage(src, b);
@@ -334,6 +354,13 @@ async function buildGroupPdf(PDFLib, pages, size) {
     page.drawPage(emb, {
       x: ox + (turn === 180 || turn === 270 ? W * s : 0), y: oy + (turn === 90 || turn === 180 ? H * s : 0),
       xScale: s, yScale: s, rotate: PDFLib.degrees((360 - turn) % 360) });
+    if (inside) {
+      const { t, fs } = inside;
+      const middle = oy + H * s * (1 - (b.gap.top + b.gap.bottom) / 2);
+      const first = middle + (t.length - 1) * fs * 1.15 / 2 - fs * 0.35;
+      t.forEach((line, i) => page.drawText(line, {
+        x: Math.max(4, (PW - font.widthOfTextAtSize(line, fs)) / 2), y: first - i * fs * 1.15, size: fs, font }));
+    }
   }
   return out.save();
 }
@@ -342,7 +369,7 @@ async function buildGroupPdf(PDFLib, pages, size) {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-let files=[],groups=[],zipBlob=null,zipName="Labels Sorted.zip",packing={rows:[],o:0,l:0,t:0};
+let files=[],groups=[],zipBlob=null,zipName="Labels Sorted.zip",packing={rows:[],o:0,all:{}};
 const setFiles=fl=>{files=[...fl].filter(f=>/pdf$/i.test(f.name)||f.type==="application/pdf");
  $("files").textContent=files.length?files.map(f=>f.name).join(", "):"No PDF chosen";$("run").disabled=!files.length};
 $("seg").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;e.preventDefault();
@@ -395,7 +422,7 @@ $("run").addEventListener("click",async()=>{
    g.bytes=await buildGroupPdf(PDFLib,g.p,size);zip.file(fname(g),g.bytes);const m=mskuOf(g.p[0].skus[0])===g.s?g.s:"";csv.push([g.s,g.c,g.p.length,[...new Set(g.p.flatMap(p=>p.skus))].join(" + "),(MASTERS[m]||[""])[0]])}
   const n=groups.reduce((a,g)=>a+g.p.length,0);csv.push(["TOTAL","",n,"",""]);
   packing=packList(groups);
-  zip.file("packing-list.csv",[["Master SKU","Contents","Orders","Locks to pack","Lights to pack"]].concat(packing.rows.map(r=>[r.m,r.c,r.o,r.l,r.t])).concat([["TOTAL","",packing.o,packing.l,packing.t]]).map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n"));
+  zip.file("packing-list.csv",[["Master SKU","Contents","Orders","Pieces to pack"]].concat(packing.rows.map(r=>[r.m,r.c,r.o,pieces(r.items)])).concat([["TOTAL","",packing.o,pieces(packing.all)]]).map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n"));
   zip.file("summary.csv",csv.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n"));
   const seen=[...new Set(pages.map(p=>PLATFORMS[p.pf]))];
   zipName=(seen.length===1?seen[0]+" ":"")+"Labels Sorted.zip";
@@ -415,15 +442,23 @@ $("run").addEventListener("click",async()=>{
 // What the app says wins; built-in lock and light counts stay if the app has none.
 window.soMasters=m=>{Object.assign(MASTER_OF,m.of||{});
  for(const [k,v] of Object.entries(m.masters||{})){const old=MASTERS[k];
-  MASTERS[k]=old&&!v[1]&&!v[2]?[v[3]||old[0],old[1],old[2],v[3]||old[0]]:v}};
+  MASTERS[k]=old&&!v[1]&&!v[2]?[v[3]||old[0],old[1],old[2],v[3]||old[0],v[4]||old[4]]:v}};
 window.addEventListener("message",e=>{if(e.origin!==location.origin||typeof e.data!=="string")return;
  try{const m=JSON.parse(e.data);if(m.so==="masters")window.soMasters(m)}catch(x){}});
 
-function packList(gs){const by={};
- gs.forEach(g=>{const m=g.s!=="MULTI SKU"&&mskuOf(g.p[0].skus[0])===g.s?g.s:"Not mapped";const x=by[m]||(by[m]={m,c:(MASTERS[m]||["Add this SKU to the master list"])[0],o:0,l:0,t:0});
-  const mm=MASTERS[m]||[0,0,0];x.o+=g.p.length;x.l+=g.p.length*mm[1];x.t+=g.p.length*mm[2]});
- const rows=Object.values(by).sort((a,b)=>a.m.localeCompare(b.m));
- return {rows,o:rows.reduce((a,r)=>a+r.o,0),l:rows.reduce((a,r)=>a+r.l,0),t:rows.reduce((a,r)=>a+r.t,0)}}
+// Orders for each master SKU, and the pieces to take off the shelf. A bundle
+// is opened into its items.
+function packList(gs){const by={},all={};let o=0;
+ const add=(to,k,q)=>to[k]=(to[k]||0)+q;
+ gs.forEach(g=>g.p.forEach(p=>{o++;
+  const ms=[...new Set(p.skus.map(s=>mskuOf(s)||"Not mapped"))];
+  const m=ms.length>1?"MULTI SKU":ms[0];
+  const x=by[m]||(by[m]={m,c:m==="Not mapped"?"Add this SKU to the master list":(MASTERS[m]||[""])[0],o:0,items:{}});x.o++;
+  ms.forEach(k=>{if(k==="Not mapped")return;const q=ms.length===1?p.qty||1:1;
+   const parts=Object.entries((MASTERS[k]||[])[4]||{});
+   (parts.length?parts:[[k,1]]).forEach(([i,n])=>{add(x.items,i,n*q);add(all,i,n*q)})})}));
+ return {rows:Object.values(by).sort((a,b)=>a.m.localeCompare(b.m)),o,all}}
+const pieces=items=>Object.entries(items).map(([k,v])=>`${v} x ${k}`).join(" + ");
 function render(n){
  $("tot").textContent=n;
  const byC={};groups.forEach(g=>byC[g.c]=(byC[g.c]||0)+g.p.length);
@@ -433,8 +468,8 @@ function render(n){
   h+=`<tr><td>${esc(g.c)}</td><td class="n">${g.p.length}</td><td class="n"><button class="dl" data-i="${i}">PDF</button></td></tr>`});
  $("rows").innerHTML=h;
  let ph=`<tr class="c"><td colspan="3">Packing list by master SKU</td></tr>`;
- packing.rows.forEach(r=>{ph+=`<tr><td>${esc(r.m)}<br><small>${esc(r.c)}</small></td><td class="n">${r.o}</td><td class="n">${r.l} locks, ${r.t} lights</td></tr>`});
- ph+=`<tr><td><b>Total to pack</b></td><td class="n"><b>${packing.o}</b></td><td class="n"><b>${packing.l} locks, ${packing.t} lights</b></td></tr>`;
+ packing.rows.forEach(r=>{ph+=`<tr><td>${esc(r.m)}<br><small>${esc(r.c)}</small></td><td class="n">${r.o}</td><td class="n">${esc(pieces(r.items))}</td></tr>`});
+ ph+=`<tr><td><b>Total to pack</b></td><td class="n"><b>${packing.o}</b></td><td class="n"><b>${esc(pieces(packing.all))}</b></td></tr>`;
  $("rows").innerHTML+=ph;$("out").style.display="block";$("dlmsg").textContent="";
 }
 function b64(bytes){let s="";const c=0x8000;for(let i=0;i<bytes.length;i+=c)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+c));return btoa(s)}

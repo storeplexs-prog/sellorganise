@@ -73,7 +73,11 @@ class _AppLabelsState extends State<_AppLabels>
       );
     }
     return Stack(children: [
-      InAppWebView(
+      // A laptop touchpad sends pan events, which the web view does not take.
+      Listener(
+        onPointerPanZoomUpdate: (e) => _web?.evaluateJavascript(
+            source: 'window.scrollBy(0, ${-e.panDelta.dy})'),
+        child: InAppWebView(
         // Swipes scroll the sorter page, not the screen around it.
         gestureRecognizers: {
           Factory<VerticalDragGestureRecognizer>(
@@ -151,7 +155,7 @@ class _AppLabelsState extends State<_AppLabels>
         onReceivedError: (_, req, __) {
           if (req.isForMainFrame ?? false) setState(() => _failed = true);
         },
-      ),
+      )),
       if (_progress < 1) LinearProgressIndicator(value: _progress),
     ]);
   }
