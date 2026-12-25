@@ -2,7 +2,8 @@
  * SellOrganise - Amazon India order sync (SP-API, Orders v2026-01-01).
  * Same Apps Script project as flipkart_sync.gs, whose helpers it uses.
  * Keys come from the app's API page (portal "Amazon") and stay in the
- * script's private properties. It only reads from Amazon.
+ * script's private properties. Stock is sent to Amazon only for accounts where
+ * "Stock update" is switched on in the app (settings/amazonStock_<account>).
  * Only orders you ship yourself are taken; FBA stock is not in your store.
  */
 const AZ_HOST = 'https://sellingpartnerapi-eu.amazon.com'; // serves India
@@ -17,6 +18,7 @@ function amazonSync() {
     try {
       azAccount_(props, c, started);
       fkReport_(c.account, true, '');
+      azStockAccount_(c, started);
     } catch (e) {
       console.error(c.account + ': ' + e.message);
       fkReport_(c.account, false, e.message);
@@ -142,4 +144,201 @@ function azAccount_(props, c, started) {
   }
   if (first) props.setProperty(flag, new Date().toISOString());
   console.log(c.account + ': ' + added + ' new, ' + updated + ' updated');
+}
+
+// ---------- Stock: app -> Amazon ----------
+
+/** A Firestore value as plain JS. */
+function azValue_(v) {
+  if (!v) return null;
+  if ('stringValue' in v) return v.stringValue;
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return v.doubleValue;
+  if ('booleanValue' in v) return v.booleanValue;
+  if ('mapValue' in v) return azPlain_(v.mapValue.fields || {});
+  return null;
+}
+
+function azPlain_(fields) {
+  const o = {};
+  Object.keys(fields).forEach(function (k) { o[k] = azValue_(fields[k]); });
+  return o;
+}
+
+function azQuery_(collection, where) {
+  const q = { from: [{ collectionId: collection }] };
+  if (where) q.where = { fieldFilter: { field: { fieldPath: where[0] }, op: where[1], value: fkValue_(where[2]) } };
+  return fkDb_(FK_DOCS + ':runQuery', 'post', { structuredQuery: q })
+    .filter(function (x) { return x.document; })
+    .map(function (x) {
+      const o = azPlain_(x.document.fields || {});
+      o._id = decodeURIComponent(x.document.name.split('/').pop());
+      return o;
+    });
+}
+
+/** The switch for one account, or null when it is off. */
+function azStockSetting_(account) {
+  const id = 'amazonStock_' + account.replace(/\//g, '-');
+  const found = azQuery_('settings').filter(function (d) { return d._id === id; })[0];
+  return found && found.on === true ? found : null;
+}
+
+/**
+ * What can be sold of each master SKU, the same way the app counts it, less
+ * the orders whose pieces are not yet taken from stock. Null = never counted.
+ */
+function azSellable_(masters, jobs, orders, links) {
+  const all = {}, lower = {};
+  masters.forEach(function (m) {
+    const code = String(m.code || m._id);
+    const parts = {};
+    Object.keys(m.parts || {}).forEach(function (k) { if (Number(m.parts[k]) > 0) parts[k] = Number(m.parts[k]); });
+    const shelves = Object.keys(m.inv || {});
+    all[code] = {
+      parts: parts, kit: m.kit === true, counted: shelves.length > 0,
+      good: shelves.reduce(function (a, k) { return a + Number((m.inv[k] || {}).good || 0); }, 0),
+    };
+    lower[code.toLowerCase()] = code;
+  });
+  const held = {};
+  function hold(code, qty) { held[code] = (held[code] || 0) + qty; }
+  function holdParts(code, qty) {
+    const m = all[code];
+    if (m) Object.keys(m.parts).forEach(function (p) { hold(p, m.parts[p] * qty); });
+  }
+  jobs.forEach(function (j) { holdParts(j.code, Number(j.qty) || 0); });
+  const gone = { 'Cancelled': 1, 'RTO': 1, 'Customer return': 1 };
+  orders.forEach(function (o) {
+    if (o.stockMove === 'out' || o.stockMove === 'skip' || gone[o.status]) return;
+    const sku = String(o.sku || '').trim().toLowerCase();
+    const code = o.stockCode || links[(o.account + '|' + sku).toLowerCase()] || lower[sku];
+    const m = all[code];
+    if (!m) return;
+    const qty = Number(o.qty) > 0 ? Number(o.qty) : 1;
+    if (Object.keys(m.parts).length && !m.kit) holdParts(code, qty);
+    else hold(code, qty);
+  });
+  function free(code) { return all[code].good - (held[code] || 0); }
+  return function (code) {
+    const m = all[code];
+    if (!m) return null;
+    const parts = Object.keys(m.parts);
+    let n = null;
+    if (!parts.length) {
+      if (m.counted) n = free(code);
+    } else {
+      let can = null;
+      const known = parts.every(function (p) {
+        if (!all[p] || !all[p].counted) return false;
+        const c = Math.max(0, Math.floor(free(p) / m.parts[p]));
+        if (can === null || c < can) can = c;
+        return true;
+      });
+      if (known) n = m.good - (held[code] || 0) + can;
+      else if (m.counted) n = free(code);
+    }
+    return n === null ? null : Math.max(0, Math.floor(n));
+  };
+}
+
+function azListing_(token, method, sellerId, sku, query, body) {
+  const url = AZ_HOST + '/listings/2021-08-01/items/' + encodeURIComponent(sellerId) + '/' +
+    encodeURIComponent(sku) + '?marketplaceIds=' + AZ_MARKET + query;
+  const opts = { method: method, headers: { 'x-amz-access-token': token }, muteHttpExceptions: true };
+  if (body) {
+    opts.contentType = 'application/json';
+    opts.payload = JSON.stringify(body);
+  }
+  const r = UrlFetchApp.fetch(url, opts);
+  Utilities.sleep(250); // five calls a second at most
+  if (r.getResponseCode() !== 200) {
+    throw new Error('Amazon ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 200));
+  }
+  return JSON.parse(r.getContentText() || '{}');
+}
+
+/** Sets one SKU's quantity. 'fba' and 'same' change nothing. */
+function azSetQty_(token, sellerId, sku, qty) {
+  const item = azListing_(token, 'get', sellerId, sku, '&includedData=attributes,fulfillmentAvailability');
+  const now = (item.fulfillmentAvailability || []).filter(function (a) {
+    return a.fulfillmentChannelCode === 'DEFAULT';
+  })[0];
+  // No self-ship stock on the listing means FBA (or unknown): never touch it.
+  if (!now) return 'fba';
+  if (Number(now.quantity) === qty) return 'same';
+  const old = ((item.attributes || {}).fulfillment_availability || []).filter(function (a) {
+    return a.fulfillment_channel_code === 'DEFAULT';
+  })[0] || { fulfillment_channel_code: 'DEFAULT' };
+  const value = Object.assign({}, old, { quantity: qty }); // keeps handling time
+  const res = azListing_(token, 'patch', sellerId, sku, '', {
+    productType: 'PRODUCT',
+    patches: [{ op: 'replace', path: '/attributes/fulfillment_availability', value: [value] }],
+  });
+  if (res.status !== 'ACCEPTED') {
+    throw new Error((res.issues || []).map(function (i) { return i.message; }).join(' ') || 'Amazon refused the change');
+  }
+  return 'updated';
+}
+
+/** Runs at most every 15 minutes for one account. */
+function azStockAccount_(c, started) {
+  const cache = CacheService.getScriptCache();
+  try {
+    if (cache.get('azStockRan' + c.key)) return;
+    const set = azStockSetting_(c.account);
+    if (!set) return;
+    cache.put('azStockRan' + c.key, '1', 840);
+    const wanted = String(set.skus || '').split(/[\n,]+/).map(function (x) {
+      return x.trim().toLowerCase();
+    }).filter(String);
+    const links = {}, mine = [];
+    azQuery_('listingMap').forEach(function (l) {
+      if (!l.master || !l.sku) return;
+      links[(l.account + '|' + l.sku).toLowerCase()] = l.master;
+      if (l.account === c.account &&
+          (!wanted.length || wanted.indexOf(String(l.sku).toLowerCase()) >= 0)) mine.push(l);
+    });
+    const sellable = azSellable_(azQuery_('masterSkus'),
+      azQuery_('kitJobs', ['status', 'EQUAL', 'Open']),
+      azQuery_('orders', ['createdAt', 'GREATER_THAN', new Date(Date.now() - 30 * 864e5)]),
+      links);
+    const token = azToken_(c);
+    let updated = 0, noStock = 0, fba = 0, failed = 0, why = '';
+    for (let i = 0; i < mine.length; i++) {
+      if (Date.now() - started > 5 * 60000) break; // the rest next time
+      const sku = String(mine[i].sku);
+      const qty = sellable(mine[i].master);
+      if (qty === null) { noStock++; continue; }
+      const key = 'azq_' + c.key + sku;
+      if (cache.get(key) === String(qty)) continue;
+      try {
+        const r = azSetQty_(token, c.fields.sellerId, sku, qty);
+        if (r === 'fba') fba++;
+        if (r === 'updated') updated++;
+        cache.put(key, String(qty), 3600);
+      } catch (e) {
+        failed++;
+        why = sku + ': ' + e.message;
+        console.error(c.account + ' stock ' + why);
+      }
+    }
+    let note = 'Stock: ' + mine.length + ' SKUs, ' + updated + ' updated';
+    if (noStock) note += ', ' + noStock + ' without stock';
+    if (fba) note += ', ' + fba + ' FBA skipped';
+    if (failed) note += ', ' + failed + ' failed (' + why + ')';
+    azStockNote_(c.account, note);
+  } catch (e) {
+    console.error(c.account + ' stock: ' + e.message);
+    azStockNote_(c.account, 'Stock update failed: ' + e.message);
+  }
+}
+
+function azStockNote_(account, note) {
+  try {
+    fkPatch_('projects/' + FK_PROJECT + '/databases/(default)/documents/syncStatus/' +
+      encodeURIComponent(account.replace(/\//g, '-')), { stockNote: note.slice(0, 200), stockAt: new Date() });
+  } catch (e) {
+    console.error('Stock note not saved: ' + e.message);
+  }
 }

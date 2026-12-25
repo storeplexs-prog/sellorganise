@@ -207,6 +207,8 @@ class _ApiScreenState extends State<ApiScreen> {
     final (label, color, detail) =
         channelState(portal, sync[account], DateTime.now());
     final key = '${c['key'] ?? ''}';
+    final note = portal == 'Amazon' ? s(sync[account]?['stockNote']) : '';
+    final lines = [detail, note].where((x) => x.isNotEmpty).join('\n');
     return Card(
       child: ListTile(
         onTap: portal == null ? () => _add(account) : null,
@@ -218,7 +220,7 @@ class _ApiScreenState extends State<ApiScreen> {
                     fontSize: 12,
                     fontWeight: FontWeight.w800))),
         title: Text(account),
-        subtitle: detail.isEmpty ? null : Text(detail),
+        subtitle: lines.isEmpty ? null : Text(lines),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
           Pill(label, color),
           if (portal == null) ...[
@@ -230,6 +232,13 @@ class _ApiScreenState extends State<ApiScreen> {
                 onPressed: () => _add(account),
                 child: const Text('Add details')),
           ],
+          if (portal == 'Amazon')
+            IconButton(
+                tooltip: 'Stock update',
+                icon: const Icon(Icons.inventory_2_outlined),
+                onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => _StockDialog(account))),
           if (key.isNotEmpty)
             IconButton(
                 tooltip: 'Remove',
@@ -248,6 +257,80 @@ class _ApiScreenState extends State<ApiScreen> {
       ),
     );
   }
+}
+
+/// The switch for sending our stock to one Amazon account.
+class _StockDialog extends StatefulWidget {
+  const _StockDialog(this.account);
+  final String account;
+
+  @override
+  State<_StockDialog> createState() => _StockDialogState();
+}
+
+class _StockDialogState extends State<_StockDialog> {
+  late final _doc = col('settings')
+      .doc('amazonStock_${widget.account.replaceAll('/', '-')}');
+  final _skus = TextEditingController();
+  bool _on = false, _loaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _doc.get().then((d) {
+      if (!mounted) return;
+      setState(() {
+        _on = d.data()?['on'] == true;
+        _skus.text = s(d.data()?['skus']);
+        _loaded = true;
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _skus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Stock update to Amazon'),
+        content: SizedBox(
+            width: 420,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Send my stock to Amazon'),
+                  subtitle: const Text(
+                      'Changes the quantity on your live listings.'),
+                  value: _on,
+                  onChanged:
+                      _loaded ? (v) => setState(() => _on = v) : null),
+              TextField(
+                  controller: _skus,
+                  minLines: 2,
+                  maxLines: 5,
+                  decoration: const InputDecoration(
+                      labelText: 'Only these Amazon SKUs',
+                      helperText:
+                          'One per line, to test. Empty = all linked SKUs.')),
+            ])),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: !_loaded
+                  ? null
+                  : () {
+                      _doc.set({'on': _on, 'skus': _skus.text.trim()});
+                      Navigator.pop(context);
+                      toast(context, 'Saved. Stock is sent within 15 minutes.');
+                    },
+              child: const Text('Save')),
+        ],
+      );
 }
 
 class _AddDialog extends StatefulWidget {
