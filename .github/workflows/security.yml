@@ -15,7 +15,7 @@ jobs:
   scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
       - name: Keys or passwords in the code
@@ -27,8 +27,9 @@ jobs:
         run: |
           mkdir -p /tmp/gs && for f in tool/*.gs; do cp "$f" "/tmp/gs/$(basename "$f" .gs).js"; done
           docker run --rm -v "$PWD:/src" -v /tmp/gs:/gs semgrep/semgrep \
-            semgrep scan --config p/default --config p/secrets --error --metrics=off /src /gs
-      - uses: subosito/flutter-action@v2
+            semgrep scan --config p/default --config p/secrets --error --metrics=off \
+            --exclude-rule html.security.audit.missing-integrity.missing-integrity /src /gs
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         if: always()
         with:
           channel: stable

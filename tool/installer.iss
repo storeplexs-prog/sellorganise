@@ -18,15 +18,13 @@ SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
 
-[Tasks]
-Name: "desktopicon"; Description: "Create a desktop icon"; GroupDescription: "Shortcuts:"
-
 [Files]
 Source: "..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\SellOrganise"; Filename: "{app}\sellorganise.exe"
-Name: "{autodesktop}\SellOrganise"; Filename: "{app}\sellorganise.exe"; Tasks: desktopicon
+; Always on the desktop, also after a silent update.
+Name: "{autodesktop}\SellOrganise"; Filename: "{app}\sellorganise.exe"
 Name: "{group}\Uninstall SellOrganise"; Filename: "{uninstallexe}"
 
 [Run]

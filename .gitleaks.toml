@@ -1,0 +1,7 @@
+# The Firebase web key only names the project; it is meant to be in the app.
+# Access is guarded by firestore.rules.
+[extend]
+useDefault = true
+
+[[allowlists]]
+paths = ['''lib/firebase_options\.dart''']

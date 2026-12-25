@@ -1,0 +1,2 @@
+# Firebase web key: public by design, guarded by firestore.rules.
+lib/firebase_options.dart
