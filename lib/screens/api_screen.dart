@@ -272,16 +272,18 @@ class _StockDialogState extends State<_StockDialog> {
   late final _doc = col('settings')
       .doc('amazonStock_${widget.account.replaceAll('/', '-')}');
   final _skus = TextEditingController();
-  bool _on = false, _loaded = false;
+  bool _on = false, _all = false, _loaded = false;
 
   @override
   void initState() {
     super.initState();
+    _skus.addListener(() => setState(() {}));
     _doc.get().then((d) {
       if (!mounted) return;
       setState(() {
         _on = d.data()?['on'] == true;
         _skus.text = s(d.data()?['skus']);
+        _all = _on && _skus.text.isEmpty;
         _loaded = true;
       });
     });
@@ -293,42 +295,107 @@ class _StockDialogState extends State<_StockDialog> {
     super.dispose();
   }
 
+  /// An empty list means "all" to the script, so a test needs at least one.
+  bool get _ready => _loaded && (!_on || _all || _skus.text.trim().isNotEmpty);
+
+  Future<void> _save() async {
+    if (_on &&
+        _all &&
+        !await confirm(context,
+            'Change the quantity of every linked SKU on ${widget.account}?')) {
+      return;
+    }
+    await _doc.set({'on': _on, 'skus': _all ? '' : _skus.text.trim()});
+    if (!mounted) return;
+    toast(context,
+        _on ? 'Saved. Stock is sent within 15 minutes.' : 'Stock update is off.');
+    Navigator.pop(context);
+  }
+
+  Widget _box(Color color, Widget child) => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.08),
+            border: Border.all(color: color.withValues(alpha: 0.3)),
+            borderRadius: BorderRadius.circular(12)),
+        child: child,
+      );
+
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Stock update to Amazon'),
+        title: Row(children: [
+          const CircleAvatar(child: Icon(Icons.inventory_2_outlined)),
+          const SizedBox(width: 12),
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                const Text('Amazon stock update',
+                    style:
+                        TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                Text(widget.account,
+                    style: const TextStyle(
+                        fontSize: 13, color: AppColors.muted)),
+              ])),
+          Pill(_on ? 'On' : 'Off', _on ? AppColors.green : AppColors.muted),
+        ]),
         content: SizedBox(
-            width: 420,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Send my stock to Amazon'),
-                  subtitle: const Text(
-                      'Changes the quantity on your live listings.'),
-                  value: _on,
-                  onChanged:
-                      _loaded ? (v) => setState(() => _on = v) : null),
-              TextField(
-                  controller: _skus,
-                  minLines: 2,
-                  maxLines: 5,
-                  decoration: const InputDecoration(
-                      labelText: 'Only these Amazon SKUs',
-                      helperText:
-                          'One per line, to test. Empty = all linked SKUs.')),
-            ])),
+            width: 440,
+            child: SingleChildScrollView(
+                child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                  _box(
+                      AppColors.muted,
+                      SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Send my stock to Amazon'),
+                          subtitle: const Text(
+                              'Updates the quantity on your live listings.'),
+                          value: _on,
+                          onChanged: _loaded
+                              ? (v) => setState(() => _on = v)
+                              : null)),
+                  if (_on) ...[
+                    const SizedBox(height: 16),
+                    SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment(
+                              value: false, label: Text('Test few SKUs')),
+                          ButtonSegment(
+                              value: true, label: Text('All linked SKUs')),
+                        ],
+                        selected: {_all},
+                        onSelectionChanged: (v) =>
+                            setState(() => _all = v.first)),
+                    const SizedBox(height: 12),
+                    if (_all)
+                      _box(
+                          AppColors.red,
+                          const Text(
+                              'Every linked SKU with stock added will change on Amazon. Check your stock first.'))
+                    else
+                      TextField(
+                          controller: _skus,
+                          minLines: 3,
+                          maxLines: 5,
+                          decoration: const InputDecoration(
+                              labelText: 'Amazon SKUs to test',
+                              alignLabelWithHint: true,
+                              helperText: 'One SKU on each line. Start with 2 or 3.')),
+                  ],
+                  const SizedBox(height: 12),
+                  const Text(
+                      'Items without stock and FBA listings are never changed.',
+                      style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                ]))),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Cancel')),
           FilledButton(
-              onPressed: !_loaded
-                  ? null
-                  : () {
-                      _doc.set({'on': _on, 'skus': _skus.text.trim()});
-                      Navigator.pop(context);
-                      toast(context, 'Saved. Stock is sent within 15 minutes.');
-                    },
-              child: const Text('Save')),
+              onPressed: _ready ? _save : null, child: const Text('Save')),
         ],
       );
 }
