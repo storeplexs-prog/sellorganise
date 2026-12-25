@@ -1,0 +1,41 @@
+name: Security scan
+
+# Every update pushed to a test branch, and once a month.
+on:
+  push:
+    branches-ignore: [main]
+  schedule:
+    - cron: '17 3 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Keys or passwords in the code
+        run: |
+          docker run --rm -v "$PWD:/src" ghcr.io/gitleaks/gitleaks:latest \
+            git /src --redact --no-banner
+      - name: Risky code
+        if: always()
+        run: |
+          mkdir -p /tmp/gs && for f in tool/*.gs; do cp "$f" "/tmp/gs/$(basename "$f" .gs).js"; done
+          docker run --rm -v "$PWD:/src" -v /tmp/gs:/gs semgrep/semgrep \
+            semgrep scan --config p/default --config p/secrets --error --metrics=off /src /gs
+      - uses: subosito/flutter-action@v2
+        if: always()
+        with:
+          channel: stable
+          cache: true
+      - name: Known holes in the packages used
+        if: always()
+        run: |
+          bash tool/prepare.sh
+          docker run --rm -v "$PWD:/src" ghcr.io/google/osv-scanner:latest \
+            scan source --lockfile=/src/pubspec.lock
