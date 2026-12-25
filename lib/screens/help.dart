@@ -45,7 +45,8 @@ class HelpButton extends StatelessWidget {
         // middle of the page.
         Positioned(
           right: 18,
-          bottom: 18,
+          // Above the page's own button (Add account and the like).
+          bottom: 88,
           child: FloatingActionButton.extended(
             heroTag: 'help',
             backgroundColor: AppColors.side,
