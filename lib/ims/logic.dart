@@ -47,8 +47,8 @@ const Set<String> numberDetails = {
 const int defaultLeadDays = 7;
 
 /// What to do about one SKU, from what was sold in the last 30 days.
-class Plan {
-  const Plan(this.perDay, this.daysLeft, this.status, this.restock);
+class Restock {
+  const Restock(this.perDay, this.daysLeft, this.status, this.restock);
   final double perDay;
 
   /// Days until the stock is finished, or null when nothing sells.
@@ -61,7 +61,7 @@ class Plan {
   final int restock;
 }
 
-Plan planFor(num stock, num sold30, num low, int leadDays) {
+Restock planFor(num stock, num sold30, num low, int leadDays) {
   final perDay = sold30 <= 0 ? 0.0 : sold30 / 30;
   final days = perDay == 0 ? null : (stock / perDay).floor();
   final want = (perDay * (30 + leadDays)).ceil();
@@ -73,7 +73,7 @@ Plan planFor(num stock, num sold30, num low, int leadDays) {
           : days != null && days <= leadDays * 2
               ? 'At risk'
               : 'OK';
-  return Plan(perDay, days, status, restock);
+  return Restock(perDay, days, status, restock);
 }
 
 /// One master SKU: a single product, or a bundle made of other master SKUs.

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../bulk.dart';
 import '../data.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -74,6 +75,59 @@ class _DispatchPageState extends State<DispatchPage> {
     }
   }
 
+  /// Hands over every packed order of the chosen accounts in one go.
+  Future<void> _quick(List<Doc> docs) async {
+    final counts = <String, int>{
+      for (final a in {for (final d in docs) s(d.data()['account'])})
+        a: orderCount(docs
+            .map((d) => d.data())
+            .where((o) => s(o['account']) == a))
+    };
+    if (counts.isEmpty) return toast(context, 'No packed orders to hand over');
+    final chosen = counts.keys.toSet();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, set) => AlertDialog(
+          title: const Text('Quick dispatch'),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                for (final e in counts.entries)
+                  CheckboxListTile(
+                    value: chosen.contains(e.key),
+                    title: Text(e.key.isEmpty ? 'No account' : e.key),
+                    subtitle: Text('${e.value} orders'),
+                    onChanged: (v) => set(() => v == true
+                        ? chosen.add(e.key)
+                        : chosen.remove(e.key)),
+                  ),
+              ]),
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: chosen.isEmpty
+                    ? null
+                    : () => Navigator.pop(context, true),
+                child: const Text('Mark handed over')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    final hit = [
+      for (final d in docs)
+        if (chosen.contains(s(d.data()['account']))) d.reference
+    ];
+    await writeMany(hit, {'status': 'Shipped'});
+    if (mounted) toast(context, 'Handed over ${hit.length} lines');
+  }
+
   Future<void> _scan(List<Doc> docs, String raw) async {
     final code = raw.trim();
     _code.clear();
@@ -109,13 +163,16 @@ class _DispatchPageState extends State<DispatchPage> {
                   hintText: 'Scan each parcel at handover, then press Enter'),
             ),
             const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              OutlinedButton.icon(
                   onPressed: () => _paste(docs),
                   icon: const Icon(Icons.content_paste, size: 18),
                   label: const Text('Paste many IDs')),
-            ),
+              OutlinedButton.icon(
+                  onPressed: () => _quick(docs),
+                  icon: const Icon(Icons.local_shipping_outlined, size: 18),
+                  label: const Text('Quick dispatch')),
+            ]),
             const SizedBox(height: 12),
             for (final (ok, text) in _log.take(5))
               ListTile(
