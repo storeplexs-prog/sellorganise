@@ -48,7 +48,7 @@ const _portals = [
 (String, Color, String) channelState(
     String? portal, Map<String, dynamic>? sync, DateTime now) {
   if (portal == null) return ('No API added', AppColors.muted, '');
-  if (portal != 'Flipkart') {
+  if (portal != 'Flipkart' && portal != 'Amazon') {
     return ('Sync not built yet', AppColors.muted, 'Keys are saved');
   }
   DateTime? time(String k) => (sync?[k] as Timestamp?)?.toDate();
