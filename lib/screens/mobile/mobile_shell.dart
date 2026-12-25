@@ -29,7 +29,8 @@ class MobileShell extends StatefulWidget {
 const _home = 0, _orders = 1, _scan = 2, _labels = 3, _more = 4;
 
 class _MobileShellState extends State<MobileShell> {
-  int _tab = _home;
+  // Without orders, the phone starts on the tools.
+  int _tab = canSee('Orders') ? _home : _more;
   ScanMode _mode = ScanMode.pack;
   String _status = 'Pending';
   // The label sorter is a web view: keep it once opened so work is not lost.
@@ -63,6 +64,7 @@ class _MobileShellState extends State<MobileShell> {
   }
 
   void _go(int tab) => setState(() {
+        if (tab != _more && !canSee('Orders')) return;
         _tab = tab;
         if (tab == _labels) _labelsOpened = true;
       });

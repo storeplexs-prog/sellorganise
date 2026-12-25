@@ -10,11 +10,42 @@ import 'otp.dart';
 const String ownerEmail = 'storeplexs@gmail.com';
 const List<String> roles = ['Admin', 'Staff'];
 
+/// The parts of the app an Admin can give to a Staff member.
+const List<String> appParts = [
+  'Orders', 'Returns', 'Inventory', 'Products', 'Upload', 'Reports'
+];
+
+/// Parts that show orders and buyer details. firestore.rules has the same.
+const List<String> orderParts = ['Orders', 'Returns', 'Upload', 'Reports'];
+
+/// Whether [who] may open [part]. No list of parts = all of them.
+bool allowed(String part, {required bool admin, List<String>? parts}) =>
+    admin || parts == null || part == 'Dashboard' || parts.contains(part);
+
+bool canSee(String part) => me?.can(part) ?? true;
+
+/// Whether the signed-in person may read orders.
+bool get seesOrders => orderParts.any(canSee);
+
+/// Null when the password is strong enough, else what is missing.
+String? weakPassword(String p) {
+  if (p.length < 12) return 'Password needs at least 12 characters.';
+  if (!RegExp('[a-z]').hasMatch(p) ||
+      !RegExp('[A-Z]').hasMatch(p) ||
+      !RegExp('[0-9]').hasMatch(p) ||
+      !RegExp('[^A-Za-z0-9]').hasMatch(p)) {
+    return 'Use a capital letter, a small letter, a number and a symbol.';
+  }
+  return null;
+}
+
 DocumentReference<Map<String, dynamic>> memberRef(String email) =>
     col('members').doc(email.trim().toLowerCase());
 
 class Me {
-  const Me(this.email, this.name, this.role);
+  const Me(this.email, this.name, this.role, [this.parts]);
+  final List<String>? parts;
+  bool can(String part) => allowed(part, admin: isAdmin, parts: parts);
   final String email;
   final String name;
   final String role;
@@ -44,7 +75,9 @@ Future<Me?> loadMe() async {
   }
   final d = snap.data();
   if (d == null || d['active'] != true) return null;
-  return Me(email, s(d['name']), s(d['role']));
+  final parts = d['parts'];
+  return Me(email, s(d['name']), s(d['role']),
+      parts is List ? [for (final p in parts) '$p'] : null);
 }
 
 /// Creates a login for a new member without signing the admin out,

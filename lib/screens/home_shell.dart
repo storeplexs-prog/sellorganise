@@ -29,6 +29,7 @@ import 'scan_page.dart';
 import 'search.dart';
 import 'settings_screen.dart';
 import 'team_screen.dart';
+import '../team.dart' show canSee, seesOrders;
 
 /// The menu: groups and their pages.
 const appMenu = <(String, IconData, List<String>)>[
@@ -119,7 +120,10 @@ class _HomeShellState extends State<HomeShell> {
         _open = appMenu.firstWhere((g) => g.$3.contains(page)).$1;
       });
 
-  void _search() => openGlobalSearch(context, _go);
+  void _search() {
+    // Search looks through orders.
+    if (seesOrders) openGlobalSearch(context, _go);
+  }
 
   void _push(Widget w) =>
       Navigator.push(context, MaterialPageRoute(builder: (_) => w));
@@ -162,7 +166,8 @@ class _HomeShellState extends State<HomeShell> {
                         fontWeight: FontWeight.w800)),
               ]),
             ),
-            for (final (group, icon, pages) in appMenu) ...[
+            for (final (group, icon, pages) in appMenu)
+              if (canSee(group)) ...[
               _MenuTile(
                 label: group,
                 icon: icon,

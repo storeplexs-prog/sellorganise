@@ -19,7 +19,7 @@ class TeamScreen extends StatelessWidget {
         FieldSpec('name', 'Name', required: true),
         FieldSpec('email', 'Email', required: true),
         FieldSpec('role', 'Role', type: FieldType.choice, options: roles),
-        FieldSpec('password', 'Temporary password (min 6 characters)',
+        FieldSpec('password', 'Temporary password (12+, with capital, number, symbol)',
             required: true),
       ],
       initial: const {'role': 'Staff'},
@@ -31,8 +31,9 @@ class TeamScreen extends StatelessWidget {
       toast(context, 'Please enter a valid email.');
       return;
     }
-    if (pass.length < 6) {
-      toast(context, 'Password needs at least 6 characters.');
+    final weak = weakPassword(pass);
+    if (weak != null) {
+      toast(context, weak);
       return;
     }
     try {
@@ -79,7 +80,7 @@ class TeamScreen extends StatelessWidget {
                         subtitle:
                             '$active active · ${docs.length - active} switched off',
                         child: const Text(
-                          'Only people on this list can see your data. New members get an email to verify their address before first use. Admins can add people and change roles; Staff can use the app only.',
+                          'Only people on this list can see your data. New members get an email to verify their address before first use. Admins see everything. For Staff, choose their parts from the menu of each person.',
                           style: TextStyle(color: AppColors.muted),
                         ),
                       ),
@@ -145,6 +146,13 @@ class _MemberTile extends StatelessWidget {
                 Text(email,
                     style:
                         const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+                if (role == 'Staff' && !isOwner)
+                  Text(
+                      m['parts'] is List
+                          ? 'Parts: ${(m['parts'] as List).join(', ')}'
+                          : 'Parts: all',
+                      style: const TextStyle(
+                          fontSize: 12.5, color: AppColors.muted)),
               ],
             ),
           ),
@@ -162,6 +170,11 @@ class _MemberTile extends StatelessWidget {
             PopupMenuButton<String>(
               onSelected: (v) async {
                 switch (v) {
+                  case 'parts':
+                    final picked = await _pickParts(context, m['parts']);
+                    if (picked != null) {
+                      await doc.reference.update({'parts': picked});
+                    }
                   case 'admin':
                     await doc.reference.update({'role': 'Admin'});
                   case 'staff':
@@ -213,6 +226,9 @@ class _MemberTile extends StatelessWidget {
                 }
               },
               itemBuilder: (_) => [
+                if (role == 'Staff')
+                  const PopupMenuItem(
+                      value: 'parts', child: Text('Choose parts')),
                 if (role != 'Admin')
                   const PopupMenuItem(value: 'admin', child: Text('Make Admin')),
                 if (role != 'Staff')
@@ -235,4 +251,40 @@ class _MemberTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Tick list of the app's parts. Null = cancelled.
+Future<List<String>?> _pickParts(BuildContext context, Object? now) {
+  final picked = <String>{
+    if (now is List) ...now.map((p) => '$p') else ...appParts
+  };
+  return showDialog<List<String>>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => AlertDialog(
+        title: const Text('What can this person see?'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (final p in appParts)
+              CheckboxListTile(
+                title: Text(p),
+                value: picked.contains(p),
+                onChanged: (v) =>
+                    set(() => v == true ? picked.add(p) : picked.remove(p)),
+              ),
+          ]),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(c, [
+                    for (final p in appParts)
+                      if (picked.contains(p)) p
+                  ]),
+              child: const Text('Save')),
+        ],
+      ),
+    ),
+  );
 }
