@@ -6,7 +6,9 @@ import '../ims/files.dart';
 import '../ims/logic.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'invi_extras.dart';
 import 'ops_board.dart';
+import 'putaway_page.dart' show putawayTab;
 import 'pick_settings.dart';
 import 'tasks_screen.dart' show AccountFilter;
 
@@ -25,6 +27,11 @@ List<(String, num, int)> pickList(Iterable<Map<String, dynamic>> orders) {
 /// Extra shipment filters. 'All' means the filter is off.
 const qtyFilters = ['All quantities', 'Single qty', 'Multi qty'];
 const dateFilters = ['Any date', 'Today', 'Yesterday', 'Last 7 days'];
+
+/// The stages, with the extra lists beside them.
+const shipmentTabs = [
+  ...stages, 'Pending putaway', 'Upcoming', 'Failed', 'Cancelled'
+];
 
 /// Order field -> the choice that means "no filter".
 const moreFilters = {
@@ -188,7 +195,7 @@ class _ProcessScreenState extends State<ProcessScreen> {
   @override
   Widget build(BuildContext context) => AccountsBuilder(
         builder: (context, accounts) => DefaultTabController(
-          length: stages.length,
+          length: shipmentTabs.length,
           initialIndex: widget.initial,
           child: Scaffold(
             appBar: AppBar(
@@ -198,11 +205,14 @@ class _ProcessScreenState extends State<ProcessScreen> {
               bottom: TabBar(
                   isScrollable: true,
                   tabAlignment: TabAlignment.start,
-                  tabs: [for (final st in stages) Tab(text: st)]),
+                  tabs: [for (final st in shipmentTabs) Tab(text: st)]),
             ),
             body: QueryList(
               query: col('orders')
-                  .where('status', whereIn: ['Pending', 'Ready to ship', 'Shipped']),
+                  .where('status', whereIn: [
+                'Pending', 'Ready to ship', 'Shipped',
+                'Cancelled', 'RTO', 'Customer return'
+              ]),
               builder: (context, docs) {
                 final multi = multiOrders(docs.map((d) => d.data()));
                 final now = DateTime.now();
@@ -260,6 +270,11 @@ class _ProcessScreenState extends State<ProcessScreen> {
                           }),
                         ),
                       ),
+                      OutlinedButton.icon(
+                          onPressed: () => needsApi(
+                              context, 'Generate label and invoice'),
+                          icon: const Icon(Icons.receipt_long, size: 18),
+                          label: const Text('Label & invoice')),
                       _choice(_qty, qtyFilters, (v) => _qty = v),
                       _choice(_date, dateFilters, (v) => _date = v),
                       _choice(_category, categories, (v) => _category = v),
@@ -301,7 +316,9 @@ class _ProcessScreenState extends State<ProcessScreen> {
                   const SizedBox(height: 8),
                   Expanded(
                     child: TabBarView(
-                        children: [for (final st in stages) _list(mine, st)]),
+                        children: [
+                      for (final st in shipmentTabs) _list(mine, st)
+                    ]),
                   ),
                 ]);
               },
@@ -311,7 +328,20 @@ class _ProcessScreenState extends State<ProcessScreen> {
       );
 
   Widget _list(List<Doc> all, String stage) {
-    final list = [for (final d in all) if (stageOf(d.data()) == stage) d];
+    final now = DateTime.now();
+    final list = [
+      for (final d in all)
+        if (switch (stage) {
+          'Pending putaway' => putawayTab(d.data()) == 'Pending',
+          'Upcoming' => stageOf(d.data()) == 'New' &&
+              s(d.data()['shipBy']).compareTo(ymd(now)) > 0,
+          'Failed' => stageOf(d.data()) == 'New' &&
+              !_stock(d.data()).startsWith('In stock'),
+          'Cancelled' => s(d.data()['status']) == 'Cancelled',
+          _ => stageOf(d.data()) == stage,
+        })
+          d
+    ];
     if (list.isEmpty) return const EmptyState('No orders at this stage.',
         hint: 'Upload or sync orders to see them here.');
     final next = _next(stage);
@@ -370,6 +400,12 @@ class _ProcessScreenState extends State<ProcessScreen> {
                 subtitle: Text([
                   s(d.data()['orderId']),
                   s(d.data()['account']),
+                  if (_categoryOf(d.data()).isNotEmpty) _categoryOf(d.data()),
+                  if (n(d.data()['amount']) > 0) rs(n(d.data()['amount'])),
+                  if (s(d.data()['payment']).isNotEmpty) s(d.data()['payment']),
+                  if (s(d.data()['shipBy']).isNotEmpty)
+                    'Ship by ${s(d.data()['shipBy'])}',
+                  n(d.data()['qty']) > 1 ? 'Multi qty' : 'Single qty',
                   if (next != null) _stock(d.data()),
                 ].join(' · ')),
                 trailing: next == null

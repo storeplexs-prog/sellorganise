@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../bulk.dart';
 import '../data.dart';
 import '../ui.dart';
+import '../ims/files.dart';
 import '../widgets.dart';
 
 /// The order IDs still to be scanned before the courier leaves.
@@ -135,7 +136,9 @@ class _DispatchPageState extends State<DispatchPage> {
     if (code.isEmpty) return;
     final hit = [
       for (final d in docs)
-        if (s(d.data()['orderId']).toLowerCase() == code.toLowerCase()) d
+        if (s(d.data()['orderId']).toLowerCase() == code.toLowerCase() ||
+            s(d.data()['tracking']).toLowerCase() == code.toLowerCase())
+          d
     ];
     if (hit.isEmpty) {
       setState(() => _log.insert(0, (false, 'Not ready to ship: $code')));
@@ -149,10 +152,50 @@ class _DispatchPageState extends State<DispatchPage> {
 
   @override
   Widget build(BuildContext context) => QueryList(
-        query: col('orders').where('status', isEqualTo: 'Ready to ship'),
-        builder: (context, docs) {
+        query: col('orders').where('status',
+            whereIn: ['Ready to ship', 'Shipped', 'Cancelled']),
+        builder: (context, all) {
+          final docs = [
+            for (final d in all)
+              if (s(d.data()['status']) == 'Ready to ship') d
+          ];
+          List<Map<String, dynamic>> where(bool Function(Map<String, dynamic>) t) =>
+              [for (final d in all) if (t(d.data())) d.data()];
+          final scanned = where((o) =>
+              s(o['status']) == 'Shipped' && o['dispatchChecked'] == true);
+          final cancelled = where((o) => s(o['status']) == 'Cancelled');
           final left = toVerify(docs.map((d) => d.data()));
+          final unscanned = docs.map((d) => d.data()).toList();
           return ListView(padding: const EdgeInsets.all(20), children: [
+            Wrap(spacing: 10, runSpacing: 10, children: [
+              StatCard(
+                  label: 'Total',
+                  value: '${orderCount([...unscanned, ...scanned, ...cancelled])}',
+                  width: 140),
+              StatCard(label: 'Unscanned', value: '${left.length}', width: 140),
+              StatCard(
+                  label: 'Scanned', value: '${orderCount(scanned)}', width: 140),
+              StatCard(
+                  label: 'Cancelled',
+                  value: '${orderCount(cancelled)}',
+                  width: 140),
+              OutlinedButton.icon(
+                  onPressed: () => giveSheet(
+                          context, 'dispatch-${today()}.xlsx', [
+                        ['Order ID', 'Account', 'SKU', 'Courier', 'Tracking ID', 'State'],
+                        for (final (state, list) in [
+                          ('Unscanned', unscanned),
+                          ('Scanned', scanned),
+                          ('Cancelled', cancelled)
+                        ])
+                          for (final o in list)
+                            [o['orderId'], o['account'], o['sku'], o['courier'],
+                             o['tracking'], state],
+                      ]),
+                  icon: const Icon(Icons.download, size: 18),
+                  label: const Text('Export')),
+            ]),
+            const SizedBox(height: 12),
             TextField(
               controller: _code,
               focusNode: _focus,

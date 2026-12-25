@@ -8,6 +8,7 @@ import '../data.dart';
 import '../ims/logic.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'invi_extras.dart';
 import 'ops_board.dart';
 
 /// (orders, revenue) per SKU for orders of the last [days] days, best first.
@@ -123,6 +124,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
       ),
       Appear(child: OpsBoard(orders: orders)),
+      const SizedBox(height: 12),
+      ValueListenableBuilder<List<String>>(
+        valueListenable: stockProblems,
+        builder: (context, bad, _) => Appear(
+            order: 1,
+            child: TodayPanel(
+                orders: orders, failed: bad.length, onOpen: widget.onOpen)),
+      ),
       const SizedBox(height: 12),
       Appear(
         order: 2,

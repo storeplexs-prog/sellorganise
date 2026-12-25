@@ -7,6 +7,7 @@ import '../data.dart';
 import '../otp.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'channel_options.dart';
 
 class _Portal {
   const _Portal(this.name, this.hint, this.fields, {this.syncs = false});
@@ -239,6 +240,12 @@ class _ApiScreenState extends State<ApiScreen> {
                 onPressed: () => showDialog<void>(
                     context: context,
                     builder: (_) => _StockDialog(account))),
+          IconButton(
+              tooltip: 'Channel options',
+              icon: const Icon(Icons.tune),
+              onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => ChannelOptions(account))),
           if (key.isNotEmpty)
             IconButton(
                 tooltip: 'Remove',

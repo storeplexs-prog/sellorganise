@@ -37,6 +37,7 @@ const List<(String, String, List<String>)> detailFields = [
   ('productId', 'Product ID', []),
   ('leadDays', 'Lead Time (days)', ['leadtimeindays', 'leadtime']),
   ('extra', 'Additional Info', []),
+  ('parent', 'Parent SKU', ['parentproduct']),
 ];
 
 const Set<String> numberDetails = {

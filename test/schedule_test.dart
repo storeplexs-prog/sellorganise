@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sellorganise/ims/logic.dart';
 import 'package:sellorganise/ims/order_logic.dart';
 import 'package:sellorganise/processor.dart';
+import 'package:sellorganise/screens/invi_extras.dart';
 import 'package:sellorganise/screens/pick_settings.dart';
 import 'package:sellorganise/stock_file.dart';
 
@@ -43,5 +44,18 @@ void main() {
     expect(rows.first, ['SKU', 'Pieces', 'Orders', 'Shelf']);
     expect(rows[1][0], 'a');
     expect(rows[1][3], 'S-a');
+  });
+
+  test('today totals and late orders', () {
+    final orders = [
+      {'orderId': '1', 'sku': 'a', 'date': '2026-12-25', 'amount': 10},
+      {'orderId': '2', 'sku': 'a', 'date': '2026-12-25', 'amount': 5,
+       'status': 'Cancelled'},
+    ];
+    expect(dayTotals(orders, '2026-12-25'), (1, 10));
+    final now = DateTime(2026, 12, 25);
+    expect(slaState({'status': 'Pending', 'shipBy': '2026-12-24'}, now), 'late');
+    expect(slaState({'status': 'Pending', 'shipBy': '2026-12-25'}, now), 'due');
+    expect(slaState({'status': 'Shipped', 'shipBy': '2026-12-24'}, now), '');
   });
 }

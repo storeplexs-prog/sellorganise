@@ -4,6 +4,7 @@ import '../bulk.dart';
 import '../data.dart';
 import '../ims/files.dart';
 import '../widgets.dart';
+import 'invi_extras.dart';
 
 const returnTabs = ['Open', 'Received', 'Claim raised'];
 
@@ -100,6 +101,17 @@ class _ReturnsPageState extends State<ReturnsPage> {
                     prefixIcon: Icon(Icons.qr_code_scanner),
                     hintText: 'Search order ID or SKU. Press Enter to receive'),
               ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Wrap(spacing: 8, runSpacing: 8, children: [
+                OutlinedButton(
+                    onPressed: () => needsApi(context, 'Generate start OTC'),
+                    child: const Text('Generate start OTC')),
+                OutlinedButton(
+                    onPressed: () => needsApi(context, 'Returns OTP'),
+                    child: const Text('Returns OTP')),
+              ]),
             ),
             Expanded(
               child: TabBarView(children: [

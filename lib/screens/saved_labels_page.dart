@@ -7,6 +7,7 @@ import '../data.dart';
 import '../label_store.dart';
 import '../labels/save.dart';
 import '../widgets.dart';
+import 'dispatch_page.dart' show splitIds;
 import 'order_detail_page.dart';
 
 /// Find an old label by order ID or tracking ID and download it again.
@@ -24,6 +25,51 @@ class _SavedLabelsPageState extends State<SavedLabelsPage> {
   void initState() {
     super.initState();
     pruneLabels().catchError((Object e) => debugPrint('Old labels: $e'));
+  }
+
+  /// Downloads the saved labels of many IDs pasted together.
+  Future<void> _many() async {
+    final text = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Get many labels again'),
+        content: SizedBox(
+          width: 420,
+          child: TextField(
+              controller: text,
+              minLines: 6,
+              maxLines: 12,
+              decoration: const InputDecoration(
+                  hintText: 'Paste order or tracking IDs, one on each line')),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Download')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final missing = <String>[];
+    for (final id in splitIds(text.text)) {
+      final got = await col('labels')
+          .where('keys', arrayContains: labelKey(id))
+          .limit(1)
+          .get();
+      if (!mounted) return;
+      if (got.docs.isEmpty) {
+        missing.add(id);
+      } else {
+        await _download(got.docs.first.data());
+      }
+    }
+    if (mounted && missing.isNotEmpty) {
+      toast(context, 'No saved label for: ${missing.join(', ')}');
+    }
   }
 
   Future<void> _download(Map<String, dynamic> m) async {
@@ -55,6 +101,10 @@ class _SavedLabelsPageState extends State<SavedLabelsPage> {
             onSubmitted: (v) => setState(() => _find = labelKey(v)),
           ),
         ),
+        TextButton.icon(
+            onPressed: _many,
+            icon: const Icon(Icons.content_paste, size: 18),
+            label: const Text('Many IDs at once')),
         Expanded(
           child: QueryList(
             key: ValueKey(_find),

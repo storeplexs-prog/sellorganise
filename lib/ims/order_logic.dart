@@ -90,6 +90,10 @@ const Map<String, List<String>> _moreCols = {
   ],
   'pincode': ['shippostalcode', 'pincode', 'shippingzip', 'postalcode'],
   'courier': ['courier', 'courierpartner', 'logisticspartner', 'carriername'],
+  'tracking': ['trackingid', 'awb', 'awbnumber', 'awbno', 'trackingnumber'],
+  'shipBy': [
+    'dispatchbydate', 'shipbydate', 'dispatchsladate', 'latestshipdate'
+  ],
 };
 
 /// 2026-12-24, 24-12-2026 or 24/12/2026 (with or without time) -> 2026-12-24.
@@ -124,7 +128,10 @@ String? sheetDate(String t) {
         more: {
           for (final e in _moreCols.entries)
             if (t.cell(cells, e.value).isNotEmpty)
-              e.key: t.cell(cells, e.value).trim()
+              e.key: e.key == 'shipBy'
+                  ? sheetDate(t.cell(cells, e.value)) ??
+                      t.cell(cells, e.value).trim()
+                  : t.cell(cells, e.value).trim()
         }));
   }
   return (out, errors);

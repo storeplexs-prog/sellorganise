@@ -214,6 +214,25 @@ Future<AutoResult> runProcessor(AutoRules rules) async {
   for (final e in plan.changes.entries) {
     await writeMany([refs[e.key]!], e.value);
   }
+  if (plan.changes.isNotEmpty) {
+    // History of runs, newest first, for the Auto Processor page.
+    final history = col('settings').doc('autoRuns');
+    final old = ((await history.get()).data()?['list'] as List?) ?? const [];
+    await history.set({
+      'list': [
+        {
+          'id': id,
+          'at': now.millisecondsSinceEpoch,
+          'held': plan.held.length,
+          'orders': [
+            for (final k in plan.changes.keys)
+              s(got.docs.firstWhere((d) => d.id == k).data()['orderId'])
+          ],
+        },
+        ...old.take(29),
+      ]
+    });
+  }
   return plan;
 }
 
