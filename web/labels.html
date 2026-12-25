@@ -375,6 +375,8 @@ const setFiles=fl=>{files=[...fl].filter(f=>/pdf$/i.test(f.name)||f.type==="appl
 $("seg").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;e.preventDefault();
  [...$("seg").children].forEach(x=>x.classList.toggle("on",x===b));$("size").value=b.dataset.v});
 $("inp").addEventListener("change",e=>setFiles(e.target.files));
+// The PC app hands over label PDFs it found in Downloads.
+window.soAddFiles=list=>setFiles(files.concat(list.map(f=>new File([Uint8Array.from(atob(f.data),c=>c.charCodeAt(0))],f.name,{type:"application/pdf"}))));
 const d=$("drop");
 ["dragenter","dragover"].forEach(t=>d.addEventListener(t,e=>{e.preventDefault();d.classList.add("over")}));
 ["dragleave","drop"].forEach(t=>d.addEventListener(t,e=>{e.preventDefault();d.classList.remove("over")}));
