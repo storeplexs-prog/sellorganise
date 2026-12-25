@@ -7,6 +7,16 @@ import '../widgets.dart';
 
 const returnTabs = ['Open', 'Received', 'Claim raised'];
 
+/// Returns still not received this many days after the order date.
+const int overdueDays = 30;
+
+bool isOverdue(Map<String, dynamic> o, DateTime now) {
+  final date = parseDate(o['date']);
+  return returnTab(o) == 'Open' &&
+      date != null &&
+      now.difference(date).inDays > overdueDays;
+}
+
 /// Which tab a returned order sits in, or null when it is not a return.
 String? returnTab(Map<String, dynamic> o) {
   if (s(o['status']) != 'RTO' && s(o['status']) != 'Customer return') {
@@ -27,6 +37,7 @@ class _ReturnsPageState extends State<ReturnsPage> {
   final _picked = <String>{};
   final _code = TextEditingController();
   final _focus = FocusNode();
+  String _find = '';
 
   @override
   void dispose() {
@@ -55,7 +66,7 @@ class _ReturnsPageState extends State<ReturnsPage> {
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-        length: returnTabs.length,
+        length: returnTabs.length + 1,
         child: QueryList(
           query: col('orders')
               .where('status', whereIn: ['RTO', 'Customer return']),
@@ -67,17 +78,27 @@ class _ReturnsPageState extends State<ReturnsPage> {
                   for (final t in returnTabs)
                     Tab(
                         text:
-                            '$t (${orderCount(docs.map((d) => d.data()).where((o) => returnTab(o) == t))})')
+                            '$t (${orderCount(docs.map((d) => d.data()).where((o) => returnTab(o) == t))})'),
+                  Tab(
+                      text:
+                          'Overdue (${orderCount(docs.map((d) => d.data()).where((o) => isOverdue(o, DateTime.now())))})')
                 ]),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
               child: TextField(
                 controller: _code,
                 focusNode: _focus,
-                onSubmitted: (v) => _receive(docs, v),
+                onChanged: (v) => setState(() {
+                  _find = v.trim().toLowerCase();
+                  _picked.clear();
+                }),
+                onSubmitted: (v) {
+                  setState(() => _find = '');
+                  _receive(docs, v);
+                },
                 decoration: const InputDecoration(
                     prefixIcon: Icon(Icons.qr_code_scanner),
-                    hintText: 'Scan or type order ID to receive a return'),
+                    hintText: 'Search order ID or SKU. Press Enter to receive'),
               ),
             ),
             Expanded(
@@ -85,13 +106,21 @@ class _ReturnsPageState extends State<ReturnsPage> {
                 for (final t in returnTabs)
                   _list([
                     for (final d in docs)
-                      if (returnTab(d.data()) == t) d
-                  ], t)
+                      if (returnTab(d.data()) == t && _found(d.data())) d
+                  ], t),
+                _list([
+                  for (final d in docs)
+                    if (isOverdue(d.data(), DateTime.now()) && _found(d.data()))
+                      d
+                ], 'Open')
               ]),
             ),
           ]),
         ),
       );
+
+  bool _found(Map<String, dynamic> o) =>
+      '${s(o['orderId'])} ${s(o['sku'])}'.toLowerCase().contains(_find);
 
   Widget _list(List<Doc> list, String tab) {
     if (list.isEmpty) return const EmptyState('No returns here.',

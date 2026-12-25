@@ -23,6 +23,59 @@ num _num(dynamic v) =>
 String qtyText(num v) =>
     v == v.roundToDouble() ? v.toInt().toString() : v.toString();
 
+/// Extra product details: (key, label, other column names in Excel sheets).
+const List<(String, String, List<String>)> detailFields = [
+  ('length', 'Length (cm)', ['length']),
+  ('breadth', 'Breadth (cm)', ['breadth', 'width']),
+  ('height', 'Height (cm)', ['height']),
+  ('weight', 'Weight (kg)', ['weight']),
+  ('brand', 'Brand', []),
+  ('color', 'Color', ['colour']),
+  ('size', 'Size', []),
+  ('hsn', 'HSN', ['hsncode']),
+  ('mrp', 'MRP (₹)', ['mrp']),
+  ('productId', 'Product ID', []),
+  ('leadDays', 'Lead Time (days)', ['leadtimeindays', 'leadtime']),
+  ('extra', 'Additional Info', []),
+];
+
+const Set<String> numberDetails = {
+  'length', 'breadth', 'height', 'weight', 'mrp', 'leadDays'
+};
+
+/// Days a new lot takes to arrive, when a product has no lead time of its own.
+const int defaultLeadDays = 7;
+
+/// What to do about one SKU, from what was sold in the last 30 days.
+class Plan {
+  const Plan(this.perDay, this.daysLeft, this.status, this.restock);
+  final double perDay;
+
+  /// Days until the stock is finished, or null when nothing sells.
+  final int? daysLeft;
+
+  /// 'Out of stock', 'Action needed', 'At risk' or 'OK'.
+  final String status;
+
+  /// Pieces to buy to cover the lead time and 30 days after it.
+  final int restock;
+}
+
+Plan planFor(num stock, num sold30, num low, int leadDays) {
+  final perDay = sold30 <= 0 ? 0.0 : sold30 / 30;
+  final days = perDay == 0 ? null : (stock / perDay).floor();
+  final want = (perDay * (30 + leadDays)).ceil();
+  final restock = want > stock ? (want - stock).ceil() : 0;
+  final status = stock <= 0
+      ? 'Out of stock'
+      : stock <= low || (days != null && days <= leadDays)
+          ? 'Action needed'
+          : days != null && days <= leadDays * 2
+              ? 'At risk'
+              : 'OK';
+  return Plan(perDay, days, status, restock);
+}
+
 /// One master SKU: a single product, or a bundle made of other master SKUs.
 class Msku {
   Msku({
@@ -38,6 +91,7 @@ class Msku {
     this.parts = const {},
     this.inv = const {},
     this.photo = '',
+    this.info = const {},
   });
 
   factory Msku.fromMap(String id, Map<String, dynamic> m) {
@@ -72,6 +126,12 @@ class Msku {
       parts: parts,
       inv: inv,
       photo: _str(m['photo']),
+      info: m['info'] is Map
+          ? {
+              for (final e in (m['info'] as Map).entries)
+                if (_str(e.value).isNotEmpty) '${e.key}': _str(e.value)
+            }
+          : const {},
     );
   }
 
@@ -79,6 +139,10 @@ class Msku {
 
   /// Small picture of the product, as base64 text ('' = none).
   final String photo;
+
+  /// Size, weight, HSN and so on (see [detailFields]).
+  final Map<String, String> info;
+  int get leadDays => int.tryParse(info['leadDays'] ?? '') ?? defaultLeadDays;
   final bool active;
 
   /// Bundle that is also packed in advance (Kit Production) and has own stock.
@@ -614,7 +678,27 @@ String? findCode(String t, Iterable<String> codes) {
     }
 
     number('cost', ['cost', 'costprice', 'costperpiece']);
-    number('lowStock', ['lowstock', 'lowstockalert']);
+    number('lowStock', ['lowstock', 'lowstockalert', 'lowinventorythreshold']);
+    final info = <String, dynamic>{};
+    for (final (key, label, names) in detailFields) {
+      final v = t.cell(r, [normKey(label), key.toLowerCase(), ...names]);
+      if (v.isEmpty) continue;
+      if (numberDetails.contains(key)) {
+        final x = parseNum(v);
+        if (x == null || x < 0) {
+          errors.add('Row $row: "$v" is not a correct number');
+          bad = true;
+          continue;
+        }
+        info[key] = qtyText(x);
+      } else {
+        info[key] = v;
+      }
+    }
+    if (info.isNotEmpty) d['info'] = info;
+    final state = t.cell(r, ['status']).toLowerCase();
+    if (state == 'active') d['active'] = true;
+    if (state == 'inactive') d['active'] = false;
     if (bad) continue;
     if (!all.containsKey(code)) d['parts'] = <String, int>{};
     out[code] = d;

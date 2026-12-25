@@ -21,6 +21,35 @@ List<(String, num, int)> pickList(Iterable<Map<String, dynamic>> orders) {
     ..sort((a, b) => b.$2.compareTo(a.$2));
 }
 
+/// Extra shipment filters. 'All' means the filter is off.
+const qtyFilters = ['All quantities', 'Single qty', 'Multi qty'];
+const dateFilters = ['Any date', 'Today', 'Yesterday', 'Last 7 days'];
+
+/// Whether an order passes the date filter. [date] is yyyy-mm-dd.
+bool dateMatches(String filter, String date, DateTime now) {
+  final day = date.length >= 10 ? date.substring(0, 10) : date;
+  return switch (filter) {
+    'Today' => day == ymd(now),
+    'Yesterday' => day == ymd(now.subtract(const Duration(days: 1))),
+    'Last 7 days' =>
+      day.compareTo(ymd(now.subtract(const Duration(days: 6)))) >= 0,
+    _ => true,
+  };
+}
+
+/// Order IDs with more than one piece, over all their lines.
+Set<String> multiOrders(Iterable<Map<String, dynamic>> orders) {
+  final qty = <String, num>{};
+  for (final o in oncePerLine(orders)) {
+    qty[s(o['orderId'])] =
+        (qty[s(o['orderId'])] ?? 0) + (n(o['qty']) <= 0 ? 1 : n(o['qty']));
+  }
+  return {
+    for (final e in qty.entries)
+      if (e.value > 1) e.key
+  };
+}
+
 /// Orders waiting to be packed or handed over, oldest first.
 class ProcessScreen extends StatefulWidget {
   const ProcessScreen({super.key, this.initial = 0, this.embedded = false});
@@ -38,6 +67,9 @@ class ProcessScreen extends StatefulWidget {
 class _ProcessScreenState extends State<ProcessScreen> {
   String _account = allAccounts;
   String _find = '';
+  String _qty = qtyFilters.first;
+  String _date = dateFilters.first;
+  String _category = 'All categories';
   final _picked = <String>{};
   Map<String, Msku> _masters = const {};
   Map<String, String> _links = const {};
@@ -88,6 +120,32 @@ class _ProcessScreenState extends State<ProcessScreen> {
     return have < n(o['qty']) ? 'Only $have in stock' : 'In stock: $have';
   }
 
+  String _categoryOf(Map<String, dynamic> o) {
+    final sku = s(o['sku']).trim();
+    final linked = _links['${s(o['account'])}|$sku'.toLowerCase()];
+    final code =
+        (linked ?? '').isNotEmpty ? linked : findCode(sku, _masters.keys);
+    return _masters[code]?.category ?? '';
+  }
+
+  Widget _choice(String value, List<String> all, ValueChanged<String> pick) =>
+      SizedBox(
+        width: 170,
+        child: DropdownButtonFormField<String>(
+          value: value,
+          isExpanded: true,
+          items: [
+            for (final v in all)
+              DropdownMenuItem(
+                  value: v, child: Text(v, overflow: TextOverflow.ellipsis))
+          ],
+          onChanged: (v) => setState(() {
+            pick(v!);
+            _picked.clear();
+          }),
+        ),
+      );
+
   /// What moves an order from [stage] to the next one.
   (String, Map<String, dynamic>)? _next(String stage) => switch (stage) {
         'New' => ('Mark picked', {'picked': true}),
@@ -136,13 +194,27 @@ class _ProcessScreenState extends State<ProcessScreen> {
               query: col('orders')
                   .where('status', whereIn: ['Pending', 'Ready to ship', 'Shipped']),
               builder: (context, docs) {
+                final multi = multiOrders(docs.map((d) => d.data()));
+                final now = DateTime.now();
+                final categories = {
+                  'All categories',
+                  _category,
+                  for (final m in _masters.values)
+                    if (m.category.isNotEmpty) m.category
+                }.toList();
                 final mine = [
                   for (final d in docs)
                     if ((_account == allAccounts ||
                             s(d.data()['account']) == _account) &&
                         '${s(d.data()['orderId'])} ${s(d.data()['sku'])}'
                             .toLowerCase()
-                            .contains(_find))
+                            .contains(_find) &&
+                        (_qty == qtyFilters.first ||
+                            multi.contains(s(d.data()['orderId'])) ==
+                                (_qty == 'Multi qty')) &&
+                        dateMatches(_date, s(d.data()['date']), now) &&
+                        (_category == 'All categories' ||
+                            _categoryOf(d.data()) == _category))
                       d
                 ]..sort((a, b) => s(a.data()['date']).compareTo(s(b.data()['date'])));
                 return Column(children: [
@@ -168,6 +240,9 @@ class _ProcessScreenState extends State<ProcessScreen> {
                           }),
                         ),
                       ),
+                      _choice(_qty, qtyFilters, (v) => _qty = v),
+                      _choice(_date, dateFilters, (v) => _date = v),
+                      _choice(_category, categories, (v) => _category = v),
                       SizedBox(
                         width: 260,
                         child: TextField(

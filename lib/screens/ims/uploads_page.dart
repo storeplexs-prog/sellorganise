@@ -65,11 +65,18 @@ class _UploadsPageState extends State<UploadsPage> {
     switch (widget.kind) {
       case 'Bulk Create - Master SKUs':
         return [
-          ['Master SKU', 'Name', 'Category', 'Contents', 'Cost', 'Low Stock', 'Shelf'],
+          [
+            'Master SKU', 'Name', 'Category', 'Contents', 'Cost', 'Low Stock',
+            'Shelf', for (final f in detailFields) f.$2, 'Status'
+          ],
           if (filled)
             for (final m in d.items)
               if (!m.isBundle)
-                [m.code, m.name, m.category, m.contents, m.cost, m.low, m.shelf],
+                [
+                  m.code, m.name, m.category, m.contents, m.cost, m.low,
+                  m.shelf, for (final f in detailFields) m.info[f.$1],
+                  m.active ? 'Active' : 'Inactive'
+                ],
         ];
       case 'Bulk Create - Bundles (Combos)':
         return [

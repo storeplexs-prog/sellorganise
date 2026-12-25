@@ -43,7 +43,8 @@ const appMenu = <(String, IconData, List<String>)>[
   ('Returns', Icons.assignment_return_outlined, ['Channel Returns', 'Putaway']),
   ('Inventory', Icons.warehouse_outlined, [
     'Inventory', 'Update Inventory', 'Inventory Adjustment Logs',
-    'Shelf Mapping', 'Bins', 'Low Stock', 'Kit Production',
+    'Shelf Mapping', 'Bins', 'Low Stock', 'Inventory Planning',
+    'Kit Production',
   ]),
   ('Products', Icons.sell_outlined,
       ['Products', 'Bundles', 'Link Channel SKUs', 'Product Category']),

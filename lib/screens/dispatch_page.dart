@@ -13,6 +13,12 @@ List<String> toVerify(Iterable<Map<String, dynamic>> orders) => [
         id
     ]..sort();
 
+/// Order IDs typed or pasted together, without blanks or repeats.
+List<String> splitIds(String text) => {
+      for (final x in text.split(RegExp(r'[\s,;]+')))
+        if (x.isNotEmpty) x
+    }.toList();
+
 /// Scan every parcel while handing it to the courier. A scanned order is
 /// marked dispatched; what stays on the list has not gone.
 class DispatchPage extends StatefulWidget {
@@ -32,6 +38,40 @@ class _DispatchPageState extends State<DispatchPage> {
     _code.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  /// Many IDs at once, one on each line (or with commas).
+  Future<void> _paste(List<Doc> docs) async {
+    final text = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Hand over many orders'),
+        content: SizedBox(
+          width: 420,
+          child: TextField(
+              controller: text,
+              minLines: 6,
+              maxLines: 12,
+              autofocus: true,
+              decoration: const InputDecoration(
+                  hintText: 'Paste order IDs, one on each line')),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Add to dispatch')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    for (final id in splitIds(text.text)) {
+      if (!mounted) return;
+      await _scan(docs, id);
+    }
   }
 
   Future<void> _scan(List<Doc> docs, String raw) async {
@@ -67,6 +107,14 @@ class _DispatchPageState extends State<DispatchPage> {
               decoration: const InputDecoration(
                   prefixIcon: Icon(Icons.qr_code_scanner),
                   hintText: 'Scan each parcel at handover, then press Enter'),
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                  onPressed: () => _paste(docs),
+                  icon: const Icon(Icons.content_paste, size: 18),
+                  label: const Text('Paste many IDs')),
             ),
             const SizedBox(height: 12),
             for (final (ok, text) in _log.take(5))

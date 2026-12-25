@@ -233,11 +233,15 @@ class _MasterDialogState extends State<_MasterDialog> {
   late bool _kit = m?.kit ?? false;
   late String _photo = m?.photo ?? '';
   late final Map<String, int> _parts = {...?m?.parts};
+  late final _info = {
+    for (final f in detailFields)
+      f.$1: TextEditingController(text: m?.info[f.$1])
+  };
   List<String> _errors = const [];
 
   @override
   void dispose() {
-    for (final c in [_code, _name, _contents, _cost, _low]) {
+    for (final c in [_code, _name, _contents, _cost, _low, ..._info.values]) {
       c.dispose();
     }
     super.dispose();
@@ -256,6 +260,11 @@ class _MasterDialogState extends State<_MasterDialog> {
         'Cost is not a correct number',
       if (low == null || low < 0) 'Low stock alert is not a correct number',
       if (widget.bundle && _parts.isEmpty) 'Add at least one part',
+      for (final f in detailFields)
+        if (numberDetails.contains(f.$1) &&
+            _info[f.$1]!.text.trim().isNotEmpty &&
+            (parseNum(_info[f.$1]!.text) ?? -1) < 0)
+          '${f.$2} is not a correct number',
       if (m != null && m!.kit && !_kit && m!.good + m!.bad > 0)
         'Packed kits are still in stock. Bring them to 0 first',
     ];
@@ -275,6 +284,9 @@ class _MasterDialogState extends State<_MasterDialog> {
       'lowStock': low,
       'kit': widget.bundle && _kit,
       'parts': _parts,
+      'info': {
+        for (final e in _info.entries) e.key: e.value.text.trim(),
+      },
     });
     if (!mounted) return;
     toast(context, '$code saved');
@@ -436,6 +448,26 @@ class _MasterDialogState extends State<_MasterDialog> {
                       allowNew: true,
                       onPicked: (v) => setState(() => _shelf = v)),
                 ],
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: const EdgeInsets.only(top: 6),
+                  title: const Text('Size, weight, HSN and more'),
+                  children: [
+                    Wrap(spacing: 12, runSpacing: 14, children: [
+                      for (final f in detailFields)
+                        SizedBox(
+                          width: 150,
+                          child: TextField(
+                              controller: _info[f.$1],
+                              keyboardType: numberDetails.contains(f.$1)
+                                  ? const TextInputType.numberWithOptions(
+                                      decimal: true)
+                                  : TextInputType.text,
+                              decoration: InputDecoration(labelText: f.$2)),
+                        ),
+                    ]),
+                  ],
+                ),
                 ErrorBox(_errors),
               ]),
         ),

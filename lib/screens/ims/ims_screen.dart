@@ -15,6 +15,7 @@ import 'inventory_page.dart';
 import 'kit_page.dart';
 import 'links_page.dart';
 import 'logs_page.dart';
+import 'planning_page.dart';
 import 'products_page.dart';
 import 'reports_page.dart';
 import 'shelf_page.dart';
@@ -166,6 +167,7 @@ class _ImsScreenState extends State<ImsScreen> {
         'Product Category' => CategoriesPage(d),
         'Bins' => BinsPage(d),
         'Low Stock' => LowStockPage(d, go: _go),
+        'Inventory Planning' => PlanningPage(d),
         'Reports Dashboard' => ReportsPage(d),
         'Panel Reports' => const ReportUploadPage(),
         'Stock Files' => StockFilesPage(d),
