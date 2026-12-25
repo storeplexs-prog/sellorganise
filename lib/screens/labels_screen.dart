@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -51,78 +50,6 @@ class _AppLabelsState extends State<_AppLabels>
   bool _failed = false;
   InAppWebViewController? _web;
 
-  /// Label PDFs downloaded from a panel and not yet put in the sorter.
-  List<String> _new = const [];
-  final _done = <String>{};
-  final _since = DateTime.now().subtract(const Duration(hours: 12));
-  Timer? _watch;
-
-  @override
-  void initState() {
-    super.initState();
-    _look();
-    _watch = Timer.periodic(const Duration(seconds: 5), (_) => _look());
-  }
-
-  @override
-  void dispose() {
-    _watch?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _look() async {
-    final found = [
-      for (final p in await newLabelPdfs(_since))
-        if (!_done.contains(p)) p
-    ];
-    if (mounted && !listEquals(found, _new)) setState(() => _new = found);
-  }
-
-  String _nameOf(String path) => path.split(RegExp(r'[\\/]')).last;
-
-  Future<void> _addNew() async {
-    final web = _web;
-    if (web == null || _progress < 1) return;
-    final paths = [..._new];
-    try {
-      final files = [
-        for (final p in paths)
-          {'name': _nameOf(p), 'data': base64Encode(await readLabelPdf(p))}
-      ];
-      final ok = await web.evaluateJavascript(
-          source: 'window.soAddFiles ? (window.soAddFiles('
-              '${jsonEncode(files)}), true) : false');
-      if (ok != true) {
-        if (mounted) toast(context, 'Sorter is old. Close and open the app.');
-        return;
-      }
-      _done.addAll(paths);
-      await _look();
-    } catch (e) {
-      if (mounted) toast(context, 'Could not add the file: $e');
-    }
-  }
-
-  Widget _newBar() => Material(
-        color: AppColors.green.withValues(alpha: 0.12),
-        child: ListTile(
-          dense: true,
-          leading: const Icon(Icons.download_done, color: AppColors.green),
-          title: Text('${_new.length} new PDF in Downloads'),
-          subtitle: Text(_new.map(_nameOf).join(', '),
-              maxLines: 2, overflow: TextOverflow.ellipsis),
-          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-            TextButton(
-                onPressed: () => setState(() {
-                      _done.addAll(_new);
-                      _new = const [];
-                    }),
-                child: const Text('Ignore')),
-            FilledButton(onPressed: _addNew, child: const Text('Add labels')),
-          ]),
-        ),
-      );
-
   @override
   bool get wantKeepAlive => true;
 
@@ -145,9 +72,7 @@ class _AppLabelsState extends State<_AppLabels>
         ]),
       );
     }
-    return Column(children: [
-      if (_new.isNotEmpty) _newBar(),
-      Expanded(child: Stack(children: [
+    return Stack(children: [
       // A laptop touchpad sends pan events, which the web view does not take.
       Listener(
         onPointerPanZoomUpdate: (e) => _web?.evaluateJavascript(
@@ -232,7 +157,6 @@ class _AppLabelsState extends State<_AppLabels>
         },
       )),
       if (_progress < 1) LinearProgressIndicator(value: _progress),
-    ])),
     ]);
   }
 }

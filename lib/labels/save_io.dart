@@ -33,25 +33,3 @@ Future<String?> saveLabelFile(String name, List<int> bytes,
   await OpenFilex.open(file.path);
   return file.path;
 }
-
-/// PDFs saved straight into the PC's Downloads folder after [since], newest
-/// first. Our own sorted files live in a sub-folder, so they are not listed.
-Future<List<String>> newLabelPdfs(DateTime since) async {
-  if (!Platform.isWindows) return const [];
-  try {
-    final dir = await getDownloadsDirectory();
-    if (dir == null) return const [];
-    final found = <(String, DateTime)>[];
-    await for (final f in dir.list(followLinks: false)) {
-      if (f is! File || !f.path.toLowerCase().endsWith('.pdf')) continue;
-      final at = (await f.stat()).modified;
-      if (at.isAfter(since)) found.add((f.path, at));
-    }
-    found.sort((a, b) => b.$2.compareTo(a.$2));
-    return [for (final f in found) f.$1];
-  } catch (_) {
-    return const [];
-  }
-}
-
-Future<List<int>> readLabelPdf(String path) => File(path).readAsBytes();
