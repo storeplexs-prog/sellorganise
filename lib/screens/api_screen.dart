@@ -27,7 +27,7 @@ const _portals = [
     ('clientId', 'LWA Client ID', false),
     ('clientSecret', 'LWA Client Secret', true),
     ('refreshToken', 'Refresh token', true),
-  ]),
+  ], syncs: true),
   _Portal('Meesho', 'API access is given by Meesho on request', [
     ('supplierId', 'Supplier ID', false),
     ('apiToken', 'API token', true),

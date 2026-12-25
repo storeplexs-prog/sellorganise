@@ -143,7 +143,7 @@ void main() {
           'at': Timestamp.fromDate(now.subtract(const Duration(hours: 1)))
         }),
         'Stopped');
-    expect(state('Amazon', null), 'Sync not built yet');
+    expect(state('Amazon', null), state('Flipkart', null));
     expect(state(null, null), 'No API added');
   });
 
