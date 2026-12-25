@@ -55,6 +55,7 @@ tr.c td{background:var(--bg);font-weight:700;padding-top:10px}
 <div><div class="ic">&#8595;</div><div class="big">Drop label PDFs here</div><p>or tap to choose files · you can add more than one</p></div></label>
 <div class="row">
 <div class="seg" id="seg" role="radiogroup" aria-label="Label size"><button data-v="3x5" class="on">3 x 5 in</button><button data-v="4x6">4 x 6 in</button><button data-v="a4">A4 full</button></div><input type="hidden" id="size" value="3x5">
+<select id="order" aria-label="Sort order"><option value="sku">SKU first, then courier</option><option value="courier">Courier first, then SKU</option></select>
 <button class="go" id="run" disabled>Sort labels</button>
 <span id="files">No file chosen</span></div>
 <div id="status" aria-live="polite"></div><div id="bar"><i></i></div></div>
@@ -415,7 +416,8 @@ $("run").addEventListener("click",async()=>{
    if(!map.has(k))map.set(k,{c:p.courier,s:groupKey(p),p:[]});
    map.get(k).p.push(p);
   }
-  groups=[...map.values()].sort((a,b)=>a.s.localeCompare(b.s,undefined,{numeric:true})||a.c.localeCompare(b.c));
+  const bySku=(a,b)=>a.s.localeCompare(b.s,undefined,{numeric:true}),byC=(a,b)=>a.c.localeCompare(b.c);
+  groups=[...map.values()].sort($("order").value==="courier"?(a,b)=>byC(a,b)||bySku(a,b):(a,b)=>bySku(a,b)||byC(a,b));
   const zip=new JSZip(),csv=[["Master SKU","Courier","Orders","Channel SKUs","Contents"]];
   for(let j=0;j<groups.length;j++){const g=groups[j];
    prog(`Making PDF ${j+1} of ${groups.length}`,0.5+(j+1)/groups.length*0.45);
@@ -440,6 +442,8 @@ $("run").addEventListener("click",async()=>{
 });
 
 // What the app says wins; built-in lock and light counts stay if the app has none.
+try{$("order").value=localStorage.getItem("so-sort")||"sku"}catch(e){}
+$("order").addEventListener("change",()=>{try{localStorage.setItem("so-sort",$("order").value)}catch(e){}});
 window.soMasters=m=>{Object.assign(MASTER_OF,m.of||{});
  for(const [k,v] of Object.entries(m.masters||{})){const old=MASTERS[k];
   MASTERS[k]=old&&!v[1]&&!v[2]?[v[3]||old[0],old[1],old[2],v[3]||old[0],v[4]||old[4]]:v}};

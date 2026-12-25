@@ -39,6 +39,7 @@ class _ReturnsPageState extends State<ReturnsPage> {
   final _code = TextEditingController();
   final _focus = FocusNode();
   String _find = '';
+  DateTimeRange? _range;
 
   @override
   void dispose() {
@@ -105,6 +106,23 @@ class _ReturnsPageState extends State<ReturnsPage> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Wrap(spacing: 8, runSpacing: 8, children: [
+                OutlinedButton.icon(
+                    onPressed: () async {
+                      final r = await showDateRangePicker(
+                          context: context,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime.now(),
+                          initialDateRange: _range);
+                      if (r != null) setState(() => _range = r);
+                    },
+                    icon: const Icon(Icons.date_range, size: 18),
+                    label: Text(_range == null
+                        ? 'Order date'
+                        : '${ymd(_range!.start)} to ${ymd(_range!.end)}')),
+                if (_range != null)
+                  TextButton(
+                      onPressed: () => setState(() => _range = null),
+                      child: const Text('All dates')),
                 OutlinedButton(
                     onPressed: () => needsApi(context, 'Generate start OTC'),
                     child: const Text('Generate start OTC')),
@@ -131,8 +149,16 @@ class _ReturnsPageState extends State<ReturnsPage> {
         ),
       );
 
-  bool _found(Map<String, dynamic> o) =>
-      '${s(o['orderId'])} ${s(o['sku'])}'.toLowerCase().contains(_find);
+  bool _found(Map<String, dynamic> o) {
+    final date = s(o['date']);
+    if (_range != null &&
+        (date.length < 10 ||
+            date.substring(0, 10).compareTo(ymd(_range!.start)) < 0 ||
+            date.substring(0, 10).compareTo(ymd(_range!.end)) > 0)) {
+      return false;
+    }
+    return '${s(o['orderId'])} ${s(o['sku'])}'.toLowerCase().contains(_find);
+  }
 
   Widget _list(List<Doc> list, String tab) {
     if (list.isEmpty) return const EmptyState('No returns here.',

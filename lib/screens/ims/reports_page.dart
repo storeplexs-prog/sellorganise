@@ -121,6 +121,18 @@ class ReportsPage extends StatelessWidget {
     ];
   }
 
+  /// Remembers the last 30 downloads for the list under the reports.
+  Future<void> _record(String title) async {
+    final doc = col('settings').doc('reportLog');
+    final old = ((await doc.get()).data()?['list'] as List?) ?? const [];
+    await doc.set({
+      'list': [
+        {'title': title, 'by': myName(), 'on': today()},
+        ...old.take(29),
+      ]
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final reports = <(String, String, IconData, String,
@@ -181,6 +193,7 @@ class ReportsPage extends StatelessWidget {
                             }
                             await giveSheet(
                                 context, '$file-${today()}.xlsx', rows);
+                            await _record(title);
                           },
                         ),
                       ]),
@@ -189,6 +202,27 @@ class ReportsPage extends StatelessWidget {
             ),
         ]);
       }),
+      const SizedBox(height: 12),
+      AppCard(
+        title: 'Reports repository',
+        subtitle: 'The last 30 reports downloaded here.',
+        child: StreamBuilder(
+          stream: col('settings').doc('reportLog').snapshots(),
+          builder: (context, snap) {
+            final list = (snap.data?.data()?['list'] as List?) ?? const [];
+            if (list.isEmpty) return const Text('No report yet.');
+            return Column(children: [
+              for (final r in list.cast<Map>())
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('${r['title']}'),
+                  subtitle: Text('${r['on']} · ${r['by']}'),
+                ),
+            ]);
+          },
+        ),
+      ),
     ]);
   }
 }
