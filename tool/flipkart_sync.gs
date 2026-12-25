@@ -36,6 +36,7 @@ function flipkartSync() {
         fkReport_(c.account, false, e.message);
       }
     });
+    amazonSync(); // amazon_sync.gs, on the same timer
     // Not thrown: the app shows it, and a timer would mail every failure.
     if (errors.length) console.error(errors.join(' | '));
   } finally {
@@ -186,6 +187,14 @@ function apiAction_(user, req) {
     props.setProperty('API_' + Utilities.getUuid(),
       JSON.stringify({ portal: req.portal, account: account, fields: fields }));
     fkEnsureAccount_(account);
+    if (req.portal === 'Amazon') {
+      try {
+        azToken_({ key: '_new' + Date.now(), fields: fields });
+      } catch (e) {
+        return { ok: true, note: 'Saved, but ' + e.message };
+      }
+      return { ok: true, note: 'Connected. Orders will sync.' };
+    }
     if (req.portal !== 'Flipkart') {
       return { ok: true, note: 'Saved. Order sync for ' + req.portal + ' is not built yet.' };
     }
