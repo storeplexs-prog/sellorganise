@@ -20,12 +20,18 @@ service cloud.firestore {
       allow read: if request.auth != null && request.auth.uid == uid;
       allow write: if false;
     }
+    // When each login last changed its password (yearly change).
+    match /pwage/{uid} {
+      allow read: if verified() && request.auth.uid == uid;
+      allow create, update: if verified() && request.auth.uid == uid
+        && request.resource.data.at == request.time;
+    }
     match /members/{email} {
       allow read: if member() || (verified() && request.auth.token.email == email);
       allow write: if admin();
     }
     match /{coll}/{id} {
-      allow read, write: if coll != 'members' && coll != 'otp' && member()
+      allow read, write: if coll != 'members' && coll != 'otp' && coll != 'pwage' && member()
         && (!(coll in ['orders', 'labels', 'trash', 'pnl']) || seesOrders());
     }
   }

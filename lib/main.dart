@@ -9,6 +9,7 @@ import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
 import 'screens/mobile/mobile_shell.dart';
 import 'otp.dart';
+import 'password_age.dart';
 import 'team.dart';
 import 'ui.dart';
 
@@ -61,6 +62,7 @@ class _FreshTokenState extends State<_FreshToken> {
 
   String? _error;
   bool _needCode = false;
+  bool _oldPassword = false;
 
   Future<void> _refresh() async {
     // Every login needs the emailed code (valid 12 hours).
@@ -73,6 +75,7 @@ class _FreshTokenState extends State<_FreshToken> {
     }
     try {
       me = await loadMe();
+      _oldPassword = me != null && await passwordExpired();
     } catch (e) {
       me = null;
       _error = '$e';
@@ -92,6 +95,10 @@ class _FreshTokenState extends State<_FreshToken> {
               onDone: () => setState(() => _ready = _refresh()));
         }
         if (me == null) return _NoAccess(error: _error);
+        if (_oldPassword) {
+          return NewPasswordScreen(
+              onDone: () => setState(() => _ready = _refresh()));
+        }
         // The phone has its own, smaller app.
         return !kIsWeb && defaultTargetPlatform == TargetPlatform.android
             ? const MobileShell()
