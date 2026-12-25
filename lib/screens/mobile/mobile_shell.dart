@@ -11,16 +11,15 @@ import '../../ui.dart';
 import '../../update_check.dart';
 import '../../widgets.dart';
 import '../labels_screen.dart';
+import 'phone_tools.dart';
 import '../order_detail_page.dart';
 import '../returns_page.dart' show returnTab;
-import '../saved_labels_page.dart';
 import '../settings_screen.dart';
 import '../team_screen.dart';
 import 'actions.dart';
 import 'scan_tab.dart';
 
-/// The phone app: only what is done on the move, with the camera in the middle.
-/// Uploads, products and reports stay on the PC and web.
+/// The phone app: the camera in the middle, and every tool one tap away.
 class MobileShell extends StatefulWidget {
   const MobileShell({super.key});
 
@@ -83,7 +82,7 @@ class _MobileShellState extends State<MobileShell> {
             ? null
             : AppBar(
                 title: Text(
-                    const ['', 'Orders', 'Scan', 'Label sorter', 'More'][_tab])),
+                    const ['', 'Orders', 'Scan', 'Label sorter', 'All tools'][_tab])),
         body: SafeArea(
           child: Stack(children: [
             if (_labelsOpened)
@@ -120,7 +119,10 @@ class _MobileShellState extends State<MobileShell> {
                 icon: Icon(Icons.print_outlined),
                 selectedIcon: Icon(Icons.print),
                 label: 'Labels'),
-            NavigationDestination(icon: Icon(Icons.menu), label: 'More'),
+            NavigationDestination(
+                icon: Icon(Icons.apps_outlined),
+                selectedIcon: Icon(Icons.apps),
+                label: 'Tools'),
           ],
         ),
       );
@@ -160,7 +162,16 @@ class _MobileShellState extends State<MobileShell> {
                         style: TextStyle(color: Colors.white70)),
                   ]),
             ),
+            const SizedBox(height: 12),
+            const AppCard(
+                title: 'Quick tools', child: ToolGrid(phoneShortcuts)),
             const SizedBox(height: 16),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(4, 0, 4, 10),
+              child: Text('Today\'s work',
+                  style:
+                      TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            ),
             _job('Pack orders', pack, Icons.inventory_2_outlined,
                 AppColors.amber, () => _startScan(ScanMode.pack), 1),
             _job('Hand over to courier', hand, Icons.local_shipping_outlined,
@@ -263,15 +274,12 @@ class _MobileShellState extends State<MobileShell> {
       ]);
 
   Widget _moreTab() => ListView(padding: const EdgeInsets.all(12), children: [
+        for (final (group, tools) in phoneTools) ...[
+          AppCard(title: group, child: ToolGrid([for (final t in tools) t.$1])),
+          const SizedBox(height: 10),
+        ],
         Card(
           child: Column(children: [
-            ListTile(
-              leading: const Icon(Icons.receipt_long_outlined),
-              title: const Text('Saved labels'),
-              onTap: () => _push(Scaffold(
-                  appBar: AppBar(title: const Text('Saved labels')),
-                  body: const SavedLabelsPage())),
-            ),
             if (me?.isAdmin == true)
               ListTile(
                 leading: const Icon(Icons.group_outlined),
@@ -284,13 +292,6 @@ class _MobileShellState extends State<MobileShell> {
               onTap: () => _push(const SettingsScreen()),
             ),
           ]),
-        ),
-        const Padding(
-          padding: EdgeInsets.all(16),
-          child: Text(
-              'Uploads, products, inventory and reports are on the PC app and web app.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.muted)),
         ),
       ]);
 }

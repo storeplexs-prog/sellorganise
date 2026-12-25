@@ -8,10 +8,8 @@ import '../bulk.dart';
 import '../ims/files.dart';
 import 'ims/common.dart' show pickFrom;
 import '../trash.dart';
-import '../import_orders.dart';
-import '../ims/order_logic.dart';
-import '../ims/xlsx.dart';
 import 'process_screen.dart';
+import 'report_upload_page.dart';
 
 List<FieldSpec> orderFields(List<String> accounts) => [
       const FieldSpec('orderId', 'Order / sub-order ID', required: true),
@@ -126,7 +124,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
                         icon: const Icon(Icons.inventory_2_outlined, size: 18),
                         label: const Text('Process orders')),
                     OutlinedButton.icon(
-                        onPressed: () => _upload(context, accounts),
+                        onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => Scaffold(
+                                    appBar: AppBar(
+                                        title: const Text('Panel reports')),
+                                    body: const ReportUploadPage()))),
                         icon: const Icon(Icons.upload_file, size: 18),
                         label: const Text('Upload orders / returns')),
                   ],
@@ -233,28 +237,6 @@ class _OrdersScreenState extends State<OrdersScreen> {
         ),
       );
     });
-  }
-
-  Future<void> _upload(BuildContext context, List<String> accounts) async {
-    try {
-      final account = await pickFrom(context, 'Which account is the file from?',
-          {for (final a in accounts) a: ''});
-      if (account == null) return;
-      final file = await pickSheet();
-      if (file == null || !context.mounted) return;
-      final (rows, errors) = readOrderFile(readSheets(file.$2));
-      if (rows.isEmpty) {
-        toast(context, errors.isEmpty ? 'No orders in this file' : errors.first);
-        return;
-      }
-      final (added, updated) = await saveOrders(rows, account);
-      if (context.mounted) {
-        toast(context,
-            '$added new, $updated updated${errors.isEmpty ? '' : ', ${errors.length} rows skipped'}');
-      }
-    } catch (e) {
-      if (context.mounted) toast(context, 'Upload failed: $e');
-    }
   }
 
   Widget _tile(BuildContext context, Doc d, List<String> accounts) {

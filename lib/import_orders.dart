@@ -17,7 +17,11 @@ const _rank = {
 
 /// Adds new orders and updates the status of known ones.
 /// Returns (added, updated).
-Future<(int, int)> saveOrders(List<OrderRow> rows, String account) async {
+///
+/// New orders dated before [stockFrom] that already left were not in the stock
+/// count, so they take nothing out. A later return still comes back in.
+Future<(int, int)> saveOrders(List<OrderRow> rows, String account,
+    {String stockFrom = ''}) async {
   // Known order lines, by "order|sku" and by order alone. Files name an order
   // by its order ID or by the ID of one item.
   final line = <String, DocumentSnapshot<Map<String, dynamic>>>{};
@@ -121,6 +125,9 @@ Future<(int, int)> saveOrders(List<OrderRow> rows, String account) async {
         'status': r.status ?? 'Pending',
         'notes': '',
         'createdAt': FieldValue.serverTimestamp(),
+        if ((r.date ?? today()).compareTo(stockFrom) < 0 &&
+            const {'Ready to ship', 'Shipped', 'Delivered'}.contains(r.status))
+          'stockMove': 'out',
       });
       added++;
       await wrote();

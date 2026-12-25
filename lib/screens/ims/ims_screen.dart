@@ -20,6 +20,7 @@ import 'reports_page.dart';
 import 'shelf_page.dart';
 import 'update_page.dart';
 import 'uploads_page.dart';
+import '../report_upload_page.dart';
 
 const imsMenu = <(String, IconData, List<String>)>[
   ('Inventory', Icons.warehouse_outlined, [
@@ -35,7 +36,7 @@ const imsMenu = <(String, IconData, List<String>)>[
     'Link Channel SKUs',
     'Product Category',
   ]),
-  ('Upload', Icons.upload_outlined, uploadKinds),
+  ('Upload', Icons.upload_outlined, ['Panel Reports', ...uploadKinds]),
   ('Reports', Icons.description_outlined, ['Reports Dashboard']),
 ];
 
@@ -165,6 +166,7 @@ class _ImsScreenState extends State<ImsScreen> {
         'Bins' => BinsPage(d),
         'Low Stock' => LowStockPage(d, go: _go),
         'Reports Dashboard' => ReportsPage(d),
+        'Panel Reports' => const ReportUploadPage(),
         _ => UploadsPage(d, _page, key: ValueKey(_page)),
       };
 
