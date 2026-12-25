@@ -2,11 +2,13 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import '../../ims/files.dart';
+import '../../data.dart';
 import '../../ims/logic.dart';
 import '../../ims/store.dart';
 import '../../stock_file.dart';
 import '../../ui.dart';
 import '../../widgets.dart';
+import 'priority_card.dart';
 
 /// Takes the stock file of a panel and gives it back with our quantities.
 class StockFilesPage extends StatefulWidget {
@@ -49,11 +51,15 @@ class _StockFilesPageState extends State<StockFilesPage> {
           if (l.account == account && l.master.isNotEmpty)
             l.sku.toLowerCase(): l.master
       };
+      final priority =
+          (await col('settings').doc('priority').get()).data();
       int? qtyOf(String sku) {
         final code = links[sku.toLowerCase()] ?? findCode(sku, d.all.keys);
         final m = code == null ? null : d.all[code];
         final q = m == null ? null : d.sellableOf(m);
-        return q == null ? null : (q < 0 ? 0 : q.floor());
+        return q == null
+            ? null
+            : priorityQty(q < 0 ? 0 : q.floor(), account, priority);
       }
 
       final file = fillStockFile(await picked.readAsBytes(), qtyOf,
@@ -117,6 +123,8 @@ class _StockFilesPageState extends State<StockFilesPage> {
           ],
         ]),
       ),
+      const SizedBox(height: 10),
+      PriorityCard(accounts: widget.d.accounts),
       if (f != null) ...[
         const SizedBox(height: 10),
         AppCard(

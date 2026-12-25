@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../data.dart' show rs;
 import '../../ims/logic.dart';
 import '../../ims/store.dart';
+import '../../ims/shelf_labels.dart';
 import '../../widgets.dart';
 import '../../photo.dart';
 import 'common.dart';
@@ -82,6 +83,10 @@ class _ProductsPageState extends State<ProductsPage> {
                 {for (final m in r) m.code: {'active': _tab == 'Inactive'}});
             return true;
           }),
+          BulkAction('Barcodes', Icons.qr_code_2, (r) async {
+            await productBarcodes(context, r);
+            return false;
+          }),
           BulkAction('Delete', Icons.delete_outline,
               (r) => bulkDeleteMasters(context, d, r)),
         ],
@@ -143,6 +148,21 @@ class _ProductsPageState extends State<ProductsPage> {
       ),
     ]);
   }
+}
+
+/// A printable page of barcodes, from the master SKU or the product ID.
+Future<void> productBarcodes(BuildContext context, List<Msku> rows) async {
+  final from = await pickFrom(context, 'Make barcodes from',
+      const {'Master SKU': '', 'Product ID': 'SKU is used when there is none'});
+  if (from == null || !context.mounted) return;
+  await giveShelfLabels(
+      context,
+      [
+        for (final m in rows)
+          from == 'Product ID' ? m.info['productId'] ?? m.code : m.code
+      ],
+      name: 'product-barcodes.html',
+      title: 'Product barcodes');
 }
 
 Future<bool> bulkCategory(

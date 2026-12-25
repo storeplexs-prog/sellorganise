@@ -14,7 +14,13 @@ class AutoRules {
       {this.on = false,
       this.pick = false,
       this.pack = false,
-      this.accounts = const []});
+      this.accounts = const [],
+      this.manifest = false,
+      this.todayOnly = false});
+
+  /// Used by schedules: also add to today's manifest, or take only orders
+  /// dated up to today.
+  final bool manifest, todayOnly;
 
   /// New orders with stock are always put on a picklist. [pick] also marks
   /// them picked, [pack] also marks them packed.
@@ -33,6 +39,72 @@ class AutoRules {
       {'on': on, 'pick': pick, 'pack': pack, 'accounts': accounts};
 }
 
+/// Runs the processor at a set time on chosen days. It runs while the app is
+/// open; if the app was closed at that time, it runs when opened that day.
+class Schedule {
+  const Schedule(
+      {this.time = '09:00',
+      this.days = const [1, 2, 3, 4, 5, 6, 7],
+      this.on = true,
+      this.accounts = const [],
+      this.pick = false,
+      this.pack = false,
+      this.manifest = false,
+      this.todayOnly = false,
+      this.lastRun = ''});
+
+  final String time, lastRun;
+
+  /// 1 = Monday ... 7 = Sunday.
+  final List<int> days;
+  final bool on, pick, pack, manifest, todayOnly;
+
+  /// Empty means every account.
+  final List<String> accounts;
+
+  static Schedule from(Map m) => Schedule(
+      time: '${m['time'] ?? '09:00'}',
+      days: [for (final d in (m['days'] as List?) ?? const []) (d as num).toInt()],
+      on: m['on'] != false,
+      accounts: [for (final a in (m['accounts'] as List?) ?? const []) '$a'],
+      pick: m['pick'] == true,
+      pack: m['pack'] == true,
+      manifest: m['manifest'] == true,
+      todayOnly: m['todayOnly'] == true,
+      lastRun: '${m['lastRun'] ?? ''}');
+
+  Map<String, dynamic> toMap() => {
+        'time': time,
+        'days': days,
+        'on': on,
+        'accounts': accounts,
+        'pick': pick,
+        'pack': pack,
+        'manifest': manifest,
+        'todayOnly': todayOnly,
+        'lastRun': lastRun,
+      };
+
+  Schedule ran(String day) => from({...toMap(), 'lastRun': day});
+
+  AutoRules get rules => AutoRules(
+      on: true,
+      pick: pick,
+      pack: pack || manifest,
+      manifest: manifest,
+      todayOnly: todayOnly,
+      accounts: accounts);
+}
+
+/// Whether [time] (HH:mm) on one of [days] has come and not been run today.
+bool isDue(String time, List<int> days, String lastRun, DateTime now) {
+  final clock =
+      '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+  return days.contains(now.weekday) &&
+      lastRun != ymd(now) &&
+      clock.compareTo(time) >= 0;
+}
+
 class AutoResult {
   /// Orders to move now: id -> fields to write.
   final changes = <String, Map<String, dynamic>>{};
@@ -48,7 +120,9 @@ AutoResult planAuto(
     Map<String, Msku> masters,
     Map<String, String> links,
     AutoRules rules,
-    String picklist) {
+    String picklist,
+    [DateTime? now]) {
+  final day = ymd(now ?? DateTime.now());
   final out = AutoResult();
   Msku? find(Map<String, dynamic> o) {
     final sku = s(o['sku']).trim();
@@ -84,6 +158,7 @@ AutoResult planAuto(
     for (final e in orders.entries)
       if (s(e.value['picklist']).isEmpty &&
           s(e.value['status']) == 'Pending' &&
+          (!rules.todayOnly || s(e.value['date']).compareTo(day) <= 0) &&
           (rules.accounts.isEmpty ||
               rules.accounts.contains(s(e.value['account']))))
         e
@@ -111,6 +186,7 @@ AutoResult planAuto(
       'auto': true,
       if (rules.pick || rules.pack) 'picked': true,
       if (rules.pack) 'status': 'Ready to ship',
+      if (rules.pack && rules.manifest) 'manifest': day,
     };
   }
   return out;
@@ -145,10 +221,38 @@ Future<AutoResult> runProcessor(AutoRules rules) async {
 class AutoProcessor {
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _rulesSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _ordersSub;
+  Timer? _clock;
+  bool _scheduling = false;
   AutoRules _rules = const AutoRules();
   bool _busy = false, _again = false;
 
+  Future<void> _schedules() async {
+    if (_scheduling || _busy) return;
+    _scheduling = true;
+    try {
+      final ref = col('settings').doc('schedules');
+      final list = [
+        for (final m in ((await ref.get()).data()?['list'] as List?) ?? const [])
+          Schedule.from(m as Map)
+      ];
+      final now = DateTime.now();
+      for (var i = 0; i < list.length; i++) {
+        final x = list[i];
+        if (!x.on || !isDue(x.time, x.days, x.lastRun, now)) continue;
+        await runProcessor(x.rules);
+        list[i] = x.ran(ymd(now));
+        await ref.set({'list': [for (final y in list) y.toMap()]});
+      }
+    } catch (e) {
+      debugPrint('Schedule: $e');
+    } finally {
+      _scheduling = false;
+    }
+  }
+
   void start() {
+    _clock = Timer.periodic(const Duration(minutes: 1), (_) => _schedules());
+    _schedules();
     _rulesSub = col('settings').doc('processor').snapshots().listen((d) {
       _rules = AutoRules.from(d.data());
       _run();
@@ -161,6 +265,7 @@ class AutoProcessor {
   }
 
   void stop() {
+    _clock?.cancel();
     _rulesSub?.cancel();
     _ordersSub?.cancel();
   }

@@ -297,7 +297,8 @@ function azStockAccount_(c, started) {
   try {
     const set = azStockSetting_(c.account);
     if (!set) return;
-    const stamp = [set.skus || '', azNewest_('stockMoves', 'at'), azNewest_('orders', 'createdAt')].join('|');
+    const first = azQuery_('settings').filter(function (d) { return d._id === 'priority'; })[0];
+    const stamp = [JSON.stringify(first || {}), set.skus || '', azNewest_('stockMoves', 'at'), azNewest_('orders', 'createdAt')].join('|');
     if (cache.get('azStamp' + c.key) === stamp) return;
     const wanted = String(set.skus || '').split(/[\n,]+/).map(function (x) {
       return x.trim().toLowerCase();
@@ -318,8 +319,11 @@ function azStockAccount_(c, started) {
     for (let i = 0; i < mine.length; i++) {
       if (Date.now() - started > 5 * 60000) { done = false; break; } // the rest next time
       const sku = String(mine[i].sku);
-      const qty = sellable(mine[i].master);
+      let qty = sellable(mine[i].master);
       if (qty === null) { noStock++; continue; }
+      // Stock priority: little stock goes only to the chosen accounts.
+      if (first && first.on && (first.accounts || []).length &&
+          qty <= Number(first.below || 0) && first.accounts.indexOf(c.account) < 0) qty = 0;
       const key = 'azq_' + c.key + sku;
       if (cache.get(key) === String(qty)) continue;
       try {

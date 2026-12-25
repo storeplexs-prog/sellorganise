@@ -238,3 +238,13 @@ Uint8List _patch(Uint8List bytes, int sheet, Map<(int, int), Object> cells) {
   }
   return Uint8List.fromList(ZipEncoder().encode(out));
 }
+
+/// Stock priority: when a product has [below] pieces or fewer, only the
+/// chosen [accounts] get them; the others are sent 0.
+int priorityQty(int qty, String account, Map<String, dynamic>? p) {
+  if (p == null || p['on'] != true) return qty;
+  final accounts = (p['accounts'] as List?) ?? const [];
+  final below = p['below'] is num ? (p['below'] as num).toInt() : 0;
+  if (accounts.isEmpty || qty > below || accounts.contains(account)) return qty;
+  return 0;
+}

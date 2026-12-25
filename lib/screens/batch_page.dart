@@ -5,7 +5,7 @@ import '../data.dart';
 import '../ims/files.dart';
 import '../ui.dart';
 import '../widgets.dart';
-import 'process_screen.dart' show pickList;
+import 'pick_settings.dart';
 
 /// Orders grouped into picklists, or into manifests (one per day and account).
 Map<String, List<T>> groupBatches<T>(Iterable<T> docs,
@@ -36,10 +36,19 @@ class BatchPage extends StatelessWidget {
   Widget build(BuildContext context) => DefaultTabController(
         length: 2,
         child: Column(children: [
-          const TabBar(
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
-              tabs: [Tab(text: 'Open'), Tab(text: 'Closed')]),
+          Row(children: [
+            const Expanded(
+              child: TabBar(
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  tabs: [Tab(text: 'Open'), Tab(text: 'Closed')]),
+            ),
+            if (!manifests)
+              TextButton.icon(
+                  onPressed: () => editPickSettings(context),
+                  icon: const Icon(Icons.tune, size: 18),
+                  label: const Text('Pick list columns')),
+          ]),
           Expanded(
             child: QueryList(
               query: col('orders').orderBy('date', descending: true).limit(2000),
@@ -90,20 +99,13 @@ class BatchPage extends StatelessWidget {
           IconButton(
             tooltip: 'Download sheet',
             icon: const Icon(Icons.download),
-            onPressed: () => giveSheet(
-                context,
-                '${manifests ? 'manifest' : 'picklist'}-${today()}.xlsx',
-                manifests
-                    ? [
-                        ['#', 'Order ID', 'SKU', 'Qty', 'Courier signature'],
-                        for (final (i, o) in orders.indexed)
-                          [i + 1, o['orderId'], o['sku'], o['qty'], ''],
-                      ]
-                    : [
-                        ['SKU', 'Pieces', 'Orders'],
-                        for (final (sku, qty, count) in pickList(orders))
-                          [sku, qty, count],
-                      ]),
+            onPressed: () => manifests
+                ? giveSheet(context, 'manifest-${today()}.xlsx', [
+                    ['#', 'Order ID', 'SKU', 'Qty', 'Courier signature'],
+                    for (final (i, o) in orders.indexed)
+                      [i + 1, o['orderId'], o['sku'], o['qty'], ''],
+                  ])
+                : givePickList(context, orders),
           ),
           if (open)
             FilledButton(

@@ -49,7 +49,14 @@ String? mapStatus(String t) {
 
 class OrderRow {
   const OrderRow(this.orderId, this.sku, this.qty,
-      {this.amount, this.date, this.status, this.itemId = ''});
+      {this.amount,
+      this.date,
+      this.status,
+      this.itemId = '',
+      this.more = const {}});
+
+  /// payment, state, pincode and courier, when the file has them.
+  final Map<String, String> more;
   final String orderId, sku;
 
   /// Flipkart and Amazon also number each item of an order.
@@ -74,6 +81,16 @@ const _statusCols = [
   'status', 'orderstatus', 'orderitemstatus', 'reasonforcreditentry',
   'fulfillmentstatus'
 ];
+
+const Map<String, List<String>> _moreCols = {
+  'payment': ['paymenttype', 'paymentmode', 'paymentmethod'],
+  'state': [
+    'shipstate', 'customerstate', 'deliverystate', 'buyerstate',
+    'shippingprovince'
+  ],
+  'pincode': ['shippostalcode', 'pincode', 'shippingzip', 'postalcode'],
+  'courier': ['courier', 'courierpartner', 'logisticspartner', 'carriername'],
+};
 
 /// 2026-12-24, 24-12-2026 or 24/12/2026 (with or without time) -> 2026-12-24.
 String? sheetDate(String t) {
@@ -103,7 +120,12 @@ String? sheetDate(String t) {
         itemId: clean(t.cell(cells, const ['orderitemid'])),
         amount: parseNum(t.cell(cells, _amountCols)),
         date: sheetDate(t.cell(cells, _dateCols)),
-        status: mapStatus(t.cell(cells, _statusCols))));
+        status: mapStatus(t.cell(cells, _statusCols)),
+        more: {
+          for (final e in _moreCols.entries)
+            if (t.cell(cells, e.value).isNotEmpty)
+              e.key: t.cell(cells, e.value).trim()
+        }));
   }
   return (out, errors);
 }

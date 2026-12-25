@@ -7,6 +7,7 @@ import '../ims/logic.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'ops_board.dart';
+import 'pick_settings.dart';
 import 'tasks_screen.dart' show AccountFilter;
 
 /// SKU -> total pieces to pick, biggest first.
@@ -24,6 +25,14 @@ List<(String, num, int)> pickList(Iterable<Map<String, dynamic>> orders) {
 /// Extra shipment filters. 'All' means the filter is off.
 const qtyFilters = ['All quantities', 'Single qty', 'Multi qty'];
 const dateFilters = ['Any date', 'Today', 'Yesterday', 'Last 7 days'];
+
+/// Order field -> the choice that means "no filter".
+const moreFilters = {
+  'payment': 'Any payment',
+  'state': 'All states',
+  'pincode': 'All pincodes',
+  'courier': 'All couriers',
+};
 
 /// Whether an order passes the date filter. [date] is yyyy-mm-dd.
 bool dateMatches(String filter, String date, DateTime now) {
@@ -70,6 +79,7 @@ class _ProcessScreenState extends State<ProcessScreen> {
   String _qty = qtyFilters.first;
   String _date = dateFilters.first;
   String _category = 'All categories';
+  final _more = <String, String>{};
   final _picked = <String>{};
   Map<String, Msku> _masters = const {};
   Map<String, String> _links = const {};
@@ -202,6 +212,14 @@ class _ProcessScreenState extends State<ProcessScreen> {
                   for (final m in _masters.values)
                     if (m.category.isNotEmpty) m.category
                 }.toList();
+                final extra = {
+                  for (final k in moreFilters.keys)
+                    k: {
+                      for (final d in docs)
+                        if (s(d.data()[k]).isNotEmpty) s(d.data()[k])
+                    }.toList()
+                      ..sort()
+                };
                 final mine = [
                   for (final d in docs)
                     if ((_account == allAccounts ||
@@ -213,6 +231,8 @@ class _ProcessScreenState extends State<ProcessScreen> {
                             multi.contains(s(d.data()['orderId'])) ==
                                 (_qty == 'Multi qty')) &&
                         dateMatches(_date, s(d.data()['date']), now) &&
+                        _more.entries
+                            .every((e) => s(d.data()[e.key]) == e.value) &&
                         (_category == 'All categories' ||
                             _categoryOf(d.data()) == _category))
                       d
@@ -243,6 +263,18 @@ class _ProcessScreenState extends State<ProcessScreen> {
                       _choice(_qty, qtyFilters, (v) => _qty = v),
                       _choice(_date, dateFilters, (v) => _date = v),
                       _choice(_category, categories, (v) => _category = v),
+                      for (final e in moreFilters.entries)
+                        if (extra[e.key]!.isNotEmpty || _more[e.key] != null)
+                          _choice(
+                              _more[e.key] ?? e.value,
+                              {
+                                e.value,
+                                if (_more[e.key] != null) _more[e.key]!,
+                                ...extra[e.key]!
+                              }.toList(),
+                              (v) => v == e.value
+                                  ? _more.remove(e.key)
+                                  : _more[e.key] = v),
                       SizedBox(
                         width: 260,
                         child: TextField(
@@ -303,11 +335,7 @@ class _ProcessScreenState extends State<ProcessScreen> {
               return true;
             }),
           BulkAction('Pick list', Icons.download, (r) async {
-            await giveSheet(context, 'pick-list-${today()}.xlsx', [
-              ['SKU', 'Pieces', 'Orders'],
-              for (final (sku, qty, count) in pickList(r.map((d) => d.data())))
-                [sku, qty, count],
-            ]);
+            await givePickList(context, r.map((d) => d.data()).toList());
             return false;
           }),
           BulkAction('Manifest sheet', Icons.assignment_outlined, (r) async {

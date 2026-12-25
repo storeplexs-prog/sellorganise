@@ -4,6 +4,7 @@ import '../data.dart';
 import '../processor.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'schedules_card.dart';
 
 /// Switch the auto processor on and choose how far it takes new orders.
 class ProcessorPage extends StatefulWidget {
@@ -94,6 +95,8 @@ class _ProcessorPageState extends State<ProcessorPage> {
           ]),
         ),
       ),
+      const SizedBox(height: 12),
+      const SchedulesCard(),
       const SizedBox(height: 12),
       AppCard(
         title: 'Run',

@@ -52,7 +52,8 @@ Future<(int, int)> saveOrders(List<OrderRow> rows, String account,
               : (old.amount ?? 0) + (r.amount ?? 0),
           date: old.date,
           status: old.status,
-          itemId: old.itemId);
+          itemId: old.itemId,
+          more: old.more);
     }
   }
 
@@ -98,6 +99,8 @@ Future<(int, int)> saveOrders(List<OrderRow> rows, String account,
           },
           if (r.sku.isNotEmpty && s(data['sku']) != cleanSku(s(data['sku'])))
             'sku': cleanSku(s(data['sku'])),
+          for (final m in r.more.entries)
+            if (s(data[m.key]).isEmpty) m.key: m.value,
         };
         if (fix.isEmpty) continue;
         b.update(old.reference, fix);
@@ -124,6 +127,7 @@ Future<(int, int)> saveOrders(List<OrderRow> rows, String account,
         'date': r.date ?? today(),
         'status': r.status ?? 'Pending',
         'notes': '',
+        ...r.more,
         'createdAt': FieldValue.serverTimestamp(),
         if ((r.date ?? today()).compareTo(stockFrom) < 0 &&
             const {'Ready to ship', 'Shipped', 'Delivered'}.contains(r.status))

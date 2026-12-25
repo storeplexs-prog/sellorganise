@@ -14,6 +14,7 @@ import 'help.dart';
 import '../update_check.dart';
 import 'api_screen.dart';
 import 'batch_page.dart';
+import 'daily_report.dart';
 import 'dashboard_screen.dart';
 import 'dispatch_page.dart';
 import 'ims/ims_screen.dart';
@@ -103,8 +104,10 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
-    _sync = Timer.periodic(
-        const Duration(seconds: 30), (_) => _checkChannels());
+    _sync = Timer.periodic(const Duration(seconds: 30), (_) {
+      _checkChannels();
+      if (seesOrders) runDailyReport(context);
+    });
     seedIfEmpty().then((_) {
       if (mounted) {
         _auto.start();

@@ -3,8 +3,52 @@ import 'package:flutter/material.dart';
 import '../data.dart';
 import '../ims/files.dart';
 import '../widgets.dart';
+import 'daily_report.dart';
 import 'dashboard_screen.dart' show topSkus;
 import 'returns_page.dart' show returnTab;
+
+const reportHead = [
+  'Date', 'Order ID', 'Account', 'SKU', 'Qty', 'Amount', 'Status'
+];
+List<Object?> reportCells(Map<String, dynamic> o) => [
+      for (final k in [
+        'date', 'orderId', 'account', 'sku', 'qty', 'amount', 'status'
+      ])
+        o[k]
+    ];
+
+typedef Report = (
+  String,
+  String,
+  List<List<Object?>> Function(List<Map<String, dynamic>>)
+);
+
+/// (title, file name, rows) of each order report.
+List<Report> orderReports(int days) {
+  final reports = <(String, String, List<List<Object?>> Function(List<Map<String, dynamic>>))>[
+      ('Sales report', 'sales', (o) => [
+            reportHead,
+            for (final x in o)
+              if (x['status'] != 'Cancelled') reportCells(x)
+          ]),
+      ('Dispatch report', 'dispatch', (o) => [
+            reportHead,
+            for (final x in o)
+              if (x['status'] == 'Shipped' || x['status'] == 'Delivered') reportCells(x)
+          ]),
+      ('Returns report', 'returns', (o) => [
+            reportHead,
+            for (final x in o)
+              if (returnTab(x) != null) reportCells(x)
+          ]),
+      ('SKU performance', 'sku-performance', (o) => [
+            ['SKU', 'Orders', 'Revenue'],
+            for (final (sku, count, money) in topSkus(o, days, DateTime.now()))
+              [sku, count, money]
+          ]),
+    ];
+  return reports;
+}
 
 /// Sales, dispatch, returns and SKU performance as Excel files.
 class OrderReportsPage extends StatefulWidget {
@@ -16,12 +60,6 @@ class OrderReportsPage extends StatefulWidget {
 
 class _OrderReportsPageState extends State<OrderReportsPage> {
   int _days = 30;
-
-  static const _head = ['Date', 'Order ID', 'Account', 'SKU', 'Qty', 'Amount', 'Status'];
-  static List<Object?> _cells(Map<String, dynamic> o) => [
-        for (final k in ['date', 'orderId', 'account', 'sku', 'qty', 'amount', 'status'])
-          o[k]
-      ];
 
   Future<void> _make(String file,
       List<List<Object?>> Function(List<Map<String, dynamic>>) build) async {
@@ -35,28 +73,7 @@ class _OrderReportsPageState extends State<OrderReportsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final reports = <(String, String, List<List<Object?>> Function(List<Map<String, dynamic>>))>[
-      ('Sales report', 'sales', (o) => [
-            _head,
-            for (final x in o)
-              if (x['status'] != 'Cancelled') _cells(x)
-          ]),
-      ('Dispatch report', 'dispatch', (o) => [
-            _head,
-            for (final x in o)
-              if (x['status'] == 'Shipped' || x['status'] == 'Delivered') _cells(x)
-          ]),
-      ('Returns report', 'returns', (o) => [
-            _head,
-            for (final x in o)
-              if (returnTab(x) != null) _cells(x)
-          ]),
-      ('SKU performance', 'sku-performance', (o) => [
-            ['SKU', 'Orders', 'Revenue'],
-            for (final (sku, count, money) in topSkus(o, _days, DateTime.now()))
-              [sku, count, money]
-          ]),
-    ];
+    final reports = orderReports(_days);
     return ListView(padding: const EdgeInsets.all(20), children: [
       Wrap(spacing: 8, children: [
         for (final d in [7, 30, 90])
@@ -65,6 +82,9 @@ class _OrderReportsPageState extends State<OrderReportsPage> {
               selected: d == _days,
               onSelected: (_) => setState(() => _days = d)),
       ]),
+      const SizedBox(height: 12),
+      DailyReportCard(
+          reports: {for (final r in reports) r.$2: r.$1}),
       const SizedBox(height: 12),
       for (final (title, file, build) in reports)
         Card(
