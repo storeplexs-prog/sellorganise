@@ -162,7 +162,7 @@ class _HomeShellState extends State<HomeShell> {
                 const LogoMark(size: 30),
                 if (!rail) ...const [
                   SizedBox(width: 10),
-                  Flexible(child: LogoWord(height: 22, white: true)),
+                  Flexible(child: LogoWord(height: 20, white: true)),
                 ],
               ]),
             ),

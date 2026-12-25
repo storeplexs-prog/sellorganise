@@ -144,7 +144,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   const Row(children: [
                     LogoMark(size: 40),
                     SizedBox(width: 10),
-                    LogoWord(height: 28),
+                    LogoWord(height: 24),
                   ]),
                   const SizedBox(height: 36),
                   formCard,
@@ -165,10 +165,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   Row(children: [
                     LogoMark(size: 40),
                     SizedBox(width: 12),
-                    LogoWord(height: 30, white: true),
+                    LogoWord(height: 26, white: true),
                   ]),
                   Expanded(child: _Channels()),
-                  Text('Every order from every panel,\nin one place',
+                  Text('Every order from\nevery panel, in one place',
                       style: TextStyle(
                           color: Colors.white,
                           fontSize: 32,
