@@ -14,8 +14,9 @@ import '../trash.dart';
 
 class ChannelLink {
   const ChannelLink(this.id, this.sku, this.account, this.master,
-      [this.title = '']);
+      [this.title = '', this.archived = false]);
   final String id, sku, account, master, title;
+  final bool archived;
 }
 
 class KitJob {
@@ -216,12 +217,14 @@ Future<void> finishKitJob(KitJob j, Plan plan) =>
 Future<void> cancelKitJob(KitJob j) => col('kitJobs').doc(j.id).update(
     {'status': 'Cancelled', 'closedAt': FieldValue.serverTimestamp()});
 
-Future<void> logUpload(String kind, String file, int saved, int errors) =>
+Future<void> logUpload(
+        String kind, String file, int saved, List<String> errors) =>
     col('imsUploads').add({
       'kind': kind,
       'file': file,
       'saved': saved,
-      'errors': errors,
+      'errors': errors.length,
+      'errorLines': errors.take(500).toList(),
       'by': myName(),
       'at': FieldValue.serverTimestamp(),
     });

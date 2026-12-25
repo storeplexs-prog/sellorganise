@@ -46,6 +46,7 @@ class _LinksPageState extends State<LinksPage> {
       : 'Linked';
   String _q = '';
   String _acc = '';
+  String _portal = 'All';
   List<LinkRow> _seen = const [];
   final _picked = <String>{};
 
@@ -67,6 +68,25 @@ class _LinksPageState extends State<LinksPage> {
         context: context, builder: (_) => _NewMaster(widget.d, rows));
     if (code == null) return false;
     if (mounted) toast(context, '${rows.length} SKUs → $code');
+    return true;
+  }
+
+  /// Archived channel SKUs stay out of "Un-linked" and are never linked.
+  Future<bool> _bulkArchive(List<ChannelLink> rows, bool archive) async {
+    await mergeDocs({
+      for (final l in rows)
+        col('listingMap').doc(l.id.isNotEmpty
+            ? l.id
+            : Uri.encodeComponent('${l.account}|${l.sku}')): {
+          'sku': l.sku,
+          'account': l.account,
+          'master': l.master,
+          'archived': archive,
+        },
+    });
+    if (mounted) {
+      toast(context, '${rows.length} SKUs ${archive ? 'archived' : 'restored'}');
+    }
     return true;
   }
 
@@ -109,15 +129,23 @@ class _LinksPageState extends State<LinksPage> {
     final known = {
       for (final l in d.links) '${l.account}|${l.sku}'.toLowerCase()
     };
+    final archived =
+        d.links.where((l) => l.archived && l.master.isEmpty).toList();
     final un = <ChannelLink>[
-      ...d.links.where((l) => l.master.isEmpty),
+      ...d.links.where((l) => l.master.isEmpty && !l.archived),
       for (final r in _seen)
         if (!known.contains('${r.account}|${r.sku}'.toLowerCase()))
           ChannelLink('', r.sku, r.account, ''),
     ];
-    final list = (_tab == 'Linked' ? linked : un)
+    final list = (switch (_tab) {
+      'Linked' => linked,
+      'Archived' => archived,
+      _ => un,
+    })
         .where((l) =>
             (_acc.isEmpty || l.account == _acc) &&
+            (_portal == 'All' ||
+                l.account.toLowerCase().contains(_portal.toLowerCase())) &&
             '${l.sku} ${l.master} ${l.title}'
                 .toLowerCase()
                 .contains(_q.toLowerCase()))
@@ -126,9 +154,19 @@ class _LinksPageState extends State<LinksPage> {
     return Column(children: [
       ToolBar(children: [
         TabChips(
-            tabs: {'Un-linked': un.length, 'Linked': linked.length},
+            tabs: {
+              'Un-linked': un.length,
+              'Linked': linked.length,
+              'Archived': archived.length,
+            },
             value: _tab,
             onChanged: (v) => setState(() => _tab = v)),
+        TabChips(
+            tabs: const {
+              'All': null, 'Flipkart': null, 'Meesho': null, 'Amazon': null
+            },
+            value: _portal,
+            onChanged: (v) => setState(() => _portal = v)),
         SearchBox(
             hint: 'SKU or product title',
             onChanged: (v) => setState(() => _q = v)),
@@ -164,6 +202,12 @@ class _LinksPageState extends State<LinksPage> {
         actions: [
           BulkAction('New master SKU', Icons.add_box_outlined, _bulkNew),
           BulkAction('Set master SKU', Icons.link, _bulkLink),
+          if (_tab == 'Un-linked')
+            BulkAction('Archive', Icons.archive_outlined,
+                (r) => _bulkArchive(r, true)),
+          if (_tab == 'Archived')
+            BulkAction('Restore', Icons.unarchive_outlined,
+                (r) => _bulkArchive(r, false)),
           BulkAction('Delete', Icons.delete_outline, _bulkDelete),
         ],
       ),

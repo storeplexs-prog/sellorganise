@@ -11,6 +11,7 @@ import 'update_page.dart';
 import '../../bulk.dart';
 import '../../ims/files.dart';
 import 'products_page.dart';
+import 'scan_inventory.dart';
 
 /// Inventory: every master SKU with its stock.
 class InventoryPage extends StatefulWidget {
@@ -108,6 +109,11 @@ class _InventoryPageState extends State<InventoryPage> {
             onPressed: () => widget.go('Update Inventory'),
             icon: const Icon(Icons.add, size: 18),
             label: const Text('Add inventory')),
+        OutlinedButton.icon(
+            onPressed: () => showDialog<void>(
+                context: context, builder: (_) => ScanInventory(d)),
+            icon: const Icon(Icons.qr_code_scanner, size: 18),
+            label: const Text('Scan inventory')),
         OutlinedButton.icon(
             onPressed: () => widget.go('Update Inventory Stock'),
             icon: const Icon(Icons.upload_file, size: 18),

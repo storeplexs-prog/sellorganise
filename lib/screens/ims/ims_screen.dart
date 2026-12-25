@@ -119,7 +119,7 @@ class _ImsScreenState extends State<ImsScreen> {
       links: [
         for (final x in _docs['listingMap']!)
           ChannelLink(x.id, s(x.data()['sku']), s(x.data()['account']),
-              s(x.data()['master']), s(x.data()['title'])),
+              s(x.data()['master']), s(x.data()['title']), x.data()['archived'] == true),
       ],
       shelves: shelves,
       categories: {

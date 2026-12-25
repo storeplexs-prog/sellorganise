@@ -215,7 +215,7 @@ class _UploadsPageState extends State<UploadsPage> {
     // Read again, so the numbers match the stock at this moment.
     final now = _raw == null ? r : _read(_rawName!, _raw!);
     await now.save();
-    await logUpload(widget.kind, now.file, now.count, now.errors.length);
+    await logUpload(widget.kind, now.file, now.count, now.errors);
     if (!mounted) return;
     toast(context, '${now.count} saved from ${now.file}');
     setState(() {
@@ -337,9 +337,24 @@ class _UploadsPageState extends State<UploadsPage> {
                     contentPadding: EdgeInsets.zero,
                     title: Text(s(u['file'])),
                     subtitle: Text('${whenText(u['at'])} · ${s(u['by'])}'),
-                    trailing: Pill(
-                        '${s(u['saved'])} saved, ${s(u['errors'])} errors',
-                        n(u['errors']) > 0 ? AppColors.amber : AppColors.green),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Pill(
+                          '${s(u['saved'])} saved, ${s(u['errors'])} errors',
+                          n(u['errors']) > 0
+                              ? AppColors.amber
+                              : AppColors.green),
+                      if (u['errorLines'] is List &&
+                          (u['errorLines'] as List).isNotEmpty)
+                        IconButton(
+                            tooltip: 'Error file',
+                            icon: const Icon(Icons.download),
+                            onPressed: () => giveSheet(
+                                    context, '$slug-errors.xlsx', [
+                                  ['Error'],
+                                  for (final e in u['errorLines'] as List)
+                                    ['$e'],
+                                ])),
+                    ]),
                   ),
               ]);
             },

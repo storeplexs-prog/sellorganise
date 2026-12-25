@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../data.dart';
+import '../../ims/files.dart';
 import '../../ims/logic.dart';
 import '../../ims/store.dart';
+import '../../ims/xlsx.dart';
 import '../../widgets.dart';
 import 'common.dart';
 import '../../bulk.dart';
@@ -49,6 +51,28 @@ class _CategoriesPageState extends State<CategoriesPage> {
     return true;
   }
 
+  Future<void> _upload() async {
+    final f = await pickSheet();
+    if (f == null) return;
+    try {
+      final rows = [
+        for (final r in readSheet(f.$2).skip(1))
+          if (r.isNotEmpty && validName(r[0].trim())) r
+      ];
+      await mergeDocs({
+        for (final r in rows)
+          col('categories').doc(r[0].trim()): {
+            'name': r[0].trim(),
+            if (r.length > 1 && num.tryParse(r[1].trim()) != null)
+              'gst': num.parse(r[1].trim()),
+          }
+      });
+      if (mounted) toast(context, '${rows.length} categories saved');
+    } catch (e) {
+      if (mounted) toast(context, 'Could not read the sheet: $e');
+    }
+  }
+
   Future<void> _edit(BuildContext context, [String? name]) async {
     final used = name == null
         ? 0
@@ -89,6 +113,17 @@ class _CategoriesPageState extends State<CategoriesPage> {
             onPressed: () => _edit(context),
             icon: const Icon(Icons.add, size: 18),
             label: const Text('Add category')),
+        OutlinedButton.icon(
+            onPressed: _upload,
+            icon: const Icon(Icons.upload_file, size: 18),
+            label: const Text('Bulk upload')),
+        TextButton.icon(
+            onPressed: () => giveSheet(context, 'categories.xlsx', [
+                  ['Category', 'GST %'],
+                  for (final c in names) [c, d.categories[c]],
+                ]),
+            icon: const Icon(Icons.download, size: 18),
+            label: const Text('Sheet')),
       ]),
       BulkBar<String>(
         rows: names,
