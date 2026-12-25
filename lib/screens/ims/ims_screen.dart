@@ -18,6 +18,7 @@ import 'logs_page.dart';
 import 'products_page.dart';
 import 'reports_page.dart';
 import 'shelf_page.dart';
+import 'stock_files_page.dart';
 import 'update_page.dart';
 import 'uploads_page.dart';
 import '../report_upload_page.dart';
@@ -36,7 +37,7 @@ const imsMenu = <(String, IconData, List<String>)>[
     'Link Channel SKUs',
     'Product Category',
   ]),
-  ('Upload', Icons.upload_outlined, ['Panel Reports', ...uploadKinds]),
+  ('Upload', Icons.upload_outlined, ['Panel Reports', 'Stock Files', ...uploadKinds]),
   ('Reports', Icons.description_outlined, ['Reports Dashboard']),
 ];
 
@@ -167,6 +168,7 @@ class _ImsScreenState extends State<ImsScreen> {
         'Low Stock' => LowStockPage(d, go: _go),
         'Reports Dashboard' => ReportsPage(d),
         'Panel Reports' => const ReportUploadPage(),
+        'Stock Files' => StockFilesPage(d),
         _ => UploadsPage(d, _page, key: ValueKey(_page)),
       };
 

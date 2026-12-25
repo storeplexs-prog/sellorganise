@@ -45,7 +45,7 @@ const appMenu = <(String, IconData, List<String>)>[
   ]),
   ('Products', Icons.sell_outlined,
       ['Products', 'Bundles', 'Link Channel SKUs', 'Product Category']),
-  ('Upload', Icons.upload_outlined, ['Panel Reports', ...uploadKinds]),
+  ('Upload', Icons.upload_outlined, ['Panel Reports', 'Stock Files', ...uploadKinds]),
   ('Reports', Icons.insert_chart_outlined,
       ['Order Reports', 'Reports Dashboard']),
   ('Channels', Icons.hub_outlined, ['Channels']),

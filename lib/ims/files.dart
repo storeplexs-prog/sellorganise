@@ -28,18 +28,18 @@ Future<(String, Uint8List)?> pickSheet({bool text = false}) async {
   return (f.name, await f.readAsBytes());
 }
 
-/// Makes an Excel file and gives it to the user: browser download on the
-/// website, Downloads / SellOrganise Stock on PC and phone.
+/// Makes an Excel file and gives it to the user.
 Future<void> giveSheet(
-    BuildContext context, String name, List<List<Object?>> rows) async {
+        BuildContext context, String name, List<List<Object?>> rows) =>
+    giveFile(context, name, writeXlsx(rows));
+
+/// Browser download on the website, Downloads / SellOrganise Stock on PC and
+/// phone.
+Future<void> giveFile(
+    BuildContext context, String name, Uint8List bytes) async {
   try {
-    final bytes = writeXlsx(rows);
     if (kIsWeb) {
-      await XFile.fromData(bytes,
-              name: name,
-              mimeType:
-                  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-          .saveTo(name);
+      await XFile.fromData(bytes, name: name).saveTo(name);
       if (context.mounted) toast(context, 'Downloaded $name');
     } else {
       final path = await saveLabelFile(name, bytes, folder: 'SellOrganise Stock');

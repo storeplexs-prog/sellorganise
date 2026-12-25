@@ -27,6 +27,7 @@ const phoneTools = <(String, List<(String, IconData, Color)>)>[
   ]),
   ('Stock', [
     ('Inventory', Icons.warehouse_outlined, AppColors.primary),
+    ('Stock Files', Icons.sync_alt, AppColors.blue),
     ('Update Inventory', Icons.edit_note_outlined, AppColors.green),
     ('Low Stock', Icons.warning_amber_outlined, AppColors.red),
     ('Inventory Adjustment Logs', Icons.history, AppColors.blue),
