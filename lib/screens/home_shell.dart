@@ -10,6 +10,7 @@ import '../otp.dart';
 import '../processor.dart';
 import '../team.dart';
 import '../ui.dart';
+import 'help.dart';
 import '../update_check.dart';
 import 'api_screen.dart';
 import 'batch_page.dart';
@@ -62,6 +63,7 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   String _page = 'Dashboard';
   String _open = 'Dashboard';
+  bool _over = false;
   final _auto = AutoStock();
   final _processor = AutoProcessor();
   VoidCallback? _stopUpdates;
@@ -150,20 +152,18 @@ class _HomeShellState extends State<HomeShell> {
         _ => ImsScreen(page: _page, onPage: _go),
       };
 
-  Widget _menu({bool drawer = false}) => Material(
-        color: Colors.white,
+  Widget _menu({bool drawer = false, bool rail = false}) => Material(
+        color: AppColors.side,
         child: SafeArea(
           child: ListView(padding: const EdgeInsets.all(10), children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(6, 6, 6, 18),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 6, 6, 18),
               child: Row(children: [
-                LogoMark(size: 28),
-                SizedBox(width: 10),
-                Text('SellOrganise',
-                    style: TextStyle(
-                        color: AppColors.text,
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w800)),
+                const LogoMark(size: 30),
+                if (!rail) ...const [
+                  SizedBox(width: 10),
+                  Flexible(child: LogoWord(height: 22, white: true)),
+                ],
               ]),
             ),
             for (final (group, icon, pages) in appMenu)
@@ -171,7 +171,10 @@ class _HomeShellState extends State<HomeShell> {
               _MenuTile(
                 label: group,
                 icon: icon,
-                selected: pages.length == 1 && _page == pages.first,
+                rail: rail,
+                selected: pages.length == 1
+                    ? _page == pages.first
+                    : rail && pages.contains(_page),
                 open: pages.length == 1 ? null : _open == group,
                 onTap: () {
                   if (pages.length == 1) {
@@ -186,7 +189,7 @@ class _HomeShellState extends State<HomeShell> {
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
                 alignment: Alignment.topCenter,
-                child: pages.length > 1 && _open == group
+                child: !rail && pages.length > 1 && _open == group
                     ? Column(children: [
                         for (final p in pages)
                           _MenuTile(
@@ -241,7 +244,9 @@ class _HomeShellState extends State<HomeShell> {
       },
       child: Focus(
         autofocus: true,
-        child: LayoutBuilder(builder: (context, box) {
+        child: HelpButton(
+            onOpen: _go,
+            child: LayoutBuilder(builder: (context, box) {
           if (box.maxWidth < 900) {
             return Scaffold(
               appBar: AppBar(title: Text(_page), actions: [
@@ -265,16 +270,17 @@ class _HomeShellState extends State<HomeShell> {
               body: body,
             );
           }
+          // A narrow window keeps only the icons; the mouse opens the menu
+          // over the page, without moving the page.
+          final narrow = box.maxWidth < 1200;
+          final side = narrow ? 68.0 : 232.0;
           return Scaffold(
-            body: Row(children: [
-              Container(
-                width: 224,
-                decoration: const BoxDecoration(
-                    border:
-                        Border(right: BorderSide(color: AppColors.border))),
-                child: _menu(),
-              ),
-              Expanded(
+            body: Stack(children: [
+              Positioned(
+                left: side,
+                top: 0,
+                right: 0,
+                bottom: 0,
                 child: Column(children: [
                   Container(
                     decoration: const BoxDecoration(
@@ -310,9 +316,26 @@ class _HomeShellState extends State<HomeShell> {
                   Expanded(child: body),
                 ]),
               ),
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                child: MouseRegion(
+                  onEnter: (_) => setState(() => _over = true),
+                  onExit: (_) => setState(() => _over = false),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    width: narrow && _over ? 248 : side,
+                    clipBehavior: Clip.hardEdge,
+                    decoration: const BoxDecoration(color: AppColors.side),
+                    child: _menu(rail: narrow && !_over),
+                  ),
+                ),
+              ),
             ]),
           );
-        }),
+        })),
       ),
     );
   }
@@ -326,69 +349,76 @@ class _MenuTile extends StatelessWidget {
       required this.selected,
       required this.onTap,
       this.icon,
-      this.open});
+      this.open,
+      this.rail = false});
   final String label;
   final bool selected;
   final VoidCallback onTap;
   final IconData? icon;
   final bool? open;
 
+  /// Icon only.
+  final bool rail;
+
   @override
   Widget build(BuildContext context) {
-    final fg = selected ? AppColors.primary : const Color(0xFF475467);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 1),
+    final fg = selected ? Colors.white : const Color(0xFFD6D7F0);
+    final tile = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
         decoration: BoxDecoration(
             color: selected
-                ? AppColors.mint
-                : AppColors.mint.withValues(alpha: 0),
-            borderRadius: BorderRadius.circular(6)),
+                ? const Color(0xFF4338CA)
+                : open == true
+                    ? const Color(0x12FFFFFF)
+                    : const Color(0x004338CA),
+            borderRadius: BorderRadius.circular(9)),
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
-          borderRadius: BorderRadius.circular(6),
-          onTap: () {
-            onTap();
-            // Lets an open drawer show the group that was just opened.
-            _Redraw().dispatch(context);
-          },
-          child: Padding(
-            padding:
-                EdgeInsets.fromLTRB(icon == null ? 29 : 1, 7, 10, 7),
-            child: Row(children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 260),
-                curve: Curves.easeOutBack,
-                width: 3,
-                height: selected ? 16 : 0,
-                margin: const EdgeInsets.only(right: 6),
-                decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(2)),
-              ),
-              if (icon != null) ...[
-                Icon(icon, size: 18, color: fg),
-                const SizedBox(width: 10),
-              ],
-              Expanded(
-                child: Text(label,
-                    style: TextStyle(
-                        fontSize: 13,
-                        fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w500,
-                        color: fg)),
-              ),
-              if (open != null)
-                Icon(open! ? Icons.expand_less : Icons.expand_more,
-                    size: 16, color: AppColors.muted),
-            ]),
+            borderRadius: BorderRadius.circular(9),
+            hoverColor: const Color(0x14FFFFFF),
+            onTap: () {
+              onTap();
+              // Lets an open drawer show the group that was just opened.
+              _Redraw().dispatch(context);
+            },
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                  icon == null ? 38 : (rail ? 14 : 10), 9, rail ? 0 : 8, 9),
+              child: Row(children: [
+                if (icon != null)
+                  Icon(icon,
+                      size: 19,
+                      color: selected ? Colors.white : const Color(0xFF9A9CC4)),
+                if (!rail) ...[
+                  if (icon != null) const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w500,
+                            color: fg)),
+                  ),
+                  if (open != null)
+                    AnimatedRotation(
+                      turns: open! ? 0.25 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: const Icon(Icons.chevron_right,
+                          size: 16, color: Color(0xFF9A9CC4)),
+                    ),
+                ],
+              ]),
+            ),
           ),
-        ),
         ),
       ),
     );
+    return rail ? Tooltip(message: label, child: tile) : tile;
   }
 }

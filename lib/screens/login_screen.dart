@@ -52,7 +52,7 @@ class _LoginScreenState extends State<LoginScreen> {
         const Text('Welcome back',
             style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
-        const Text('Sign in to run all your seller accounts.',
+        const Text('Log in to see today\'s parcels.',
             style: TextStyle(color: AppColors.muted)),
         const SizedBox(height: 26),
         const Text('Email', style: TextStyle(fontWeight: FontWeight.w600)),
@@ -142,11 +142,9 @@ class _LoginScreenState extends State<LoginScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Row(children: [
-                    _PopIn(child: LogoMark(size: 40)),
+                    LogoMark(size: 40),
                     SizedBox(width: 10),
-                    Text('SellOrganise',
-                        style: TextStyle(
-                            fontSize: 20, fontWeight: FontWeight.w800)),
+                    LogoWord(height: 28),
                   ]),
                   const SizedBox(height: 36),
                   formCard,
@@ -165,35 +163,21 @@ class _LoginScreenState extends State<LoginScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(children: [
-                    _PopIn(child: LogoMark(size: 44)),
+                    LogoMark(size: 40),
                     SizedBox(width: 12),
-                    Text('SellOrganise',
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800)),
+                    LogoWord(height: 30, white: true),
                   ]),
-                  Spacer(),
-                  Text('Every channel.\nOne calm place.',
+                  Expanded(child: _Channels()),
+                  Text('Every order from every panel,\nin one place',
                       style: TextStyle(
                           color: Colors.white,
-                          fontSize: 40,
-                          height: 1.15,
-                          fontWeight: FontWeight.w800)),
-                  SizedBox(height: 16),
+                          fontSize: 32,
+                          height: 1.2,
+                          fontWeight: FontWeight.w700)),
+                  SizedBox(height: 12),
                   Text(
-                      'Plan your day, dispatch orders, track returns, stock and profit for Flipkart, Amazon, Meesho, Etsy and Shopify.',
-                      style: TextStyle(color: Colors.white70, fontSize: 15)),
-                  SizedBox(height: 28),
-                  Wrap(spacing: 10, runSpacing: 10, children: [
-                    _Feature(Icons.event_note_outlined, 'Daily plan'),
-                    _Feature(Icons.local_shipping_outlined, 'Orders & RTO'),
-                    _Feature(Icons.inventory_2_outlined, 'Stock'),
-                    _Feature(Icons.account_balance_wallet_outlined, 'Profit'),
-                  ]),
-                  Spacer(),
-                  Text('Works on PC and Android · data synced live',
-                      style: TextStyle(color: Colors.white38, fontSize: 12)),
+                      'Pack, ship, take returns and keep stock right for Amazon, Flipkart, Meesho, Etsy and Shopify.',
+                      style: TextStyle(color: Color(0xFFC9CAE8), fontSize: 15)),
                 ],
               ),
               ),
@@ -212,42 +196,121 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-class _Feature extends StatelessWidget {
-  const _Feature(this.icon, this.label);
-  final IconData icon;
-  final String label;
+/// The marketplaces, with light running from each into our box.
+class _Channels extends StatefulWidget {
+  const _Channels();
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, color: AppColors.accent, size: 16),
-        const SizedBox(width: 6),
-        Text(label, style: const TextStyle(color: Colors.white)),
-      ]),
-    );
-  }
+  State<_Channels> createState() => _ChannelsState();
 }
 
-/// The logo springs in when the screen opens.
-class _PopIn extends StatelessWidget {
-  const _PopIn({required this.child});
-  final Widget child;
+class _ChannelsState extends State<_Channels>
+    with SingleTickerProviderStateMixin {
+  late final _run =
+      AnimationController(vsync: this, duration: const Duration(seconds: 3));
+
+  static const _names = [
+    ('Amazon', Color(0xFFF59E0B)),
+    ('Flipkart', Color(0xFF5B8CFF)),
+    ('Meesho', Color(0xFFF062A6)),
+  ];
 
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: const Duration(milliseconds: 900),
-        curve: Curves.elasticOut,
-        child: child,
-        builder: (_, v, child) => Transform.scale(scale: v, child: child),
-      );
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.of(context).disableAnimations) {
+      _run.stop();
+    } else if (!_run.isAnimating) {
+      _run.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _run.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (_, box) {
+        final w = box.maxWidth, h = box.maxHeight;
+        // A short window has no room for the picture.
+        if (h < 150) return const SizedBox();
+        final gap = (h / 3).clamp(50.0, 96.0);
+        final ys = [for (var i = -1; i <= 1; i++) h / 2 + i * gap];
+        final end = Offset(w - 118, h / 2);
+        return Stack(children: [
+          Positioned.fill(
+            child: AnimatedBuilder(
+              animation: _run,
+              builder: (_, __) => CustomPaint(
+                  painter: _Lines(
+                      [for (final y in ys) Offset(124, y)], end, _run.value)),
+            ),
+          ),
+          for (var i = 0; i < 3; i++)
+            Positioned(
+              left: 0,
+              top: ys[i] - 20,
+              width: 124,
+              height: 40,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: const Color(0x14FFFFFF),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0x2EFFFFFF)),
+                ),
+                child: Row(children: [
+                  Icon(Icons.circle, size: 10, color: _names[i].$2),
+                  const SizedBox(width: 9),
+                  Text(_names[i].$1,
+                      style: const TextStyle(
+                          color: Colors.white, fontWeight: FontWeight.w600)),
+                ]),
+              ),
+            ),
+          Positioned(
+              left: end.dx, top: end.dy - 52, child: const LogoMark(size: 104)),
+        ]);
+      });
+}
+
+class _Lines extends CustomPainter {
+  _Lines(this.from, this.to, this.t);
+  final List<Offset> from;
+  final Offset to;
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (var i = 0; i < from.length; i++) {
+      final a = from[i];
+      final mid = (a.dx + to.dx) / 2;
+      final path = Path()
+        ..moveTo(a.dx, a.dy)
+        ..cubicTo(mid, a.dy, mid, to.dy, to.dx, to.dy);
+      canvas.drawPath(
+          path,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5
+            ..color = const Color(0x40A5A0FF));
+      for (final m in path.computeMetrics()) {
+        final at = m.length * ((t + i / 3) % 1);
+        canvas.drawPath(
+            m.extractPath(at - 34, at),
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2.5
+              ..strokeCap = StrokeCap.round
+              ..color = AppColors.accent);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Lines old) => old.t != t || old.to != to;
 }
 
 /// Dark panel with soft lights that drift slowly behind the text.
@@ -302,11 +365,11 @@ class _LivingPanelState extends State<_LivingPanel>
               animation: _move,
               builder: (_, __) => Stack(children: [
                 _light(const Alignment(-1.4, -1), const Alignment(0.6, -0.2),
-                    460, const Color(0x6614B8A6)),
+                    460, const Color(0x554F46D8)),
                 _light(const Alignment(1.4, 1), const Alignment(-0.4, 0.3),
-                    520, const Color(0x553B82F6)),
+                    520, const Color(0x44A5A0FF)),
                 _light(const Alignment(1, -1.2), const Alignment(0, 1.2), 300,
-                    const Color(0x338EE3D6)),
+                    const Color(0x224338CA)),
               ]),
             ),
             Padding(padding: const EdgeInsets.all(44), child: widget.child),

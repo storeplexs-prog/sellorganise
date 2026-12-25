@@ -55,13 +55,25 @@ fi
 
 # Web app name, colours and title (installable from Chrome)
 if [ -f web/manifest.json ]; then
-  sed -i.bak -E 's/"name": *"[^"]*"/"name": "SellOrganise"/; s/"short_name": *"[^"]*"/"short_name": "SellOrganise"/; s/"background_color": *"[^"]*"/"background_color": "#F7F5F0"/; s/"theme_color": *"[^"]*"/"theme_color": "#121116"/; s/"description": *"[^"]*"/"description": "Run all your seller accounts in one place"/' web/manifest.json
+  sed -i.bak -E 's/"name": *"[^"]*"/"name": "SellOrganise"/; s/"short_name": *"[^"]*"/"short_name": "SellOrganise"/; s/"background_color": *"[^"]*"/"background_color": "#FAFAFB"/; s/"theme_color": *"[^"]*"/"theme_color": "#1A1B3A"/; s/"description": *"[^"]*"/"description": "Run all your seller accounts in one place"/' web/manifest.json
   rm -f web/manifest.json.bak
 fi
 if [ -f web/index.html ]; then
   sed -i.bak 's#<title>[^<]*</title>#<title>SellOrganise</title>#' web/index.html
   # Something to see while the app downloads, instead of a blank page.
-  sed -i.bak 's|<body>|<body><div id="so-load" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#F7F5F0;color:#121116;font:600 20px sans-serif">SellOrganise is opening...</div><script>addEventListener("flutter-first-frame",function(){var e=document.getElementById("so-load");if(e)e.remove()})</script>|' web/index.html
+  sed -i.bak 's|<body>|<body><div id="so-load" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#1A1B3A;color:#fff;font:600 20px sans-serif">SellOrganise is opening...</div><script>addEventListener("flutter-first-frame",function(){var e=document.getElementById("so-load");if(e)e.remove()})</script>|' web/index.html
   rm -f web/index.html.bak
+fi
+# Our logo as the app icon everywhere.
+for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+  [ -d "android/app/src/main/res/mipmap-$d" ] && cp "assets/brand/android-$d.png" "android/app/src/main/res/mipmap-$d/ic_launcher.png"
+done
+[ -d windows/runner/resources ] && cp assets/brand/windows.ico windows/runner/resources/app_icon.ico
+if [ -d web/icons ]; then
+  cp assets/brand/favicon.png web/favicon.png
+  for s in 192 512; do
+    cp "assets/brand/web-$s.png" "web/icons/Icon-$s.png"
+    cp "assets/brand/web-maskable-$s.png" "web/icons/Icon-maskable-$s.png"
+  done
 fi
 echo "prepare done"

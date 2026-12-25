@@ -7,6 +7,7 @@ import '../../data.dart';
 import '../../processor.dart';
 import '../../team.dart';
 import '../../ui.dart';
+import '../help.dart';
 import '../../update_check.dart';
 import '../../widgets.dart';
 import '../labels_screen.dart';
@@ -84,6 +85,12 @@ class _MobileShellState extends State<MobileShell> {
             : AppBar(
                 title: Text(
                     const ['', 'Orders', 'Scan', 'Label sorter', 'All tools'][_tab])),
+        floatingActionButton: _tab == _home || _tab == _more
+            ? FloatingActionButton(
+                tooltip: 'Help',
+                onPressed: () => openHelp(context, null),
+                child: const Icon(Icons.chat_bubble_outline))
+            : null,
         body: SafeArea(
           child: Stack(children: [
             if (_labelsOpened)
@@ -141,27 +148,62 @@ class _MobileShellState extends State<MobileShell> {
           final back = ids((o) => returnTab(o) == 'Open');
           final name =
               nameFromEmail(FirebaseAuth.instance.currentUser?.email);
+          final sent = ids((o) => s(o['status']) == 'Ready to ship');
           return ListView(padding: const EdgeInsets.all(16), children: [
             Container(
               padding: const EdgeInsets.all(22),
               decoration: BoxDecoration(
                   gradient: AppColors.night,
-                  borderRadius: BorderRadius.circular(24)),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Hello, $name',
-                        style: const TextStyle(
-                            color: AppColors.accent, fontSize: 13)),
-                    const SizedBox(height: 10),
-                    Text('${pack + hand}',
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 48,
-                            fontWeight: FontWeight.w800)),
-                    const Text('parcels still to send',
-                        style: TextStyle(color: Colors.white70)),
-                  ]),
+                  borderRadius: BorderRadius.circular(26)),
+              child: Column(children: [
+                Text('${greeting()}, $name',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700)),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: 156,
+                  height: 156,
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(
+                        begin: 0,
+                        end: pack + sent == 0 ? 0 : sent / (pack + sent)),
+                    duration: const Duration(milliseconds: 900),
+                    curve: Curves.easeOutCubic,
+                    builder: (_, v, child) =>
+                        Stack(fit: StackFit.expand, children: [
+                      CircularProgressIndicator(
+                          value: v,
+                          strokeWidth: 11,
+                          color: AppColors.accent,
+                          backgroundColor: const Color(0x22FFFFFF)),
+                      child!,
+                    ]),
+                    child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text('${pack + hand}',
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 46,
+                                  fontWeight: FontWeight.w800)),
+                          const Text('to send',
+                              style: TextStyle(color: Color(0xFFC9CAE8))),
+                        ]),
+                  ),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 62,
+              child: FilledButton.icon(
+                  onPressed: () => _startScan(ScanMode.pack),
+                  icon: const Icon(Icons.qr_code_scanner, size: 28),
+                  label: Text('Scan and pack  ($pack)',
+                      style: const TextStyle(fontSize: 17))),
             ),
             const SizedBox(height: 12),
             AppCard(

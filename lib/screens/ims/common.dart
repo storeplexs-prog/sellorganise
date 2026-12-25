@@ -234,7 +234,9 @@ class RowCard extends StatelessWidget {
       this.subtitle,
       this.under,
       this.right = const [],
-      this.onTap});
+      this.onTap,
+      this.leading});
+  final Widget? leading;
   final String title;
   final String? subtitle;
   final Widget? under;
@@ -243,7 +245,7 @@ class RowCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final left = Column(
+    final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -253,6 +255,13 @@ class RowCard extends StatelessWidget {
           Padding(padding: const EdgeInsets.only(top: 6), child: under),
       ],
     );
+    final left = leading == null
+        ? words
+        : Row(mainAxisSize: MainAxisSize.min, children: [
+            leading!,
+            const SizedBox(width: 12),
+            Flexible(child: words),
+          ]);
     final figures = Wrap(
         spacing: 14,
         runSpacing: 6,

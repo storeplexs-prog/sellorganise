@@ -5,6 +5,7 @@ import '../../ims/logic.dart';
 import '../../ims/store.dart';
 import '../../ui.dart';
 import '../../widgets.dart';
+import '../../photo.dart';
 import 'common.dart';
 import 'update_page.dart';
 import '../../bulk.dart';
@@ -182,6 +183,7 @@ class _InventoryPageState extends State<InventoryPage> {
                 ? AppColors.amber
                 : AppColors.green;
     return RowCard(
+      leading: SkuPhoto(m.photo),
       title: m.code,
       subtitle: [
         if (m.name.isNotEmpty) m.name,

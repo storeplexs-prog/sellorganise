@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import 'ui.dart';
@@ -67,6 +68,7 @@ class _OtpScreenState extends State<OtpScreen> {
   String? _msg;
   bool _busy = false;
   bool _error = false;
+  bool _done = false;
 
   String get _email => FirebaseAuth.instance.currentUser?.email ?? 'your email';
 
@@ -116,6 +118,10 @@ class _OtpScreenState extends State<OtpScreen> {
         await FirebaseAuth.instance.currentUser?.reload();
         await FirebaseAuth.instance.currentUser?.getIdToken(true);
       } catch (_) {}
+      if (!mounted) return;
+      // Show the green tick for a moment before the app opens.
+      setState(() => _done = true);
+      await Future<void>.delayed(const Duration(milliseconds: 700));
       widget.onDone();
       return;
     }
@@ -141,14 +147,18 @@ class _OtpScreenState extends State<OtpScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      width: 56,
-                      height: 56,
-                      alignment: Alignment.center,
-                      decoration: const BoxDecoration(
-                          color: AppColors.mint, shape: BoxShape.circle),
-                      child: const Icon(Icons.pin_outlined,
-                          color: AppColors.primaryDark, size: 28),
+                    Center(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 350),
+                        transitionBuilder: (child, a) =>
+                            ScaleTransition(scale: a, child: child),
+                        child: _done
+                            ? const Icon(Icons.check_circle,
+                                key: ValueKey('ok'),
+                                size: 56,
+                                color: AppColors.green)
+                            : const LogoMark(key: ValueKey('logo'), size: 56),
+                      ),
                     ),
                     const SizedBox(height: 18),
                     const Text('Enter login code',
@@ -159,22 +169,13 @@ class _OtpScreenState extends State<OtpScreen> {
                         'We emailed a 6-digit code to $_email from support@sellorganise.online.',
                         style: const TextStyle(color: AppColors.muted)),
                     const SizedBox(height: 20),
-                    TextField(
+                    _CodeBoxes(
                       controller: _code,
-                      autofocus: true,
-                      keyboardType: TextInputType.number,
-                      maxLength: 6,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 10),
-                      decoration: const InputDecoration(
-                          counterText: '', hintText: '••••••'),
                       onChanged: (v) {
-                        if (v.trim().length == 6 && !_busy) _verify();
+                        setState(() {});
+                        if (v.length == 6 && !_busy) _verify();
                       },
-                      onSubmitted: (_) => _verify(),
+                      onDone: _verify,
                     ),
                     const SizedBox(height: 16),
                     FilledButton(
@@ -206,6 +207,71 @@ class _OtpScreenState extends State<OtpScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Six boxes for the code. One hidden field holds the typing, so paste and
+/// backspace work as usual.
+class _CodeBoxes extends StatelessWidget {
+  const _CodeBoxes(
+      {required this.controller,
+      required this.onChanged,
+      required this.onDone});
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final code = controller.text;
+    return SizedBox(
+      height: 56,
+      child: Stack(children: [
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          for (var i = 0; i < 6; i++)
+            Expanded(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                margin: const EdgeInsets.symmetric(horizontal: 4),
+                height: 56,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: i < code.length ? AppColors.mint : Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                      color: i == code.length
+                          ? AppColors.primary
+                          : AppColors.border,
+                      width: i == code.length ? 2 : 1),
+                ),
+                child: Text(i < code.length ? code[i] : '',
+                    style: const TextStyle(
+                        fontSize: 24, fontWeight: FontWeight.w800)),
+              ),
+            ),
+        ]),
+        Positioned.fill(
+          child: TextField(
+            controller: controller,
+            autofocus: true,
+            showCursor: false,
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(6),
+            ],
+            style: const TextStyle(color: Colors.transparent),
+            decoration: const InputDecoration(
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none),
+            onChanged: onChanged,
+            onSubmitted: (_) => onDone(),
+          ),
+        ),
+      ]),
     );
   }
 }

@@ -7,11 +7,13 @@ import 'package:flutter_test/flutter_test.dart';
 /// Loads the app font, so page tests measure text as the real app does.
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final font = FontLoader('Jakarta');
-  for (final w in [400, 500, 600, 700, 800]) {
-    final bytes = File('assets/fonts/Jakarta-$w.ttf').readAsBytesSync();
-    font.addFont(Future.value(ByteData.view(bytes.buffer)));
+  for (final family in ['Geist', 'Jakarta']) {
+    final font = FontLoader(family);
+    for (final w in [400, 500, 600, 700, 800]) {
+      final bytes = File('assets/fonts/$family-$w.ttf').readAsBytesSync();
+      font.addFont(Future.value(ByteData.view(bytes.buffer)));
+    }
+    await font.load();
   }
-  await font.load();
   await testMain();
 }

@@ -37,6 +37,7 @@ class Msku {
     this.low = 5,
     this.parts = const {},
     this.inv = const {},
+    this.photo = '',
   });
 
   factory Msku.fromMap(String id, Map<String, dynamic> m) {
@@ -70,10 +71,14 @@ class Msku {
       low: _str(m['lowStock']).isEmpty ? 5 : _num(m['lowStock']),
       parts: parts,
       inv: inv,
+      photo: _str(m['photo']),
     );
   }
 
   final String code, name, contents, category, shelf;
+
+  /// Small picture of the product, as base64 text ('' = none).
+  final String photo;
   final bool active;
 
   /// Bundle that is also packed in advance (Kit Production) and has own stock.

@@ -4,6 +4,7 @@ import '../../data.dart' show rs;
 import '../../ims/logic.dart';
 import '../../ims/store.dart';
 import '../../widgets.dart';
+import '../../photo.dart';
 import 'common.dart';
 import '../../bulk.dart';
 
@@ -102,6 +103,7 @@ class _ProductsPageState extends State<ProductsPage> {
                       picked: _picked,
                       onChanged: () => setState(() {}),
                       child: RowCard(
+                    leading: SkuPhoto(m.photo),
                     title: m.code,
                     subtitle: [
                       if (m.name.isNotEmpty) m.name,
@@ -229,6 +231,7 @@ class _MasterDialogState extends State<_MasterDialog> {
   late String _category = m?.category ?? '';
   late String _shelf = m?.shelf ?? '';
   late bool _kit = m?.kit ?? false;
+  late String _photo = m?.photo ?? '';
   late final Map<String, int> _parts = {...?m?.parts};
   List<String> _errors = const [];
 
@@ -264,6 +267,7 @@ class _MasterDialogState extends State<_MasterDialog> {
     await ensureNames('shelves', [_shelf], d.shelves);
     await saveMaster(code, {
       'name': _name.text.trim(),
+      'photo': _photo,
       'contents': _contents.text.trim(),
       'category': _category,
       'shelf': _shelf,
@@ -315,6 +319,28 @@ class _MasterDialogState extends State<_MasterDialog> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const SizedBox(height: 6),
+                Row(children: [
+                  SkuPhoto(_photo, size: 64),
+                  const SizedBox(width: 12),
+                  OutlinedButton.icon(
+                      onPressed: () async {
+                        try {
+                          final v = await pickPhoto();
+                          if (v != null && mounted) setState(() => _photo = v);
+                        } catch (e) {
+                          if (context.mounted) {
+                            toast(context, 'Photo not added: $e');
+                          }
+                        }
+                      },
+                      icon: const Icon(Icons.add_a_photo_outlined, size: 18),
+                      label: Text(_photo.isEmpty ? 'Add photo' : 'Change photo')),
+                  if (_photo.isNotEmpty)
+                    TextButton(
+                        onPressed: () => setState(() => _photo = ''),
+                        child: const Text('Remove')),
+                ]),
+                gap,
                 if (m == null) ...[
                   TextField(
                       controller: _code,

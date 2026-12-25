@@ -2,33 +2,36 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// SellOrganise look: calm white and cool grey with one deep teal.
+/// SellOrganise look: deep ink and one indigo.
 class AppColors {
-  static const ink = Color(0xFF0F172A);
-  static const ink2 = Color(0xFF1E293B);
-  static const primary = Color(0xFF2458D3);
-  static const primaryDark = Color(0xFF1B429F);
-  static const accent = Color(0xFF9DB8FF); // on dark
-  static const mint = Color(0xFFEEF3FD);
-  static const bg = Color(0xFFF7F8FA);
-  static const border = Color(0xFFE4E7EC);
-  static const text = Color(0xFF0F172A);
-  static const muted = Color(0xFF64748B);
-  static const green = Color(0xFF0F7A55);
+  static const ink = Color(0xFF1A1B2E);
+  static const ink2 = Color(0xFF2B2D5C);
+  static const primary = Color(0xFF4338CA);
+  static const primaryDark = Color(0xFF3A30B0);
+  static const accent = Color(0xFFA5A0FF); // on dark
+  static const mint = Color(0xFFECEBFF);
+  static const bg = Color(0xFFFAFAFB);
+  static const border = Color(0xFFE9EAEF);
+  static const text = Color(0xFF1A1B2E);
+  static const muted = Color(0xFF61627A);
+  static const green = Color(0xFF1B7152);
   static const amber = Color(0xFFC2710C);
-  static const red = Color(0xFFC62F45);
+  static const red = Color(0xFFB23A2B);
   static const blue = Color(0xFF2F5FA8);
   static const violet = Color(0xFF6B4FA0);
 
-  /// Blue. Put white text and icons on it.
+  /// The dark ink of the menu.
+  static const side = Color(0xFF1A1B3A);
+
+  /// Indigo. Put white text and icons on it.
   static const brand = LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
-      colors: [Color(0xFF2458D3), Color(0xFF1B429F)]);
+      colors: [Color(0xFF4F46D8), Color(0xFF3A30B0)]);
   static const night = LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
-      colors: [Color(0xFF0F172A), Color(0xFF13203B), Color(0xFF1D3461)]);
+      colors: [Color(0xFF1A1B3A), Color(0xFF14152F), Color(0xFF2B2870)]);
   static const softShadow = [
     BoxShadow(color: Color(0x140F172A), blurRadius: 12, offset: Offset(0, 3)),
   ];
@@ -112,9 +115,9 @@ String channelShort(String account) {
 }
 
 ThemeData appTheme() {
-  const font = 'Jakarta';
+  const font = 'Geist';
   final scheme = ColorScheme.fromSeed(
-    seedColor: const Color(0xFF2458D3),
+    seedColor: const Color(0xFF4338CA),
   ).copyWith(
     primary: AppColors.primary,
     onPrimary: Colors.white,
@@ -146,6 +149,7 @@ ThemeData appTheme() {
   return ThemeData(
     useMaterial3: true,
     fontFamily: font,
+    fontFamilyFallback: const ['Jakarta'],
     colorScheme: scheme,
     visualDensity: const VisualDensity(horizontal: -1, vertical: -2),
     tabBarTheme: const TabBarThemeData(
@@ -209,7 +213,7 @@ ThemeData appTheme() {
       floatingLabelStyle: const TextStyle(color: AppColors.primary),
       border: field(AppColors.border),
       enabledBorder: field(AppColors.border),
-      focusedBorder: field(const Color(0xFF2458D3), 1.6),
+      focusedBorder: field(const Color(0xFF4338CA), 1.6),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -294,7 +298,7 @@ ThemeData appTheme() {
       trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
     ),
     progressIndicatorTheme:
-        const ProgressIndicatorThemeData(color: Color(0xFF2458D3)),
+        const ProgressIndicatorThemeData(color: Color(0xFF4338CA)),
     popupMenuTheme: PopupMenuThemeData(
       color: Colors.white,
       surfaceTintColor: Colors.transparent,
@@ -327,26 +331,28 @@ ThemeData appTheme() {
   );
 }
 
-/// App mark: ink square with an emerald stack.
+/// The SellOrganise "SO" box.
 class LogoMark extends StatelessWidget {
   const LogoMark({super.key, this.size = 40});
   final double size;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        gradient: AppColors.brand,
-        borderRadius: BorderRadius.circular(size * 0.32),
-      ),
-      child: Center(
-        child: Icon(Icons.layers_rounded,
-            color: Colors.white, size: size * 0.6),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Image.asset('assets/brand/mark.png',
+      width: size, height: size, filterQuality: FilterQuality.medium);
+}
+
+/// The "sellorganise" name as drawn in the logo; [white] for dark places.
+class LogoWord extends StatelessWidget {
+  const LogoWord({super.key, this.height = 24, this.white = false});
+  final double height;
+  final bool white;
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+      white ? 'assets/brand/word-white.png' : 'assets/brand/word.png',
+      height: height,
+      filterQuality: FilterQuality.medium,
+      semanticLabel: 'SellOrganise');
 }
 
 /// White panel with optional heading and action.
