@@ -4,8 +4,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:url_launcher/url_launcher.dart';
 
+import 'ui.dart';
 import 'update/installer.dart';
 
 /// Build number baked in at build time (--dart-define=BUILD=...).
@@ -30,7 +30,8 @@ bool _open = false;
 /// Looks for a new build now, every 3 minutes and when the app comes back to
 /// the front. Call the returned function to stop.
 VoidCallback watchForUpdates(BuildContext context) {
-  if (appBuild == 0) return () {};
+  // The web page is new on every reload, so it never asks.
+  if (kIsWeb || appBuild == 0) return () {};
   void check() {
     if (context.mounted) checkForUpdate(context);
   }
@@ -44,10 +45,10 @@ VoidCallback watchForUpdates(BuildContext context) {
   };
 }
 
-/// If a newer build exists, shows an "Update now" popup. Phone and PC download
-/// and install it; the web page reloads itself.
+/// If a newer build exists, shows an "Update now" popup on the phone and PC
+/// apps, which download and install it.
 Future<void> checkForUpdate(BuildContext context) async {
-  if (appBuild == 0 || _open) return;
+  if (kIsWeb || appBuild == 0 || _open) return;
   num latest;
   try {
     final r = await http
@@ -89,10 +90,6 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   String? _error;
 
   Future<void> _update() async {
-    if (kIsWeb) {
-      await launchUrl(Uri.base, webOnlyWindowName: '_self');
-      return;
-    }
     setState(() {
       _progress = 0;
       _error = null;
@@ -115,33 +112,80 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   @override
   Widget build(BuildContext context) {
     final busy = _progress != null;
-    return AlertDialog(
-      icon: const Icon(Icons.system_update_alt, size: 36),
-      title: const Text('New version ready'),
-      content: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('SellOrganise update ${widget.latest} is ready. '
-            'Update now to get the latest features and fixes.'),
-        if (busy) ...[
-          const SizedBox(height: 16),
-          LinearProgressIndicator(value: _progress == 0 ? null : _progress),
-          const SizedBox(height: 6),
-          Text('Downloading… ${((_progress ?? 0) * 100).toStringAsFixed(0)}%'),
-        ],
-        if (_error != null) ...[
-          const SizedBox(height: 12),
-          Text(_error!, style: const TextStyle(color: Colors.red)),
-        ],
-      ]),
-      actions: [
-        if (!busy)
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Later')),
-        FilledButton(
-          onPressed: busy ? null : _update,
-          child: const Text('Update now'),
+    final phone = MediaQuery.sizeOf(context).width < 600;
+    return Dialog(
+      // A card at the bottom on the phone, in the middle on the PC.
+      alignment: phone ? Alignment.bottomCenter : Alignment.center,
+      insetPadding: const EdgeInsets.all(14),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: SingleChildScrollView(
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.fromLTRB(22, 24, 22, 22),
+                  decoration: const BoxDecoration(gradient: AppColors.night),
+                  child: Column(children: [
+                    const LogoMark(size: 64),
+                    const SizedBox(height: 14),
+                    const Text('A new update is here',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 21,
+                            fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 4),
+                    Text('Version ${widget.latest}',
+                        style: const TextStyle(color: Color(0xFFC9CAE8))),
+                  ]),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 18, 22, 14),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (busy) ...[
+                          LinearProgressIndicator(
+                              value: _progress == 0 ? null : _progress,
+                              minHeight: 8,
+                              borderRadius: BorderRadius.circular(8)),
+                          const SizedBox(height: 8),
+                          Text(
+                              'Downloading… ${((_progress ?? 0) * 100).toStringAsFixed(0)}%',
+                              textAlign: TextAlign.center),
+                          const SizedBox(height: 8),
+                        ] else ...[
+                          const Text(
+                              'It takes a minute. Your data stays as it is.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: AppColors.muted)),
+                          if (_error != null) ...[
+                            const SizedBox(height: 10),
+                            Text(_error!,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: AppColors.red)),
+                          ],
+                          const SizedBox(height: 16),
+                          SizedBox(
+                            height: 52,
+                            child: FilledButton(
+                                onPressed: _update,
+                                child: const Text('Update now',
+                                    style: TextStyle(fontSize: 16))),
+                          ),
+                          TextButton(
+                              onPressed: () => Navigator.pop(context),
+                              child: const Text('Later')),
+                        ],
+                      ]),
+                ),
+              ]),
         ),
-      ],
+      ),
     );
   }
 }
