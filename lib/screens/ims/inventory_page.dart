@@ -168,6 +168,12 @@ class _InventoryPageState extends State<InventoryPage> {
     final can = d.sellableOf(m);
     final virtual = m.isBundle && !m.kit;
     final blocked = d.blocked[m.code] ?? 0;
+    // Items of a bundle that have no stock entry yet.
+    final missing = [
+      if (virtual)
+        for (final p in m.parts.keys)
+          if (!(d.all[p]?.counted ?? false)) p
+    ];
     final color = can == null
         ? AppColors.muted
         : can <= 0
@@ -190,6 +196,8 @@ class _InventoryPageState extends State<InventoryPage> {
                 '$s: ${qtyText(m.at(s, true))}'
                 '${m.at(s, false) == 0 ? '' : ' + ${qtyText(m.at(s, false))} unsellable'}',
                 AppColors.blue),
+        if (missing.isNotEmpty)
+          Pill('Add stock to ${missing.join(', ')}', AppColors.amber),
         if (virtual)
           Text(
               m.parts.entries.map((e) => '${e.value} × ${e.key}').join(' + '),
@@ -200,7 +208,11 @@ class _InventoryPageState extends State<InventoryPage> {
         Figure('Blocked', virtual ? '–' : qtyText(blocked)),
         Figure('Unsellable', virtual ? '–' : qtyText(m.bad)),
         Figure('Total', virtual ? '–' : qtyText(m.good + m.bad)),
-        IconButton(
+        // A bundle has no stock of its own: it is made from its items.
+        if (virtual)
+          const Text('Auto from items', style: mutedSmall)
+        else
+          IconButton(
           tooltip: 'Update stock',
           icon: const Icon(Icons.edit_outlined, color: AppColors.primary),
           onPressed: () => showDialog<void>(

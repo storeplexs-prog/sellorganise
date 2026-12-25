@@ -157,7 +157,9 @@ class _EntryFormState extends State<EntryForm> {
           PickField(
             label: 'Master SKU *',
             value: _code,
-            options: skuOptions(d, where: (m) => m.active),
+            // Bundles are not listed: their stock comes from their items.
+            options: skuOptions(d,
+                where: (m) => m.active && (!m.isBundle || m.kit)),
             onPicked: (v) => setState(() {
               _code = v;
               _shelf = '';
