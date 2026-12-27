@@ -15,7 +15,8 @@ import 'package:sellorganise/screens/returns_page.dart' show returnTab;
 import 'package:sellorganise/screens/dashboard_screen.dart' show topSkus;
 import 'package:sellorganise/label_store.dart' show labelKey, labelDaysLeft;
 import 'package:sellorganise/processor.dart';
-import 'package:sellorganise/screens/putaway_page.dart' show putawayTab;
+import 'package:sellorganise/screens/putaway_page.dart'
+    show addToPutaway, completePutaway, putawayTab;
 import 'package:sellorganise/screens/dispatch_page.dart' show toVerify;
 import 'package:sellorganise/ims/shelf_labels.dart' show shelfLabelsHtml;
 import 'package:sellorganise/screens/api_screen.dart' show channelState;
@@ -55,6 +56,16 @@ void main() {
     expect(await saveOrders([const OrderRow('1', 'X', 3, status: 'RTO')], 'Meesho'), (0, 1));
     await runAutoStock();
     await runAutoStock();
+    expect(await good(), 7); // a return waits for its putaway
+
+    await data.col('putaways').doc('PUT-1').set(
+        {'type': 'returns', 'status': 'pending', 'items': <Object>[]});
+    final (added, why) = await addToPutaway('PUT-1', 'returns', ['1']);
+    expect((added, why), (1, <String>[]));
+    expect(await completePutaway('PUT-1'), isEmpty);
+    await runAutoStock();
+    expect(await good(), 10);
+    expect(await completePutaway('PUT-1'), isNotEmpty);
     expect(await good(), 10);
 
     final order = (await data.col('orders').get()).docs.single.reference;
