@@ -8,6 +8,7 @@ import '../ims/files.dart';
 import '../widgets.dart';
 import 'order_table.dart';
 import 'so_table.dart';
+import 'camera_scan.dart';
 
 /// The order IDs still to be scanned before the courier leaves.
 List<String> toVerify(Iterable<Map<String, dynamic>> orders) => [
@@ -390,9 +391,12 @@ class _DispatchPageState extends State<DispatchPage> {
                                   focusNode: _focus,
                                   autofocus: true,
                                   onSubmitted: (v) => _scan(all, v),
-                                  decoration: const InputDecoration(
+                                  decoration: InputDecoration(
                                       isDense: true,
-                                      prefixIcon: Icon(Icons.qr_code_scanner),
+                                      suffixIcon: cameraButton(
+                                          context, (v) => _scan(all, v)),
+                                      prefixIcon:
+                                          const Icon(Icons.qr_code_scanner),
                                       hintText: 'Scan tracking ID'),
                                 ),
                               ),

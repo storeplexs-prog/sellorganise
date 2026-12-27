@@ -9,6 +9,7 @@ import '../popup.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'ops_board.dart' show isUpcoming;
+import 'camera_scan.dart';
 
 /// Scan an order ID to pack it. With [verify], the barcode of every unit is
 /// scanned too, so a wrong item cannot be sent.
@@ -187,6 +188,14 @@ class _ScanPageState extends State<ScanPage> {
           autofocus: true,
           onSubmitted: _scan,
           decoration: InputDecoration(
+              suffixIcon: cameraButton(context, _scan, status: () {
+                final last = _log.isEmpty ? '' : _log.first.$2;
+                if (_order.isEmpty) return last;
+                final need = _order.fold<int>(0, (a, d) => a + _need(d));
+                final got =
+                    _scanned.values.fold<int>(0, (a, v) => a + v);
+                return 'Now scan the items: $got of $need';
+              }),
               prefixIcon: const Icon(Icons.qr_code_scanner),
               hintText: _order.isEmpty
                   ? 'Scan or type the tracking ID or order ID, then press Enter'

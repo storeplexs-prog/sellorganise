@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data.dart';
 import '../ui.dart';
 import 'order_detail_page.dart';
+import 'camera_scan.dart';
 
 /// Search across products and orders. [go] opens a page by its name.
 Future<void> openGlobalSearch(
@@ -56,8 +57,9 @@ Future<void> openGlobalSearch(
                 padding: const EdgeInsets.all(14),
                 child: TextField(
                   autofocus: true,
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
+                  decoration: InputDecoration(
+                    suffixIcon: cameraButton(ctx, openOrder, once: true),
+                    prefixIcon: const Icon(Icons.search),
                     hintText: 'Search SKU, order ID or tracking ID…',
                   ),
                   onChanged: (v) => setS(() {

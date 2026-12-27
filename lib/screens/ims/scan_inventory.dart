@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../ims/logic.dart';
 import '../../ims/store.dart';
+import '../camera_scan.dart';
 
 /// Scan a shelf once, then each product: every scan adds one piece there.
 class ScanInventory extends StatefulWidget {
@@ -98,7 +99,11 @@ class _ScanInventoryState extends State<ScanInventory> {
                   controller: _code,
                   focusNode: _focus,
                   onSubmitted: _scan,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
+                      suffixIcon: cameraButton(context, _scan,
+                          status: () => _note.isEmpty
+                              ? '${_counts.length} SKUs scanned'
+                              : _note),
                       labelText: 'Scan product barcode, then Enter')),
               if (_note.isNotEmpty)
                 Padding(

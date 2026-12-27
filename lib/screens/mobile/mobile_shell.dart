@@ -25,6 +25,7 @@ import 'actions.dart';
 import 'scan_tab.dart';
 import '../../listing_photo.dart';
 import '../account_page.dart';
+import '../camera_scan.dart';
 
 /// The phone app: the camera in the middle, and every tool one tap away.
 class MobileShell extends StatefulWidget {
@@ -292,8 +293,11 @@ class _MobileShellState extends State<MobileShell> {
             onSubmitted: (v) {
               if (v.trim().isNotEmpty) _push(OrderDetailPage(v.trim()));
             },
-            decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
+            decoration: InputDecoration(
+                suffixIcon: cameraButton(
+                    context, (v) => _push(OrderDetailPage(v.trim())),
+                    once: true),
+                prefixIcon: const Icon(Icons.search),
                 hintText: 'Order or tracking ID'),
           ),
         ),

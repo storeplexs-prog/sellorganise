@@ -13,6 +13,7 @@ import 'order_detail_page.dart';
 import 'return_otc.dart';
 import 'so_table.dart';
 import '../listing_photo.dart';
+import 'camera_scan.dart';
 
 const returnTabs = [
   'Open', 'Unscanned', 'Scanned', 'Overdue', 'Claim raised'
@@ -181,8 +182,9 @@ class _ReturnsPageState extends State<ReturnsPage> {
             controller: code,
             focusNode: focus,
             autofocus: true,
-            decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.qr_code_scanner),
+            decoration: InputDecoration(
+                suffixIcon: cameraButton(context, (v) => _receive(docs, v)),
+                prefixIcon: const Icon(Icons.qr_code_scanner),
                 hintText: 'Scan order ID or tracking ID'),
             onSubmitted: (v) async {
               code.clear();

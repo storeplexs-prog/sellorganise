@@ -5,9 +5,37 @@ import '../../ui.dart';
 import '../flipkart_labels.dart';
 import '../return_otc.dart';
 import '../saved_labels_page.dart';
+import '../scan_page.dart';
 
 void _open(BuildContext context, Widget page) =>
     Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+
+/// Both halves of a Flipkart return handover, in order.
+void _returnOtc(BuildContext context) => showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final (title, sub, icon, end) in const [
+            ('Start OTC', 'When the delivery boy arrives',
+                Icons.play_circle_outline_rounded, false),
+            ('End OTC', 'After every parcel is with you',
+                Icons.check_circle_outline_rounded, true),
+          ])
+            ListTile(
+              leading: Icon(icon, color: AppColors.amber, size: 32),
+              title: Text(title,
+                  style: const TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Text(sub),
+              onTap: () {
+                Navigator.pop(sheet);
+                showReturnOtc(context, end: end);
+              },
+            ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
 
 /// Big buttons for the things done while the courier is waiting.
 class FlipkartHub extends StatelessWidget {
@@ -32,26 +60,30 @@ class FlipkartHub extends StatelessWidget {
           () => showPickupOtc(context)
         ),
       ],
-      if (canSee('Returns')) ...[
+      if (canSee('Returns'))
         (
           'Return OTC',
-          'Start the handover',
+          'Start and end',
           Icons.assignment_return_rounded,
           AppColors.amber,
-          () => showReturnOtc(context, end: false)
+          () => _returnOtc(context)
         ),
+      if (canSee('Orders'))
         (
-          'Return OTP',
-          'Close the handover',
-          Icons.verified_rounded,
-          AppColors.red,
-          () => showReturnOtc(context, end: true)
+          'Pack verification',
+          'Scan each item',
+          Icons.fact_check_rounded,
+          AppColors.blue,
+          () => _open(
+              context,
+              Scaffold(
+                  appBar: AppBar(title: const Text('Pack verification')),
+                  body: const ScanPage(verify: true)))
         ),
-      ],
     ];
     if (tiles.isEmpty) return const SizedBox();
     return AppCard(
-      title: 'Flipkart',
+      title: 'Courier and packing',
       child: LayoutBuilder(builder: (context, box) {
         final wide = (box.maxWidth - 10) / 2;
         return Wrap(spacing: 10, runSpacing: 10, children: [

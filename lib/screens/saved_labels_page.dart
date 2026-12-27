@@ -10,6 +10,7 @@ import '../labels/save.dart';
 import '../widgets.dart';
 import 'dispatch_page.dart' show splitIds;
 import 'order_detail_page.dart';
+import 'camera_scan.dart';
 
 /// Find an old label by order ID or tracking ID and download it again.
 class SavedLabelsPage extends StatefulWidget {
@@ -83,9 +84,13 @@ class _SavedLabelsPageState extends State<SavedLabelsPage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: TextField(
-            decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                hintText: 'Type or scan the full order ID or tracking ID, then press Enter'),
+            decoration: InputDecoration(
+                suffixIcon: cameraButton(context,
+                    (v) => setState(() => _find = labelKey(v)),
+                    once: true),
+                prefixIcon: const Icon(Icons.search),
+                hintText:
+                    'Type or scan the full order ID or tracking ID, then press Enter'),
             onSubmitted: (v) => setState(() => _find = labelKey(v)),
           ),
         ),

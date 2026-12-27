@@ -14,6 +14,7 @@ import 'return_otc.dart';
 import 'so_table.dart';
 import '../listing_photo.dart';
 import 'ops_board.dart' show isUpcoming;
+import 'camera_scan.dart';
 
 /// Orders grouped into picklists, or into manifests (one per day and account).
 Map<String, List<T>> groupBatches<T>(Iterable<T> docs,
@@ -233,8 +234,10 @@ class _BatchPageState extends State<BatchPage> {
                     focusNode: focus,
                     autofocus: true,
                     onSubmitted: scan,
-                    decoration: const InputDecoration(
-                        prefixIcon: Icon(Icons.qr_code_scanner),
+                    decoration: InputDecoration(
+                        suffixIcon: cameraButton(context, scan,
+                            status: () => log.isEmpty ? '' : log.first),
+                        prefixIcon: const Icon(Icons.qr_code_scanner),
                         hintText: 'Scan tracking ID or order ID')),
                 const SizedBox(height: 8),
                 SizedBox(

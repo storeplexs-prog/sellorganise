@@ -13,6 +13,7 @@ import '../widgets.dart';
 import 'order_table.dart' show whenText;
 import 'returns_page.dart';
 import '../listing_photo.dart';
+import 'camera_scan.dart';
 
 /// Where a received return stands: 'Pending' until it is back on its shelf.
 String? putawayTab(Map<String, dynamic> o) {
@@ -634,8 +635,14 @@ class _PutawayScanState extends State<PutawayScan> {
                           focusNode: _focus,
                           autofocus: true,
                           enabled: open,
-                          decoration: const InputDecoration(
-                              prefixIcon: Icon(Icons.qr_code_scanner),
+                          decoration: InputDecoration(
+                              suffixIcon: !open
+                                  ? null
+                                  : cameraButton(context, (v) {
+                                      _code.text = v;
+                                      return _scan(type);
+                                    }),
+                              prefixIcon: const Icon(Icons.qr_code_scanner),
                               hintText: 'Tracking ID / Order ID'),
                           onSubmitted: (_) => _scan(type),
                         ),

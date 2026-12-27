@@ -5,6 +5,7 @@ import '../data.dart';
 import '../label_docs.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'camera_scan.dart';
 import 'order_table.dart';
 
 const _sizes = {'3x5': '3 x 5 in', '4x6': '4 x 6 in', 'a4': 'A4 full'};
@@ -19,15 +20,8 @@ class LabelGenerationPage extends StatefulWidget {
 }
 
 class _LabelGenerationPageState extends State<LabelGenerationPage> {
-  final _code = TextEditingController();
   final _runs = col('settings').doc('labelRuns');
   bool _busy = false;
-
-  @override
-  void dispose() {
-    _code.dispose();
-    super.dispose();
-  }
 
   Future<List<Map<String, dynamic>>> _find(String code) async {
     for (final (field, value) in [
@@ -43,12 +37,8 @@ class _LabelGenerationPageState extends State<LabelGenerationPage> {
     return const [];
   }
 
-  Future<void> _make(DocKind kind) async {
-    final codes = _code.text
-        .split(RegExp(r'[\s,]+'))
-        .where((c) => c.isNotEmpty)
-        .toList();
-    if (codes.isEmpty) return toast(context, 'Enter an order or tracking ID');
+  /// Makes the labels of the typed IDs again and notes the run.
+  Future<void> _make(List<String> codes) async {
     setState(() => _busy = true);
     try {
       final orders = <Map<String, dynamic>>[];
@@ -58,33 +48,274 @@ class _LabelGenerationPageState extends State<LabelGenerationPage> {
         found.isEmpty ? unknown.add(c) : orders.addAll(found);
       }
       if (!mounted) return;
-      if (unknown.isNotEmpty) toast(context, 'Not found: ${unknown.join(', ')}');
-      if (orders.isNotEmpty) {
-        final done =
-            await downloadOrderDocs(context, orders, kind, fresh: true);
-        await _log(orders, done);
-      }
+      final done = orders.isEmpty
+          ? <String>{}
+          : await downloadOrderDocs(context, orders, DocKind.label,
+              fresh: true);
+      final ids = {for (final o in orders) s(o['orderId'])};
+      final bad = [...unknown, ...ids.difference(done)];
+      final old = ((await _runs.get()).data()?['list'] as List?) ?? const [];
+      await _runs.set({
+        'list': [
+          {
+            'at': DateTime.now().millisecondsSinceEpoch,
+            'orders': ids.take(100).toList(),
+            'failed': bad.length,
+            'bad': bad.take(100).toList(),
+          },
+          ...old.take(29),
+        ]
+      });
     } catch (e) {
       if (mounted) toast(context, 'Could not make: $e');
     }
     if (mounted) setState(() => _busy = false);
   }
 
-  Future<void> _log(
-      List<Map<String, dynamic>> orders, Set<String> done) async {
-    final ids = {for (final o in orders) s(o['orderId'])};
-    final old = ((await _runs.get()).data()?['list'] as List?) ?? const [];
-    await _runs.set({
-      'list': [
-        {
-          'at': DateTime.now().millisecondsSinceEpoch,
-          'orders': ids.take(100).toList(),
-          'failed': ids.difference(done).length,
-        },
-        ...old.take(29),
-      ]
-    });
+  Future<void> _enter() async {
+    final text = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Regenerate labels'),
+        content: SizedBox(
+          width: 440,
+          child: TextField(
+            controller: text,
+            autofocus: true,
+            minLines: 7,
+            maxLines: 12,
+            decoration: InputDecoration(
+                suffixIcon: cameraButton(context,
+                    (v) => text.text = '${text.text}$v\n',
+                    status: () => '${text.text.trim().split('\n').length} added'),
+                labelText: 'Tracking IDs / Order IDs',
+                hintText: 'Enter each ID on a separate line'),
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Submit')),
+        ],
+      ),
+    );
+    final codes = text.text
+        .split(RegExp(r'[\s,]+'))
+        .where((c) => c.isNotEmpty)
+        .toList();
+    if (ok == true && codes.isNotEmpty && mounted) await _make(codes);
   }
+
+  Future<List<Map<String, dynamic>>> _ordersOf(List ids) async {
+    final orders = <Map<String, dynamic>>[];
+    for (final id in ids) {
+      orders.addAll(await _find('$id'));
+    }
+    return orders;
+  }
+
+  Future<void> _again(List ids, DocKind kind) async {
+    final orders = await _ordersOf(ids);
+    if (mounted) await downloadOrderDocs(context, orders, kind);
+  }
+
+  void _list(String title, List ids) => showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(title),
+          content: SizedBox(
+              width: 420,
+              child: SingleChildScrollView(
+                  child: SelectableText(
+                      ids.isEmpty ? 'Nothing here.' : ids.join('\n')))),
+          actions: [
+            FilledButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close'))
+          ],
+        ),
+      );
+
+  Widget _line(List<Widget> cells, {bool head = false}) => Container(
+        color: head ? const Color(0x11000000) : null,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        child: Row(children: [
+          for (final (i, c) in cells.indexed)
+            Expanded(flex: i == 1 ? 4 : 3, child: Center(child: c)),
+        ]),
+      );
+
+  Widget _head(List<String> names) => _line([
+        for (final t in names)
+          Text(t,
+              textAlign: TextAlign.center,
+              style:
+                  const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5))
+      ], head: true);
+
+  Widget _text(String t) => Text(t,
+      textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5));
+
+  Widget _tool() => AppCard(
+        title: 'Regenerate label tool',
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          FilledButton(
+              onPressed: _busy ? null : _enter,
+              child: Text(_busy ? 'Working…' : 'Enter Order/Tracking ID')),
+          const SizedBox(height: 10),
+          _head(const ['Order/Tracking ID', 'Created on', 'Status', 'Actions']),
+          StreamBuilder(
+            stream: _runs.snapshots(),
+            builder: (context, snap) {
+              final list = [
+                for (final r
+                    in (snap.data?.data()?['list'] as List?) ?? const [])
+                  r as Map
+              ];
+              if (list.isEmpty) {
+                return Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: _text('Nothing yet.'));
+              }
+              return ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 360),
+                child: ListView(shrinkWrap: true, children: [
+                  for (final r in list) _run(r),
+                ]),
+              );
+            },
+          ),
+        ]),
+      );
+
+  Widget _run(Map r) {
+    final ids = (r['orders'] as List?) ?? const [];
+    final failed = n(r['failed']).toInt();
+    return _line([
+      TextButton(
+          onPressed: () => _list('Orders', ids),
+          child: const Text('view list')),
+      _text(whenText(n(r['at']))),
+      Column(mainAxisSize: MainAxisSize.min, children: [
+        const Pill('Processed', AppColors.green),
+        if (failed > 0)
+          InkWell(
+            onTap: () => _list('Failed', (r['bad'] as List?) ?? const []),
+            child: Text('$failed Failure',
+                style: const TextStyle(color: AppColors.red, fontSize: 11.5)),
+          ),
+      ]),
+      PopupMenuButton<DocKind>(
+        tooltip: 'Actions',
+        onSelected: (k) => _again(ids, k),
+        itemBuilder: (_) => const [
+          PopupMenuItem(value: DocKind.label, child: Text('Download labels')),
+          PopupMenuItem(
+              value: DocKind.invoice, child: Text('Download invoices')),
+          PopupMenuItem(value: DocKind.both, child: Text('Download combined')),
+        ],
+        child: const Row(mainAxisSize: MainAxisSize.min, children: [
+          Text('Actions',
+              style: TextStyle(
+                  color: AppColors.primary,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700)),
+          Icon(Icons.arrow_drop_down, color: AppColors.primary),
+        ]),
+      ),
+    ]);
+  }
+
+  /// Packed orders whose label was never printed, account by account.
+  Widget _summary() => StreamBuilder(
+        stream: col('orders')
+            .where('status', isEqualTo: 'Ready to ship')
+            .snapshots(),
+        builder: (context, snap) {
+          final by = <String, List<Map<String, dynamic>>>{};
+          for (final d in snap.data?.docs ?? const []) {
+            if (d.data()['labelAt'] != null) continue;
+            (by[s(d.data()['account'])] ??= []).add(d.data());
+          }
+          int count(List<Map<String, dynamic>> l) =>
+              {for (final o in l) s(o['orderId'])}.length;
+          final total = by.values.fold<int>(0, (a, l) => a + count(l));
+          return AppCard(
+            title: 'Label printing summary',
+            child: Column(children: [
+              Text('$total',
+                  style: const TextStyle(
+                      fontSize: 34,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.primary)),
+              const Text('Total prints pending'),
+              const SizedBox(height: 12),
+              _line([
+                for (final t in const ['Channel', 'Prints pending', ''])
+                  Text(t,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 12.5))
+              ], head: true),
+              for (final e in by.entries)
+                _line([
+                  _text(e.key),
+                  _text('${count(e.value)}'),
+                  TextButton(
+                      onPressed: () => downloadOrderDocs(
+                          context, e.value, DocKind.label),
+                      child: const Text('Print')),
+                ]),
+              if (by.length > 1)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: OutlinedButton(
+                      onPressed: () => downloadOrderDocs(context,
+                          [for (final l in by.values) ...l], DocKind.label),
+                      child: const Text('Print all pending labels')),
+                ),
+            ]),
+          );
+        },
+      );
+
+  /// Every print of the last 3 days, one line per download.
+  Widget _history() => AppCard(
+        title: 'Label printing history',
+        subtitle: 'Last 3 days',
+        child: StreamBuilder(
+          stream: col('orders')
+              .where('labelAt',
+                  isGreaterThanOrEqualTo: DateTime.now()
+                      .subtract(const Duration(days: 3))
+                      .millisecondsSinceEpoch)
+              .snapshots(),
+          builder: (context, snap) {
+            final by = <int, List<Map<String, dynamic>>>{};
+            for (final d in snap.data?.docs ?? const []) {
+              (by[n(d.data()['labelAt']).toInt()] ??= []).add(d.data());
+            }
+            if (by.isEmpty) return const Text('Nothing printed.');
+            final times = by.keys.toList()..sort((a, b) => b.compareTo(a));
+            return Column(children: [
+              _head(const ['Channel', 'Printed on', 'Orders', '']),
+              for (final at in times.take(50))
+                _line([
+                  _text({for (final o in by[at]!) s(o['account'])}.join(', ')),
+                  _text(whenText(at)),
+                  _text('${{for (final o in by[at]!) s(o['orderId'])}.length}'),
+                  TextButton(
+                      onPressed: () => downloadOrderDocs(
+                          context, by[at]!, DocKind.label),
+                      child: const Text('Print again')),
+                ]),
+            ]);
+          },
+        ),
+      );
 
   Future<void> _settings() async {
     final saved = await labelPrefs();
@@ -148,105 +379,23 @@ class _LabelGenerationPageState extends State<LabelGenerationPage> {
         PageHead('Label Generation', onSettings: _settings),
         Padding(
           padding: const EdgeInsets.all(12),
-          child: Column(children: [
-            AppCard(
-              title: 'Regenerate label',
-              subtitle: 'Order or tracking IDs, with a space or comma between',
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TextField(
-                        controller: _code,
-                        minLines: 1,
-                        maxLines: 4,
-                        decoration: const InputDecoration(
-                            prefixIcon: Icon(Icons.search))),
-                    const SizedBox(height: 10),
-                    Wrap(spacing: 8, runSpacing: 8, children: [
-                      for (final (text, kind) in const [
-                        ('Labels', DocKind.label),
-                        ('Invoices', DocKind.invoice),
-                        ('Combined', DocKind.both),
-                      ])
-                        FilledButton(
-                            onPressed: _busy ? null : () => _make(kind),
-                            child: Text(text)),
-                    ]),
-                  ]),
-            ),
-            const SizedBox(height: 12),
-            StreamBuilder(
-              stream: col('orders')
-                  .where('status', isEqualTo: 'Ready to ship')
-                  .snapshots(),
-              builder: (context, snap) {
-                final by = <String, List<Map<String, dynamic>>>{};
-                for (final d in snap.data?.docs ?? const []) {
-                  (by[s(d.data()['account'])] ??= []).add(d.data());
-                }
-                return AppCard(
-                  title: 'Label printing summary',
-                  subtitle: 'Packed orders waiting for handover',
-                  child: Column(children: [
-                    if (by.isEmpty) const Text('Nothing is waiting.'),
-                    for (final e in by.entries)
-                      ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(e.key),
-                        subtitle: Text(
-                            '${{for (final o in e.value) s(o['orderId'])}.length} orders'),
-                        trailing: TextButton(
-                            onPressed: () => downloadOrderDocs(
-                                context, e.value, DocKind.label),
-                            child: const Text('Download')),
-                      ),
-                  ]),
-                );
-              },
-            ),
-            const SizedBox(height: 12),
-            StreamBuilder(
-              stream: _runs.snapshots(),
-              builder: (context, snap) {
-                final from = DateTime.now()
-                    .subtract(const Duration(days: 3))
-                    .millisecondsSinceEpoch;
-                final list = [
-                  for (final r
-                      in (snap.data?.data()?['list'] as List?) ?? const [])
-                    if (n((r as Map)['at']) >= from) r
-                ];
-                return AppCard(
-                  title: 'Label printing history',
-                  subtitle: 'Last 3 days',
-                  child: Column(children: [
-                    if (list.isEmpty) const Text('Nothing yet.'),
-                    for (final r in list)
-                      ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(whenText(n(r['at']))),
-                        subtitle: Text(
-                            '${(r['orders'] as List).length} orders, ${n(r['failed']).toInt()} without a file'),
-                        trailing: TextButton(
-                            onPressed: () async {
-                              final orders = <Map<String, dynamic>>[];
-                              for (final id in r['orders'] as List) {
-                                orders.addAll(await _find('$id'));
-                              }
-                              if (context.mounted) {
-                                await downloadOrderDocs(
-                                    context, orders, DocKind.both);
-                              }
-                            },
-                            child: const Text('Download')),
-                      ),
-                  ]),
-                );
-              },
-            ),
-          ]),
+          child: LayoutBuilder(
+            builder: (context, box) => Column(children: [
+              if (box.maxWidth >= 900)
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(child: _tool()),
+                  const SizedBox(width: 12),
+                  Expanded(child: _summary()),
+                ])
+              else ...[
+                _tool(),
+                const SizedBox(height: 12),
+                _summary(),
+              ],
+              const SizedBox(height: 12),
+              _history(),
+            ]),
+          ),
         ),
       ]);
 }

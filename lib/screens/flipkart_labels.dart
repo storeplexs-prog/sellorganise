@@ -76,7 +76,10 @@ class _FlipkartLabelsPageState extends State<FlipkartLabelsPage> {
     setState(() {
       _busy = false;
       if (r['ok'] != true) {
-        _error = '${r['error']}';
+        _error = '${r['error']}'.contains('not in Approved state')
+            ? 'Flipkart has not approved the API of $_account yet. Its '
+                'orders and labels come here once Flipkart approves it.'
+            : '${r['error']}';
         return;
       }
       List<Map<String, dynamic>> rows(String k) =>
@@ -197,8 +200,8 @@ class _FlipkartLabelsPageState extends State<FlipkartLabelsPage> {
   }
 
   /// Labels come cropped and sorted; invoices are their own file.
-  Future<void> _download({bool invoices = false}) async {
-    var ids = _chosen(_packed);
+  Future<void> _download({bool invoices = false, String? only}) async {
+    var ids = only == null ? _chosen(_packed) : [only];
     String orderOf(String shipment) => '${_packed.firstWhere((x) => '${x['shipmentId']}' == shipment)['orderId']}';
     if (!invoices) {
       final chosen = await guardReprint(context,
@@ -237,7 +240,8 @@ class _FlipkartLabelsPageState extends State<FlipkartLabelsPage> {
     if (mounted) setState(() => _busy = false);
   }
 
-  Widget _row(Map<String, dynamic> x, String note, {bool pick = true}) {
+  Widget _row(Map<String, dynamic> x, String note,
+      {bool pick = true, bool single = false}) {
     final id = '${x['shipmentId']}';
     return Card(
       child: CheckboxListTile(
@@ -257,7 +261,12 @@ class _FlipkartLabelsPageState extends State<FlipkartLabelsPage> {
             ? OutlinedButton(
                 onPressed: _busy ? null : () => _fill(x),
                 child: const Text('Fill size & GST'))
-            : null,
+            : single
+                ? IconButton.filledTonal(
+                    tooltip: 'Download this label',
+                    onPressed: _busy ? null : () => _download(only: id),
+                    icon: const Icon(Icons.download_rounded))
+                : null,
       ),
     );
   }
@@ -332,7 +341,9 @@ class _FlipkartLabelsPageState extends State<FlipkartLabelsPage> {
                           ? null
                           : () => _download(),
                       icon: const Icon(Icons.download, size: 18),
-                      label: const Text('Download labels')),
+                      label: Text(_chosen(_packed).isEmpty
+                          ? 'Download labels'
+                          : 'Download ${_chosen(_packed).length} labels')),
                   OutlinedButton.icon(
                       onPressed: _busy || _chosen(_packed).isEmpty
                           ? null
@@ -347,7 +358,8 @@ class _FlipkartLabelsPageState extends State<FlipkartLabelsPage> {
                       icon: const Icon(Icons.local_shipping_outlined, size: 18),
                       label: const Text('Ready to dispatch')),
                 ],
-                (x) => _row(x, x['ready'] == true ? 'Ready to dispatch' : '')),
+                (x) => _row(x, x['ready'] == true ? 'Ready to dispatch' : '',
+                    single: true)),
           ],
         ]),
       );
