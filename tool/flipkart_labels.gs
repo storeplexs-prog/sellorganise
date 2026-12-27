@@ -214,7 +214,7 @@ function fkCatalog_(token, known) {
         const x = got[sku];
         if (!x) return;
         const price = x.price || {};
-        list.push({ sku: sku, title: String(x.product_name || x.product_id || ''),
+        list.push({ sku: sku, title: String(x.product_title || x.product_name || x.product_id || ''),
           mrp: Number(price.mrp) || 0, price: Number(price.selling_price || price.sellingPrice) || 0,
           stock: (x.locations || []).reduce(function (a, l) { return a + (Number(l.inventory) || 0); }, 0),
           status: String(x.listing_status || '') });
@@ -233,7 +233,7 @@ function fkPrice_(token, sku, mrp, price) {
   const x = (fkCall_(token, FK_HOST + '/sellers/listings/v3/' + encodeURIComponent(sku)).available || {})[sku];
   if (!x) return { ok: false, error: 'Flipkart has no listing with SKU ' + sku + '. Type it exactly, capitals too.' };
   const d = x.price || {};
-  const now = { ok: true, sku: sku, title: String(x.product_name || x.product_id || ''),
+  const now = { ok: true, sku: sku, title: String(x.product_title || x.product_name || x.product_id || ''),
     mrp: Number(d.mrp) || 0, price: Number(d.selling_price || d.sellingPrice) || 0 };
   if (mrp === undefined || price === undefined) return now;
   const m = Number(mrp), p = Number(price);
@@ -720,14 +720,7 @@ function photoSync_(props, started) {
   if (cache.get('photoSync') || Date.now() - started > 3 * 60000) return;
   cache.put('photoSync', '1', 21600);
   const pictures = {}; // account|sku -> address
-  fkConnections_(props).forEach(function (c) {
-    if (!chanOn_(c.account, 'active')) return;
-    try {
-      fkPictures_(fkToken_(c.n, c.id, c.secret), c.account, pictures, started);
-    } catch (e) {
-      console.error(c.account + ' pictures: ' + e.message);
-    }
-  });
+  // Flipkart's API gives no pictures (its product search answers 404).
   apiAll_(props).forEach(function (c) {
     if (c.portal !== 'Amazon' || !chanOn_(c.account, 'active')) return;
     try {
@@ -767,22 +760,6 @@ function photoSync_(props, started) {
     added++;
   });
   console.log('pictures: ' + Object.keys(pictures).length + ' listings, ' + added + ' added');
-}
-
-function fkPictures_(token, account, out, started) {
-  ['ACTIVE', 'INACTIVE'].forEach(function (state) {
-    for (let batch = 0; batch < 100 && Date.now() - started < 4 * 60000; batch++) {
-      const list = fkCall_(token, FK_HOST + '/sellers/listings/v3/product/search',
-        { internalState: state, batchNo: batch }).listingData || [];
-      list.forEach(function (x) {
-        const url = String(x.product_image_url || '')
-          .replace('{@width}', '160').replace('{@height}', '160').replace('{@quality}', '70')
-          .replace(/^http:/, 'https:');
-        if (x.sku && url.indexOf('https:') === 0) out[(account + '|' + x.sku).toLowerCase()] = url;
-      });
-      if (list.length < 20) break;
-    }
-  });
 }
 
 function azPictures_(c, out, started) {
