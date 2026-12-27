@@ -1,11 +1,14 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
+import '../data.dart';
 import '../password_age.dart';
 import '../team.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'business_page.dart';
+import 'ims/common.dart' show mutedSmall;
 
 const _parts = [
   ('My profile', Icons.person_outline),
@@ -150,24 +153,67 @@ class _ProfileState extends State<_Profile> {
   }
 }
 
+/// One credit (Rs 1) is used for each order dated on or after the plan start.
+num creditsLeft(num credits, int orders, [num rate = 1]) =>
+    credits - orders * rate;
+
+/// The plan and credits. `settings/plan` can change them.
 class _Plan extends StatelessWidget {
   const _Plan();
 
   @override
-  Widget build(BuildContext context) =>
-      ListView(padding: const EdgeInsets.all(16), children: [
-        const Text('Your own app',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 6),
-        const Text(
-            'SellOrganise belongs to you: no plan, no credits. Google bills the database use of your Firebase project.'),
-        const SizedBox(height: 12),
-        for (final p in ['Flipkart', 'Amazon', 'Meesho', 'Shopify'])
-          ListTile(
-            dense: true,
-            title: Text(p),
-            trailing: const Text('₹0 per order',
-                style: TextStyle(fontWeight: FontWeight.w800)),
-          ),
-      ]);
+  Widget build(BuildContext context) => StreamBuilder(
+        stream: col('settings').doc('plan').snapshots(),
+        builder: (context, snap) {
+          final m = snap.data?.data();
+          final name = '${m?['name'] ?? 'OMS Max'}';
+          final credits = (m?['credits'] as num?) ?? 200000;
+          final rate = (m?['rate'] as num?) ?? 1;
+          final from = '${m?['from'] ?? '2026-12-27'}';
+          final money = NumberFormat.decimalPattern('en_IN');
+          return ListView(padding: const EdgeInsets.all(16), children: [
+            Text(name,
+                style: const TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.primary)),
+            const SizedBox(height: 12),
+            const Text('Credits left', style: TextStyle(fontSize: 16)),
+            FutureBuilder(
+              future: col('orders')
+                  .where('date', isGreaterThanOrEqualTo: from)
+                  .count()
+                  .get(),
+              builder: (context, count) {
+                final used = count.data?.count;
+                return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                          count.hasError
+                              ? 'Could not count'
+                              : used == null
+                                  ? '…'
+                                  : money
+                                      .format(creditsLeft(credits, used, rate)),
+                          style: const TextStyle(
+                              fontSize: 30, fontWeight: FontWeight.w800)),
+                      if (used != null)
+                        Text(
+                            '${money.format(credits)} given, $used order items since $from',
+                            style: mutedSmall),
+                    ]);
+              },
+            ),
+            const SizedBox(height: 16),
+            for (final p in ['Flipkart', 'Amazon', 'Meesho', 'Shopify'])
+              ListTile(
+                dense: true,
+                title: Text(p),
+                trailing: Text('₹$rate per order',
+                    style: const TextStyle(fontWeight: FontWeight.w800)),
+              ),
+          ]);
+        },
+      );
 }
