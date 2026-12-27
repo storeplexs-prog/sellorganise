@@ -13,6 +13,7 @@ void main() {
       'note': 'Order 368592786643896640_1 (1 × 1LOCK-4MULTI)',
     }, null);
     expect(r.category, 'Order');
+    expect(r.by, 'System');
     expect(r.orderId, '368592786643896640_1');
     expect(r.narration,
         'Removed against Order ID: 368592786643896640_1 (1 × 1LOCK-4MULTI)');

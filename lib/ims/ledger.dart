@@ -67,7 +67,8 @@ LedgerRow movedRow(String id, Map<String, dynamic> m, DateTime? at) {
       orderId: orderId,
       account: '${m['account'] ?? ''}',
       category: category,
-      by: '${m['by'] ?? ''}',
+      // The app takes order stock by itself, whoever had it open.
+      by: source == 'Order' ? 'System' : '${m['by'] ?? ''}',
       at: at);
 }
 
