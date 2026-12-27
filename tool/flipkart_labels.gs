@@ -501,24 +501,22 @@ function fkStockAccount_(account, token, started) {
   try {
     const set = azStockSetting_(account);
     if (!set) return;
-    const first = azQuery_('settings').filter(function (d) { return d._id === 'priority'; })[0];
+    const first = azSettingsAll_().filter(function (d) { return d._id === 'priority'; })[0];
     const stamp = [JSON.stringify(first || {}), set.skus || '', azNewest_('stockMoves', 'at'),
       azNewest_('orders', 'createdAt')].join('|');
     if (cache.get(stampKey) === stamp) return;
     const wanted = String(set.skus || '').split(/[\n,]+/).map(function (x) {
       return x.trim().toLowerCase();
     }).filter(String);
+    const data = azStockData_(stamp.split('|').slice(-2).join('|'));
     const links = {}, mine = [];
-    azQuery_('listingMap').forEach(function (l) {
+    data.links.forEach(function (l) {
       if (!l.master || !l.sku) return;
       links[(l.account + '|' + l.sku).toLowerCase()] = l.master;
       if (l.account === account &&
           (!wanted.length || wanted.indexOf(String(l.sku).toLowerCase()) >= 0)) mine.push(l);
     });
-    const sellable = azSellable_(azQuery_('masterSkus'),
-      azQuery_('kitJobs', ['status', 'EQUAL', 'Open']),
-      azQuery_('orders', ['createdAt', 'GREATER_THAN', new Date(Date.now() - 30 * 864e5)]),
-      links);
+    const sellable = azSellable_(data.masters, data.jobs, data.orders, links);
     let updated = 0, noStock = 0, skipped = 0, failed = 0, why = '', done = true;
     for (let i = 0; i < mine.length; i += 10) {
       if (Date.now() - started > 5 * 60000) { done = false; break; }
@@ -566,7 +564,7 @@ function fkStockAccount_(account, token, started) {
     if (skipped) note += ', ' + skipped + ' skipped (FBF, many locations or not found)';
     if (failed) note += ', ' + failed + ' failed (' + why + ')';
     azStockNote_(account, note);
-    if (done && !failed) cache.put(stampKey, stamp, 3600);
+    if (done) cache.put(stampKey, stamp, failed ? 900 : 3600); // a refused SKU waits too
   } catch (e) {
     console.error(account + ' stock: ' + e.message);
     azStockNote_(account, 'Stock update failed: ' + e.message);

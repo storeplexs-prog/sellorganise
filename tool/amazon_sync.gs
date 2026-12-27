@@ -256,10 +256,38 @@ function azQuery_(collection, where) {
     });
 }
 
+// The free database allows 50,000 reads a day, and the app asks for a sync
+// every 30 seconds: what a run has read once is not read again.
+let azSettings_ = null;
+const azMemo_ = {};
+
+/** The settings, kept for a minute between runs. */
+function azSettingsAll_() {
+  if (azSettings_) return azSettings_;
+  const cache = CacheService.getScriptCache();
+  const kept = cache.get('settingsAll');
+  if (kept) return (azSettings_ = JSON.parse(kept));
+  azSettings_ = azQuery_('settings');
+  try { cache.put('settingsAll', JSON.stringify(azSettings_), 60); } catch (e) { /* too big */ }
+  return azSettings_;
+}
+
+/** What the stock sum needs, read once for all accounts until something moves. */
+function azStockData_(stamp) {
+  if (azMemo_.stamp !== stamp) {
+    azMemo_.stamp = stamp;
+    azMemo_.links = azQuery_('listingMap');
+    azMemo_.masters = azQuery_('masterSkus');
+    azMemo_.jobs = azQuery_('kitJobs', ['status', 'EQUAL', 'Open']);
+    azMemo_.orders = azQuery_('orders', ['createdAt', 'GREATER_THAN', new Date(Date.now() - 30 * 864e5)]);
+  }
+  return azMemo_;
+}
+
 /** The switch for one account, or null when it is off. */
 function azStockSetting_(account) {
   const id = 'amazonStock_' + account.replace(/\//g, '-');
-  const found = azQuery_('settings').filter(function (d) { return d._id === id; })[0];
+  const found = azSettingsAll_().filter(function (d) { return d._id === id; })[0];
   return found && found.on === true ? found : null;
 }
 
@@ -408,23 +436,21 @@ function azStockAccount_(c, started) {
   try {
     const set = azStockSetting_(c.account);
     if (!set) return;
-    const first = azQuery_('settings').filter(function (d) { return d._id === 'priority'; })[0];
+    const first = azSettingsAll_().filter(function (d) { return d._id === 'priority'; })[0];
     const stamp = [JSON.stringify(first || {}), set.skus || '', azNewest_('stockMoves', 'at'), azNewest_('orders', 'createdAt')].join('|');
     if (cache.get('azStamp' + c.key) === stamp) return;
     const wanted = String(set.skus || '').split(/[\n,]+/).map(function (x) {
       return x.trim().toLowerCase();
     }).filter(String);
+    const data = azStockData_(stamp.split('|').slice(-2).join('|'));
     const links = {}, mine = [];
-    azQuery_('listingMap').forEach(function (l) {
+    data.links.forEach(function (l) {
       if (!l.master || !l.sku) return;
       links[(l.account + '|' + l.sku).toLowerCase()] = l.master;
       if (l.account === c.account &&
           (!wanted.length || wanted.indexOf(String(l.sku).toLowerCase()) >= 0)) mine.push(l);
     });
-    const sellable = azSellable_(azQuery_('masterSkus'),
-      azQuery_('kitJobs', ['status', 'EQUAL', 'Open']),
-      azQuery_('orders', ['createdAt', 'GREATER_THAN', new Date(Date.now() - 30 * 864e5)]),
-      links);
+    const sellable = azSellable_(data.masters, data.jobs, data.orders, links);
     const token = azToken_(c);
     let updated = 0, noStock = 0, fba = 0, failed = 0, why = '', done = true;
     for (let i = 0; i < mine.length; i++) {
@@ -453,7 +479,8 @@ function azStockAccount_(c, started) {
     if (fba) note += ', ' + fba + ' FBA skipped';
     if (failed) note += ', ' + failed + ' failed (' + why + ')';
     azStockNote_(c.account, note);
-    if (done && !failed) cache.put('azStamp' + c.key, stamp, 3600);
+    // A refused SKU is tried again later, not on every run.
+    if (done) cache.put('azStamp' + c.key, stamp, failed ? 900 : 3600);
   } catch (e) {
     console.error(c.account + ' stock: ' + e.message);
     azStockNote_(c.account, 'Stock update failed: ' + e.message);

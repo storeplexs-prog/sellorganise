@@ -122,7 +122,7 @@ let chanSettings_ = null;
 function chanOn_(account, key) {
   if (!chanSettings_) {
     chanSettings_ = {};
-    azQuery_('settings').forEach(function (d) { chanSettings_[d._id] = d; });
+    azSettingsAll_().forEach(function (d) { chanSettings_[d._id] = d; });
   }
   const set = chanSettings_['channel_' + account.replace(/\//g, '-')];
   return !set || set[key] !== false;
