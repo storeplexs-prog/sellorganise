@@ -65,7 +65,7 @@ class SettingsScreen extends StatelessWidget {
               child: ListTile(
                 leading: const Icon(Icons.person_outline),
                 title: Text(user?.email ?? 'Signed in'),
-                subtitle: Text(me?.isOwner == true ? 'Owner' : (me?.role ?? '')),
+                subtitle: Text(me?.isOwner == true ? 'Company admin' : (me?.role ?? '')),
                 trailing: TextButton(
                   onPressed: () async {
                     await FirebaseAuth.instance.signOut();

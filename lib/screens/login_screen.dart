@@ -129,7 +129,7 @@ class _LoginScreenState extends State<LoginScreen> {
               : const Text('Sign in'),
         ),
         const SizedBox(height: 14),
-        const Text('No login yet? Ask the owner to add you.',
+        const Text('No login yet? Ask your company admin to add you.',
             textAlign: TextAlign.center,
             style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
         if (_msg != null)

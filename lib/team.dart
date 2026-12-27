@@ -66,7 +66,7 @@ Future<Me?> loadMe() async {
   if (!snap.exists && email == ownerEmail) {
     await ref.set({
       'email': email,
-      'name': 'Owner',
+      'name': 'Admin',
       'role': 'Admin',
       'active': true,
       'createdAt': FieldValue.serverTimestamp(),

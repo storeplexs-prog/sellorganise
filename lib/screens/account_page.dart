@@ -139,7 +139,7 @@ class _ProfileState extends State<_Profile> {
           decoration: const InputDecoration(labelText: 'Email')),
       const SizedBox(height: 12),
       TextFormField(
-          initialValue: me?.isOwner == true ? 'Owner' : (me?.role ?? ''),
+          initialValue: me?.isOwner == true ? 'Company admin' : (me?.role ?? ''),
           readOnly: true,
           decoration: const InputDecoration(labelText: 'Role')),
       const ListTile(

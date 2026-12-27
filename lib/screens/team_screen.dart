@@ -136,7 +136,7 @@ class _MemberTile extends StatelessWidget {
                         style: const TextStyle(fontWeight: FontWeight.w700)),
                   ),
                   const SizedBox(width: 8),
-                  Pill(isOwner ? 'Owner' : role,
+                  Pill(isOwner ? 'Company admin' : role,
                       role == 'Admin' || isOwner ? AppColors.violet : AppColors.blue),
                   if (isSelf) ...[
                     const SizedBox(width: 6),
