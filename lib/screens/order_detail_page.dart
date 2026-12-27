@@ -367,6 +367,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           s(o['picklist']).isEmpty ? 'Not made yet' : s(o['picklist'])),
       ('Manifest ID',
           s(o['manifest']).isEmpty ? 'Not made yet' : s(o['manifest'])),
+      (
+        'Pack verification',
+        o['verified'] == true
+            ? 'Correct item packed ${stepTime(o['verifiedAt'])}'.trim()
+            : 'Not verified'
+      ),
       // Only returned orders have these.
       if (s(o['retType']).isNotEmpty || s(o['received']).isNotEmpty) ...[
         ('Return type', s(o['retType'])),

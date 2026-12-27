@@ -4,11 +4,12 @@ import '../bulk.dart';
 import '../data.dart';
 import '../ims/files.dart';
 import '../ims/logic.dart';
+import '../popup.dart';
 import '../ui.dart';
 import '../widgets.dart';
 
-/// Scan an order ID to pack it. With [verify], each SKU is scanned too, so a
-/// wrong item cannot be packed.
+/// Scan an order ID to pack it. With [verify], the barcode of every unit is
+/// scanned too, so a wrong item cannot be sent.
 class ScanPage extends StatefulWidget {
   const ScanPage({super.key, required this.verify});
   final bool verify;
@@ -21,7 +22,10 @@ class _ScanPageState extends State<ScanPage> {
   final _code = TextEditingController();
   final _focus = FocusNode();
   List<Doc> _order = const [];
-  final _checked = <String>{};
+  /// Units of each order line already scanned.
+  final _scanned = <String, int>{};
+  Map<String, Msku> _masters = const {};
+  Map<String, String> _links = const {};
   final _log = <(bool, String)>[];
   String _portal = '';
   int _verified = 0, _mismatch = 0;
@@ -34,22 +38,52 @@ class _ScanPageState extends State<ScanPage> {
     super.dispose();
   }
 
-  void _say(bool ok, String text) => setState(() => _log.insert(0, (ok, text)));
+  void _say(bool ok, String text) {
+    setState(() => _log.insert(0, (ok, text)));
+    if (widget.verify) showPopup(context, text, wrong: !ok);
+  }
+
+  Future<void> _readMasters() async {
+    final masters = await col('masterSkus').get();
+    final links = await col('listingMap').get();
+    _masters = {
+      for (final d in masters.docs) d.id: Msku.fromMap(d.id, d.data())
+    };
+    _links = {
+      for (final d in links.docs)
+        if (s(d.data()['master']).isNotEmpty)
+          '${s(d.data()['account'])}|${s(d.data()['sku'])}'.toLowerCase():
+              s(d.data()['master'])
+    };
+  }
+
+  /// The master SKU of an order line, null when it is not linked.
+  Msku? _master(Doc d) {
+    final sku = s(d.data()['sku']).trim();
+    final code = _links['${s(d.data()['account'])}|$sku'.toLowerCase()] ??
+        findCode(sku, _masters.keys);
+    return code == null ? null : _masters[code];
+  }
+
+  int _need(Doc d) => n(d.data()['qty']) <= 0 ? 1 : n(d.data()['qty']).toInt();
 
   Future<void> _pack(List<Doc> docs) async {
     final id = s(docs.first.data()['orderId']);
-    await writeMany(docs.map((d) => d.reference),
-        {'status': 'Ready to ship', if (widget.verify) 'verified': true});
+    await writeMany(docs.map((d) => d.reference), {
+      'status': 'Ready to ship',
+      if (widget.verify) 'verified': true,
+      if (widget.verify) 'verifiedAt': DateTime.now().millisecondsSinceEpoch,
+    });
     if (!mounted) return;
     setState(() {
       _order = const [];
-      _checked.clear();
+      _scanned.clear();
       if (widget.verify) {
         _verified++;
         _units += docs.fold<num>(0, (a, d) => a + n(d.data()['qty']));
       }
     });
-    _say(true, 'Packed $id');
+    _say(true, widget.verify ? 'Pack verified: $id' : 'Packed $id');
   }
 
   Future<void> _scan(String raw) async {
@@ -58,18 +92,23 @@ class _ScanPageState extends State<ScanPage> {
     _focus.requestFocus();
     if (code.isEmpty) return;
     if (_order.isNotEmpty) {
+      final key = normKey(code);
       final hit = [
         for (final d in _order)
-          if (!_checked.contains(d.id) &&
-              normKey(s(d.data()['sku'])) == normKey(code))
+          if ((_scanned[d.id] ?? 0) < _need(d) &&
+              (normKey(_master(d)?.code ?? '') == key ||
+                  normKey(s(d.data()['sku'])) == key))
             d
       ];
       if (hit.isEmpty) {
         _mismatch++;
         return _say(false, 'Wrong item: $code');
       }
-      setState(() => _checked.add(hit.first.id));
-      if (_checked.length == _order.length) await _pack(_order);
+      final d = hit.first;
+      setState(() => _scanned[d.id] = (_scanned[d.id] ?? 0) + 1);
+      if (_order.every((x) => (_scanned[x.id] ?? 0) >= _need(x))) {
+        await _pack(_order);
+      }
       return;
     }
     var found =
@@ -90,7 +129,11 @@ class _ScanPageState extends State<ScanPage> {
     }
     final waiting = [
       for (final d in found.docs)
-        if (s(d.data()['status']) == 'Pending' &&
+        if ((s(d.data()['status']) == 'Pending' ||
+                // Already packed on the panel, not yet checked here.
+                (widget.verify &&
+                    s(d.data()['status']) == 'Ready to ship' &&
+                    d.data()['verified'] != true)) &&
             (_portal.isEmpty || s(d.data()['account']).startsWith(_portal)))
           d
     ];
@@ -99,9 +142,11 @@ class _ScanPageState extends State<ScanPage> {
       return _say(false, 'No order waiting to be packed with ID $code');
     }
     if (!widget.verify) return _pack(waiting);
+    await _readMasters();
+    if (!mounted) return;
     setState(() {
       _order = waiting;
-      _checked.clear();
+      _scanned.clear();
     });
   }
 
@@ -141,8 +186,8 @@ class _ScanPageState extends State<ScanPage> {
           decoration: InputDecoration(
               prefixIcon: const Icon(Icons.qr_code_scanner),
               hintText: _order.isEmpty
-                  ? 'Scan or type the order ID, then press Enter'
-                  : 'Now scan each SKU'),
+                  ? 'Scan or type the tracking ID or order ID, then press Enter'
+                  : 'Now scan the master SKU barcode of each unit'),
         ),
         if (_order.isNotEmpty)
           AppCard(
@@ -150,22 +195,26 @@ class _ScanPageState extends State<ScanPage> {
             trailing: TextButton(
                 onPressed: () => setState(() {
                       _order = const [];
-                      _checked.clear();
+                      _scanned.clear();
                     }),
                 child: const Text('Cancel')),
             child: Column(children: [
               for (final d in _order)
                 ListTile(
                   leading: Icon(
-                      _checked.contains(d.id)
+                      (_scanned[d.id] ?? 0) >= _need(d)
                           ? Icons.check_circle
                           : Icons.radio_button_unchecked,
-                      color: _checked.contains(d.id)
+                      color: (_scanned[d.id] ?? 0) >= _need(d)
                           ? AppColors.green
                           : AppColors.muted),
-                  title: Text(s(d.data()['sku'])),
-                  trailing:
-                      Text('× ${n(d.data()['qty']).toStringAsFixed(0)}'),
+                  title: Text(_master(d)?.code ?? s(d.data()['sku']),
+                      style: const TextStyle(fontWeight: FontWeight.w800)),
+                  subtitle: Text([
+                    if (_master(d) != null) _master(d)!.contents,
+                    'Channel SKU: ${s(d.data()['sku'])}',
+                  ].where((x) => x.isNotEmpty).join('\n')),
+                  trailing: Text('${_scanned[d.id] ?? 0} of ${_need(d)}'),
                 ),
             ]),
           ),
