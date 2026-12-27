@@ -8,6 +8,7 @@ import '../bulk.dart';
 import '../data.dart';
 import '../ims/files.dart';
 import '../ims/logic.dart';
+import '../ims/ship_filters.dart';
 import '../label_docs.dart';
 import '../otp.dart' show mailService;
 import '../ui.dart';
@@ -21,6 +22,7 @@ import 'order_detail_page.dart';
 import 'pick_settings.dart';
 import 'putaway_page.dart';
 import 'return_otc.dart';
+import 'shipment_filters.dart';
 import 'so_table.dart';
 import '../listing_photo.dart';
 
@@ -87,6 +89,8 @@ class ProcessScreen extends StatefulWidget {
 class _ProcessScreenState extends State<ProcessScreen> {
   final _filters = <String, String>{};
   final _picked = <String>{};
+  /// What is set in the "More filters" panel.
+  final _more = <String, Object?>{};
   Map<String, Msku> _masters = const {};
   Map<String, String> _links = const {};
   int _sync = 0;
@@ -191,55 +195,18 @@ class _ProcessScreenState extends State<ProcessScreen> {
         'Reason': _problem,
       };
 
-  Future<void> _moreFilters(Map<String, List<String>> options) async {
-    await showDialog<void>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, set) => AlertDialog(
-          title: const Text('More filters'),
-          content: SizedBox(
-            width: 640,
-            child: SingleChildScrollView(
-              child: Wrap(spacing: 12, runSpacing: 12, children: [
-                for (final e in options.entries)
-                  if (e.key != 'SKU' && e.key != 'Reason')
-                    SizedBox(
-                      width: 200,
-                      child: DropdownButtonFormField<String>(
-                        key: ValueKey('${e.key}${_filters[e.key]}'),
-                        value: _filters[e.key] ?? '',
-                        isExpanded: true,
-                        decoration: InputDecoration(labelText: e.key),
-                        items: [
-                          const DropdownMenuItem(value: '', child: Text('All')),
-                          for (final v in {
-                            ...e.value,
-                            if (_filters[e.key] != null) _filters[e.key]!
-                          })
-                            DropdownMenuItem(
-                                value: v,
-                                child:
-                                    Text(v, overflow: TextOverflow.ellipsis)),
-                        ],
-                        onChanged: (v) => set(() => v == null || v.isEmpty
-                            ? _filters.remove(e.key)
-                            : _filters[e.key] = v),
-                      ),
-                    ),
-              ]),
-            ),
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => set(_filters.clear),
-                child: const Text('Clear all')),
-            FilledButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Apply filters')),
-          ],
-        ),
-      ),
-    );
+  Future<void> _moreFilters(List<Map<String, dynamic>> here,
+      Map<String, String Function(Map<String, dynamic>)> values) async {
+    final counts = <String, Map<String, int>>{};
+    for (final name in multiFilters) {
+      final ids = <String, Set<String>>{};
+      for (final o in here) {
+        final v = values[name]!(o);
+        if (v.isNotEmpty) (ids[v] ??= {}).add(s(o['orderId']));
+      }
+      counts[name] = {for (final e in ids.entries) e.key: e.value.length};
+    }
+    await showShipFilters(context, _more, counts, onClear: _filters.clear);
     if (mounted) setState(_picked.clear);
   }
 
@@ -606,8 +573,18 @@ class _ProcessScreenState extends State<ProcessScreen> {
     final stage = shipmentTabs[index];
     final multi = multiOrders(docs.map((d) => d.data()));
     final values = _values(multi, now);
-    bool passes(Map<String, dynamic> o) => _filters.entries
-        .every((e) => values[e.key]!(o) == e.value);
+    final pieces = <String, num>{};
+    for (final o in oncePerLine(docs.map((d) => d.data()))) {
+      pieces[s(o['orderId'])] =
+          (pieces[s(o['orderId'])] ?? 0) + (n(o['qty']) <= 0 ? 1 : n(o['qty']));
+    }
+    bool passes(Map<String, dynamic> o) =>
+        _filters.entries.every((e) => values[e.key]!(o) == e.value) &&
+        passesShipFilters(_more,
+            value: (k) => values[k]?.call(o) ?? '',
+            qty: pieces[s(o['orderId'])] ?? 1,
+            shipBy: s(o['shipByAt'] ?? o['shipBy']),
+            now: now);
     final mine = [
       for (final d in docs)
         if (passes(d.data())) d
@@ -650,11 +627,11 @@ class _ProcessScreenState extends State<ProcessScreen> {
                     Text('$count Orders',
                         style: const TextStyle(color: AppColors.muted)),
                     OutlinedButton.icon(
-                        onPressed: () => _moreFilters(options),
+                        onPressed: () => _moreFilters(here, values),
                         icon: const Icon(Icons.filter_alt_outlined, size: 18),
-                        label: Text(_filters.isEmpty
+                        label: Text(_filters.length + _more.length == 0
                             ? 'More filters'
-                            : 'More filters (${_filters.length})')),
+                            : 'More filters (${_filters.length + _more.length})')),
                   ]),
               Wrap(
                   spacing: 8,
