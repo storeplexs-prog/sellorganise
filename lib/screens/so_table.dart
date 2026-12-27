@@ -143,6 +143,180 @@ class _SoTableState<T> extends State<SoTable<T>> {
     );
   }
 
+  void _csv(List<T> all) {
+    final cols = [
+      for (final c in widget.columns)
+        if (c.text != null) c
+    ];
+    final picked = [
+      for (final r in all)
+        if (widget.picked.contains(widget.keyOf(r))) r
+    ];
+    giveFile(
+        context,
+        '${widget.csvName}-${today()}.csv',
+        utf8.encode(csvText([
+          [for (final c in cols) c.title],
+          for (final r in picked.isEmpty ? all : picked)
+            [for (final c in cols) c.text!(r)],
+        ])));
+  }
+
+  void _tickAll(List<T> all, int ticked) {
+    final ids = all.map(widget.keyOf);
+    ticked == all.length
+        ? widget.picked.removeAll(ids.toList())
+        : widget.picked.addAll(ids);
+    widget.onChanged();
+  }
+
+  /// The phone's view: select, sort and filter on top, then cards.
+  Widget _cards(
+      List<T> all, List<T> shown, int page, int pages, int ticked) {
+    final sortable = [
+      for (final (i, c) in widget.columns.indexed)
+        if (c.sort != null) (i, c)
+    ];
+    return Column(children: [
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: Row(children: [
+          Checkbox(
+              tristate: true,
+              value: ticked == 0
+                  ? false
+                  : ticked == all.length
+                      ? true
+                      : null,
+              onChanged: (_) => _tickAll(all, ticked)),
+          Text(ticked > 0 ? '$ticked selected' : '${all.length} records',
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(width: 8),
+          if (sortable.isNotEmpty)
+            PopupMenuButton<int>(
+              tooltip: 'Sort',
+              icon: const Icon(Icons.swap_vert, color: AppColors.primary),
+              onSelected: (i) => setState(() {
+                _down = _by == i && !_down;
+                _by = i;
+              }),
+              itemBuilder: (_) => [
+                for (final (i, c) in sortable)
+                  PopupMenuItem(value: i, child: Text(c.title)),
+              ],
+            ),
+          for (final c in widget.columns)
+            if (c.filter != null)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: PopupMenuButton<String>(
+                  tooltip: 'Filter ${c.title}',
+                  onSelected: (v) {
+                    v.isEmpty
+                        ? widget.filters.remove(c.filter)
+                        : widget.filters[c.filter!] = v;
+                    _page = 0;
+                    widget.picked.clear();
+                    widget.onChanged();
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(value: '', child: Text('Select all')),
+                    for (final v
+                        in widget.filterOptions[c.filter] ?? const [])
+                      PopupMenuItem(value: v, child: Text(v)),
+                  ],
+                  child: Chip(
+                    label: Text(widget.filters[c.filter] ?? c.title),
+                    backgroundColor: widget.filters[c.filter] == null
+                        ? Colors.white
+                        : AppColors.mint,
+                  ),
+                ),
+              ),
+          IconButton(
+              tooltip: 'Download CSV',
+              onPressed: all.isEmpty ? null : () => _csv(all),
+              icon: const Icon(Icons.download)),
+        ]),
+      ),
+      Expanded(
+        child: shown.isEmpty
+            ? const Center(
+                child: Text('No records.',
+                    style: TextStyle(color: AppColors.muted)))
+            : ListView.builder(
+                padding: const EdgeInsets.fromLTRB(10, 2, 10, 90),
+                itemCount: shown.length,
+                itemBuilder: (context, i) => _card(shown[i])),
+      ),
+      if (pages > 1)
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          IconButton(
+              tooltip: 'Previous page',
+              onPressed:
+                  page == 0 ? null : () => setState(() => _page = page - 1),
+              icon: const Icon(Icons.chevron_left)),
+          Text('${page + 1} / $pages'),
+          IconButton(
+              tooltip: 'Next page',
+              onPressed: page >= pages - 1
+                  ? null
+                  : () => setState(() => _page = page + 1),
+              icon: const Icon(Icons.chevron_right)),
+        ]),
+    ]);
+  }
+
+  Widget _card(T row) {
+    final id = widget.keyOf(row);
+    final on = widget.picked.contains(id);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      color: on ? AppColors.mint : Colors.white,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: widget.onTap == null ? null : () => widget.onTap!(row),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 12, 10),
+          child:
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Checkbox(
+                value: on,
+                onChanged: (v) {
+                  v == true
+                      ? widget.picked.add(id)
+                      : widget.picked.remove(id);
+                  widget.onChanged();
+                }),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final c in widget.columns)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 5),
+                        child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SizedBox(
+                                width: 92,
+                                child: Text(c.title,
+                                    style: const TextStyle(
+                                        fontSize: 11.5,
+                                        color: AppColors.muted)),
+                              ),
+                              Expanded(child: c.cell(row)),
+                            ]),
+                      ),
+                  ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final all = _sorted;
@@ -184,6 +358,11 @@ class _SoTableState<T> extends State<SoTable<T>> {
           ]),
         ),
       );
+    }
+
+    // A phone cannot show a wide table: one card for each row instead.
+    if (MediaQuery.sizeOf(context).width < 700) {
+      return _cards(all, shown, page, pages, ticked);
     }
 
     return Container(
