@@ -15,6 +15,10 @@ function fkAction_(props, req) {
     if (req.action === 'api_fk_otc_start') return fkOtcStart_(token);
     if (req.action === 'api_fk_otc_pickup') return fkOtcPickup_(token);
     if (req.action === 'api_fk_otc_tasks') return fkOtcTasks_(token);
+    if (req.action === 'api_fk_listings') return fkListings_(token);
+    if (req.action === 'api_fk_price') return fkPrice_(token, String(req.sku || '').trim(), req.mrp, req.price);
+    if (req.action === 'api_fk_manifest') return fkManifest_(token, req);
+    if (req.action === 'api_fk_cancel') return fkCancel_(token, (req.orderIds || []).map(String), String(req.reason || ''));
     if (req.action === 'api_fk_otc_end') return fkOtcEnd_(token, String(req.feId || ''), String(req.taskId || ''));
     let orders = [];
     if (!ids.length && req.orderIds) { // the app asks by order ID
@@ -113,7 +117,7 @@ function fkOtcPickup_(token) {
   Object.keys(places).slice(0, 5).forEach(function (loc) {
     try {
       fkVendors_(fkCall_(token, FK_HOST + '/sellers/v3/shipments/handover/counts?locationId=' +
-        encodeURIComponent(loc)), list);
+        encodeURIComponent(loc)), list, loc);
     } catch (e) {
       if (!/OTC_UNAVAILABLE|OTC_NOT_GENERATED/.test(e.message)) errors.push(e.message);
     }
@@ -123,15 +127,123 @@ function fkOtcPickup_(token) {
 }
 
 /** Flipkart's courier entries, wherever they sit in the answer. */
-function fkVendors_(x, list) {
+function fkVendors_(x, list, loc) {
   if (!x || typeof x !== 'object') return;
   if (x.vendorGroupCode) {
     const code = String((x.otc && x.otc.code) || '');
     const count = Number(x.count) || 0;
-    if (code || count) list.push({ name: String(x.vendorGroupCode), otc: code, count: count });
+    const when = x.pickUpDate || {};
+    if (code || count) {
+      list.push({ name: String(x.vendorGroupCode), otc: code, count: count, locationId: String(loc || ''),
+        isMps: !!x.isMps, after: String(when.after || ''), before: String(when.before || '') });
+    }
     return;
   }
-  Object.keys(x).forEach(function (k) { fkVendors_(x[k], list); });
+  Object.keys(x).forEach(function (k) { fkVendors_(x[k], list, loc); });
+}
+
+/** Flipkart's manifest PDF for one courier's parcels. */
+function fkManifest_(token, req) {
+  const params = { vendorGroupCode: String(req.vendor || ''), is_mps: !!req.isMps };
+  if (req.locationId) params.locationId = String(req.locationId);
+  if (req.isMps) params.pickupDate = { after: req.after, before: req.before };
+  const r = UrlFetchApp.fetch(FK_HOST + '/sellers/v3/shipments/manifest', {
+    method: 'post', contentType: 'application/json', payload: JSON.stringify({ params: params }),
+    headers: { Authorization: 'Bearer ' + token, Accept: 'application/pdf' },
+    muteHttpExceptions: true,
+  });
+  if (r.getResponseCode() !== 200) {
+    return { ok: false, error: 'Flipkart ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 300) };
+  }
+  return { ok: true, pdf: Utilities.base64Encode(r.getContent()) };
+}
+
+/* ---------- Listings and price ---------- */
+
+const FK_STATES = ['ACTIVE', 'INACTIVE', 'READY_FOR_ACTIVATION'];
+
+/** Listings of one state, 20 at a time. */
+function fkSearch_(token, state, text, batch) {
+  const body = { internalState: state, batchNo: batch };
+  if (text) body.searchText = text;
+  return fkCall_(token, FK_HOST + '/sellers/listings/v3/product/search', body);
+}
+
+/** Every SKU of the account, with its title. */
+function fkListings_(token) {
+  const list = [], errors = [], started = Date.now();
+  FK_STATES.forEach(function (state) {
+    try {
+      let seen = 0;
+      for (let batch = 0; batch < 100 && Date.now() - started < 60000; batch++) {
+        const res = fkSearch_(token, state, '', batch);
+        const rows = res.listingData || [];
+        rows.forEach(function (x) {
+          if (x.sku) list.push({ sku: String(x.sku), title: String(x.product_name || '') });
+        });
+        seen += rows.length;
+        if (!rows.length || seen >= Number(res.totalListingsCount || 0)) break;
+      }
+    } catch (e) {
+      errors.push(e.message);
+    }
+  });
+  if (!list.length && errors.length) return { ok: false, error: errors[0] };
+  return { ok: true, list: list };
+}
+
+/** The listing with exactly this SKU. */
+function fkListing_(token, sku) {
+  for (let i = 0; i < FK_STATES.length; i++) {
+    const hit = (fkSearch_(token, FK_STATES[i], sku, 0).listingData || []).filter(function (x) {
+      return String(x.sku).toLowerCase() === sku.toLowerCase();
+    })[0];
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** Shows the price of one SKU; with mrp and price it changes it. */
+function fkPrice_(token, sku, mrp, price) {
+  if (!sku) return { ok: false, error: 'Type the SKU.' };
+  const x = fkListing_(token, sku);
+  if (!x) return { ok: false, error: 'Flipkart has no listing with SKU ' + sku + '.' };
+  const d = x.product_description || {};
+  const now = { ok: true, sku: String(x.sku), title: String(x.product_name || ''),
+    mrp: Number(d.mrp) || 0, price: Number(d.ssp) || 0 };
+  if (mrp === undefined || price === undefined) return now;
+  const m = Number(mrp), p = Number(price);
+  if (!(m > 0 && p > 0 && p <= m && m % 1 === 0 && p % 1 === 0)) {
+    return { ok: false, error: 'Use whole rupees, with the price not above the MRP.' };
+  }
+  const body = {};
+  body[now.sku] = { product_id: String(x.productId), price: { mrp: m, selling_price: p, currency: 'INR' } };
+  const res = (fkCall_(token, FK_HOST + '/sellers/listings/v3/update/price', body) || {})[now.sku] || {};
+  if (String(res.status).toLowerCase() === 'failure' || !res.status) {
+    return { ok: false, error: 'Flipkart refused: ' + JSON.stringify(res.errors || res.attribute_errors || res).slice(0, 300) };
+  }
+  return { ok: true, sku: now.sku, title: now.title, mrp: m, price: p, changed: true };
+}
+
+/** Seller cancellation of the open items of these orders. */
+function fkCancel_(token, orderIds, reason) {
+  if (['cannot_procure_item', 'not_enough_inventory'].indexOf(reason) < 0) {
+    return { ok: false, error: 'Choose a reason.' };
+  }
+  const shipments = [];
+  fkOpen_(token, ['APPROVED', 'PACKED', 'READY_TO_DISPATCH']).forEach(function (sh) {
+    const groups = (sh.orderItems || []).filter(function (it) {
+      return orderIds.indexOf(String(it.orderId)) >= 0 && it.cancellationGroupId;
+    }).map(function (it) { return String(it.cancellationGroupId); });
+    if (groups.length) {
+      shipments.push({ shipmentId: String(sh.shipmentId), locationId: String(sh.locationId),
+        cancellationGroupIds: groups, reason: reason });
+    }
+  });
+  if (!shipments.length) return { ok: false, error: 'Flipkart has no open shipment for this order.' };
+  const r = fkResults_(fkCall_(token, FK_HOST + '/sellers/v3/shipments/cancel', { shipments: shipments }));
+  if (!r.done.length) return { ok: false, error: r.failed[0] || 'Flipkart did not cancel it.' };
+  return { ok: true, done: r.done, failed: r.failed };
 }
 
 /** Delivery executives who are at your place now. */

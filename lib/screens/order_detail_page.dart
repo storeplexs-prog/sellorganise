@@ -12,6 +12,7 @@ import '../otp.dart' show mailService;
 import '../photo.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'flipkart_actions.dart';
 import 'ops_board.dart' show stageOf;
 
 /// Everything about one order: its details, label and invoice.
@@ -426,6 +427,13 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
               onPressed: () => get('invoice', DocKind.invoice),
               icon: const Icon(Icons.description_outlined, size: 18),
               label: const Text('Invoice')),
+          if (s(o['account']).startsWith('Flipkart') &&
+              const {'Pending', 'Ready to ship'}.contains(s(o['status'])))
+            TextButton(
+                onPressed: () =>
+                    cancelOnFlipkart(context, s(o['account']), id),
+                style: TextButton.styleFrom(foregroundColor: Colors.red),
+                child: const Text('Cancel on Flipkart')),
         ]),
         if (l != null)
           Padding(

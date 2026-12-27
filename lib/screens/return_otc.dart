@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../data.dart';
+import '../label_docs.dart' show savePdf;
 import '../otp.dart' show mailService;
 import '../ui.dart';
 
@@ -114,6 +117,31 @@ class _OtcDialogState extends State<_OtcDialog> {
     }
   }
 
+  Future<void> _manifest(String account, Map fe) async {
+    setState(() => _busy = true);
+    try {
+      final r = await mailService({
+        'action': 'api_fk_manifest',
+        'account': account,
+        'vendor': fe['name'],
+        'locationId': fe['locationId'],
+        'isMps': fe['isMps'],
+        'after': fe['after'],
+        'before': fe['before'],
+      });
+      if (r['ok'] != true) throw '${r['error']}';
+      if (mounted) {
+        await savePdf(
+            context,
+            'manifest-${fe['name']}-${DateTime.now().millisecondsSinceEpoch}.pdf',
+            base64Decode('${r['pdf']}'));
+      }
+    } catch (e) {
+      _notes.add('$e');
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
   String _until(dynamic ms) {
     if (n(ms) <= 0) return '';
     final d = DateTime.fromMillisecondsSinceEpoch(n(ms).toInt());
@@ -134,6 +162,7 @@ class _OtcDialogState extends State<_OtcDialog> {
               if (_busy) const LinearProgressIndicator(),
               for (final e in _rows.entries)
                 for (final fe in e.value)
+                  ...[
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(widget.pickup
@@ -159,6 +188,16 @@ class _OtcDialogState extends State<_OtcDialog> {
                                 fontWeight: FontWeight.w800,
                                 color: AppColors.primary)),
                   ),
+                  if (widget.pickup)
+                    Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                            onPressed:
+                                _busy ? null : () => _manifest(e.key, fe),
+                            icon: const Icon(Icons.receipt_long_outlined,
+                                size: 18),
+                            label: const Text('Manifest PDF'))),
+                  ],
               for (final t in _notes)
                 Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6),

@@ -15,7 +15,7 @@ Map<String, String> newSkus(
 }
 
 /// Adds the account's missing channel SKUs: from the SKUs seen in its orders
-/// and, for Amazon, from the live listings. Returns a line to show.
+/// and, for Amazon and Flipkart, from the live listings. Returns a line to show.
 Future<String> syncListings(String account) async {
   final found = <String, String>{};
   final orders =
@@ -27,15 +27,20 @@ Future<String> syncListings(String account) async {
     if (sku.isNotEmpty && (found[sku] ?? '').isEmpty) found[sku] = title;
   }
   var note = 'taken from the SKUs in your orders';
-  if (account.startsWith('Amazon')) {
-    final r = await mailService({'action': 'api_listings', 'account': account});
+  final amazon = account.startsWith('Amazon');
+  if (amazon || account.startsWith('Flipkart')) {
+    final r = await mailService({
+      'action': amazon ? 'api_listings' : 'api_fk_listings',
+      'account': account
+    });
     if (r['ok'] == true) {
       for (final l in r['list'] as List) {
         found['${l['sku']}'] = '${l['title']}';
       }
-      note = 'taken from your Amazon listings';
+      note = 'taken from your ${amazon ? 'Amazon' : 'Flipkart'} listings';
     } else {
-      note = 'from orders only. Amazon said: ${r['error']}';
+      note = 'from orders only. ${amazon ? 'Amazon' : 'Flipkart'} said: '
+          '${r['error']}';
     }
   }
   final map =

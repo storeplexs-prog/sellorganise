@@ -8,6 +8,7 @@ import '../otp.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'channel_options.dart';
+import 'flipkart_actions.dart';
 import 'flipkart_labels.dart';
 
 class _Portal {
@@ -244,6 +245,11 @@ class _ApiScreenState extends State<ApiScreen> {
                     context,
                     MaterialPageRoute<void>(
                         builder: (_) => const FlipkartLabelsPage()))),
+          if (portal == 'Flipkart')
+            IconButton(
+                tooltip: 'Change price',
+                icon: const Icon(Icons.currency_rupee),
+                onPressed: () => showPriceDialog(context, account)),
           if (portal == 'Amazon' || portal == 'Flipkart')
             IconButton(
                 tooltip: 'Stock update',
