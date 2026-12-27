@@ -569,3 +569,115 @@ function fkStockAccount_(account, token, started) {
     azStockNote_(account, 'Stock update failed: ' + e.message);
   }
 }
+
+// ---------- Auto Processor schedules, run here so the PC can be off ----------
+
+/** A Firestore value as plain JS, lists included. */
+function fkDeep_(v) {
+  if (!v) return null;
+  if ('arrayValue' in v) return (v.arrayValue.values || []).map(fkDeep_);
+  if ('mapValue' in v) {
+    const o = {}, f = v.mapValue.fields || {};
+    Object.keys(f).forEach(function (k) { o[k] = fkDeep_(f[k]); });
+    return o;
+  }
+  return azValue_(v);
+}
+
+/** Whether a schedule starts now: its day, and at most an hour after its time. */
+function fkDue_(x, clock, weekday) {
+  if (x.on === false || x.manifest !== true) return false;
+  if ((x.days || []).map(Number).indexOf(weekday) < 0) return false;
+  const mins = function (t) { const p = String(t).split(':'); return Number(p[0]) * 60 + Number(p[1]); };
+  const late = mins(clock) - mins(x.time || '09:00');
+  return late >= 0 && late < 60;
+}
+
+/** Whether an accepted order must leave soon enough for the chosen SLA. */
+function fkSla_(sh, sla, now) {
+  if (sh.dispatchAfterDate && new Date(sh.dispatchAfterDate) > now) return false; // upcoming
+  if (!sla) return true;
+  if (!sh.dispatchByDate) return false;
+  const by = new Date(sh.dispatchByDate);
+  if (sla === 'today') {
+    const day = function (d) { return Utilities.formatDate(d, 'Asia/Kolkata', 'yyyy-MM-dd'); };
+    return day(by) <= day(now);
+  }
+  return by.getTime() - now.getTime() <= Number(sla) * 36e5;
+}
+
+/**
+ * Accepts and packs the new orders of a due schedule; they are marked ready to
+ * dispatch a little later, once Flipkart has packed them.
+ */
+function fkSchedules_(props) {
+  const doc = fkDb_(FK_DOCS + '/settings/schedules', 'get').fields || {};
+  if (doc.enabled && doc.enabled.booleanValue === false) return;
+  const list = fkDeep_(doc.list) || [];
+  const now = new Date();
+  const day = Utilities.formatDate(now, 'Asia/Kolkata', 'yyyy-MM-dd');
+  const clock = Utilities.formatDate(now, 'Asia/Kolkata', 'HH:mm');
+  const weekday = Number(Utilities.formatDate(now, 'Asia/Kolkata', 'u'));
+  const due = list.filter(function (x) {
+    return fkDue_(x, clock, weekday) &&
+      props.getProperty('SRV_' + x.time + (x.accounts || []).join()) !== day;
+  });
+
+  fkConnections_(props).forEach(function (c) {
+    if (!chanOn_(c.account, 'active')) return;
+    const mine = due.filter(function (x) {
+      return !(x.accounts || []).length || x.accounts.indexOf(c.account) >= 0;
+    });
+    const key = 'SRVWAIT_' + c.n;
+    let waiting = JSON.parse(props.getProperty(key) || '[]');
+    if (!mine.length && !waiting.length) return;
+    const token = fkToken_(c.n, c.id, c.secret);
+    const notes = [];
+
+    mine.forEach(function (x) {
+      const ids = fkOpen_(token, ['APPROVED'])
+        .filter(function (sh) { return fkSla_(sh, String(x.sla || ''), now); })
+        .map(function (sh) { return String(sh.shipmentId); }).slice(0, 100);
+      for (let i = 0; i < ids.length; i += 25) {
+        const res = fkPack_(token, c.account, ids.slice(i, i + 25));
+        if (res.ok === false) { notes.push(res.error); continue; }
+        (res.done || []).forEach(function (id) { waiting.push(String(id)); });
+        (res.failed || []).forEach(function (f) { notes.push(f); });
+      }
+    });
+    // Saved first, so a stop half way still gets them marked ready next time.
+    props.setProperty(key, JSON.stringify(waiting.slice(-200)));
+
+    if (waiting.length) {
+      if (mine.length) Utilities.sleep(20000);
+      const found = fkOpen_(token, ['PACKED']).filter(function (sh) {
+        return waiting.indexOf(String(sh.shipmentId)) >= 0;
+      });
+      if (found.length) {
+        const res = fkDispatch_(token, found.map(function (sh) { return String(sh.shipmentId); }));
+        const done = (res.done || []).map(String);
+        found.forEach(function (sh) {
+          if (done.indexOf(String(sh.shipmentId)) < 0) return;
+          const order = String(((sh.orderItems || [])[0] || {}).orderId || '');
+          azQuery_('orders', ['orderId', 'EQUAL', order]).forEach(function (o) {
+            fkPatch_('projects/' + FK_PROJECT + '/databases/(default)/documents/orders/' + o._id,
+              { status: 'Ready to ship', manifest: day, auto: true });
+          });
+        });
+        (res.failed || []).forEach(function (f) { notes.push(f); });
+        waiting = waiting.filter(function (id) { return done.indexOf(id) < 0; });
+        props.setProperty(key, JSON.stringify(waiting));
+        notes.unshift(done.length + ' shipments ready to dispatch');
+      }
+    }
+
+    const emails = mine.map(function (x) { return String(x.emails || ''); }).filter(Boolean).join(',');
+    if (emails) {
+      MailApp.sendEmail(emails, 'SellOrganise auto process: ' + c.account,
+        notes.join('\n') || 'No new order to process.');
+    }
+    if (notes.length) console.log(c.account + ': ' + notes.join(' | '));
+  });
+
+  due.forEach(function (x) { props.setProperty('SRV_' + x.time + (x.accounts || []).join(), day); });
+}

@@ -12,7 +12,8 @@
  *
  * The timer reads orders and, when the stock switch of an account is on,
  * sends its stock. An order is packed or marked ready only when an admin
- * presses that button in the app. Nothing is ever cancelled.
+ * presses that button in the app, or saves an active Auto Processor schedule
+ * with Manifest ticked. Nothing is ever cancelled.
  */
 const FK_HOST = 'https://api.flipkart.net';
 const FK_PROJECT = 'sellorganise-6878f';
@@ -40,6 +41,11 @@ function flipkartSync() {
         fkReport_(c.account, false, e.message);
       }
     });
+    try {
+      fkSchedules_(props); // flipkart_labels.gs: Auto Processor with the PC off
+    } catch (e) {
+      errors.push('Schedules: ' + e.message);
+    }
     amazonSync(); // amazon_sync.gs, on the same timer
     // Not thrown: the app shows it, and a timer would mail every failure.
     if (errors.length) console.error(errors.join(' | '));
