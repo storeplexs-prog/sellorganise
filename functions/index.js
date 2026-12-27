@@ -1,0 +1,32 @@
+// SellOrganise marketplace sync on Cloud Functions. Same code as the Apps
+// Script (tool/*.gs, copied to gas/ at deploy). Login codes and emails stay
+// on Apps Script. Nothing here runs until the switch is on (lib/store.js).
+'use strict';
+const { onSchedule } = require('firebase-functions/v2/scheduler');
+const { onRequest } = require('firebase-functions/v2/https');
+const { initializeApp } = require('firebase-admin/app');
+const { getFirestore, FieldValue } = require('firebase-admin/firestore');
+const { GoogleAuth } = require('google-auth-library');
+const { run } = require('./lib/runner');
+const { store } = require('./lib/store');
+const { answer } = require('./lib/api');
+
+initializeApp();
+const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/cloud-platform'] });
+const io = () => Object.assign(store(getFirestore(), FieldValue), { token: () => auth.getAccessToken() });
+
+const base = { region: 'asia-south1', memory: '512MiB', timeoutSeconds: 540 };
+
+exports.sync = onSchedule(
+  Object.assign({ schedule: 'every 5 minutes', maxInstances: 1, retryCount: 0 }, base),
+  async () => {
+    const x = io();
+    if (await x.on()) await run(x, 'flipkartSync');
+  });
+
+exports.api = onRequest(
+  Object.assign({ cors: true, maxInstances: 5, invoker: 'public' }, base),
+  async (req, res) => {
+    const x = io();
+    res.type('application/json').send(await answer(x, req.method, req.rawBody));
+  });

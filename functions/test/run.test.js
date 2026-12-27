@@ -1,0 +1,77 @@
+// Runs the real script files with a pretend network and database.
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const path = require('path');
+const { run } = require('../lib/runner');
+const { answer } = require('../lib/api');
+
+const tool = path.join(__dirname, '..', '..', 'tool');
+
+function fake(props = {}, reply = () => ({})) {
+  const state = { props: Object.assign({}, props), cache: {} };
+  const calls = [];
+  const io = {
+    calls, state, locked: false,
+    load: async () => JSON.parse(JSON.stringify(state)),
+    save: async (changed) => {
+      for (const part of ['props', 'cache']) {
+        for (const [k, v] of Object.entries(changed[part])) {
+          if (v === null) delete state[part][k]; else state[part][k] = v;
+        }
+      }
+    },
+    token: async () => 'test-token',
+    lock: async () => (io.locked ? false : (io.locked = true)),
+    unlock: async () => { io.locked = false; },
+    on: async () => true,
+    fetch: async (r) => {
+      calls.push(r);
+      const { status = 200, body = {} } = reply(r);
+      return { status, headers: {}, body: Buffer.from(JSON.stringify(body)) };
+    },
+  };
+  return io;
+}
+
+test('a sync with no accounts runs, notes the time and lets the lock go', async () => {
+  const io = fake();
+  await run(io, 'flipkartSync', [], tool);
+  assert.ok(io.state.cache.syncedAt);
+  assert.strictEqual(io.locked, false);
+});
+
+test('a second run leaves it to the one that holds the lock', async () => {
+  const io = fake();
+  io.locked = true;
+  await run(io, 'flipkartSync', [], tool);
+  assert.strictEqual(io.calls.length, 0);
+  assert.strictEqual(io.locked, true);
+});
+
+test('a Flipkart account: log in, read orders, keep the token', async () => {
+  const io = fake({ FK_APP_ID: 'id', FK_APP_SECRET: 'secret', FK_ACCOUNT: 'Flipkart (Test)' }, (r) => {
+    if (r.url.includes('/oauth/token')) return { body: { access_token: 'tok' } };
+    if (r.url.includes(':runQuery')) return { body: [{}] };
+    return { body: {} };
+  });
+  await run(io, 'flipkartSync', [], tool);
+  const login = io.calls.find((c) => c.url.includes('/oauth/token'));
+  assert.strictEqual(login.headers.Authorization, 'Basic ' + Buffer.from('id:secret').toString('base64'));
+  assert.ok(io.calls.some((c) => c.url.includes('/shipments/filter') && c.method === 'POST'));
+  assert.strictEqual(io.state.cache['fk_token'].value, 'tok');
+});
+
+test('only api actions are answered, and only for a signed-in user', async () => {
+  const io = fake({}, () => ({ status: 401 }));
+  const ask = async (b) => JSON.parse(await answer(io, 'POST', JSON.stringify(b)));
+  assert.strictEqual((await ask({ action: 'reset', email: 'a@b.c' })).error, 'Unknown action');
+  assert.strictEqual(io.calls.length, 0);
+});
+
+test('the script turns away a token that Firebase does not know', async () => {
+  const io = fake({}, () => ({ status: 401 }));
+  const r = JSON.parse(await answer(io, 'POST', JSON.stringify({ action: 'api_list', idToken: 'x' }), tool));
+  assert.strictEqual(r.ok, false);
+  assert.match(r.error, /sign in/i);
+});
