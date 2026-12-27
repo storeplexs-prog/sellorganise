@@ -49,7 +49,10 @@ function azOrders_(token, from, pageToken) {
     '&fulfilledBy=MERCHANT&includedData=FULFILLMENT,PROCEEDS&maxResultsPerPage=100' +
     '&lastUpdatedAfter=' + encodeURIComponent(from);
   if (pageToken) url += '&paginationToken=' + encodeURIComponent(pageToken);
-  const r = UrlFetchApp.fetch(url, { headers: { 'x-amz-access-token': token }, muteHttpExceptions: true });
+  const opts = { headers: { 'x-amz-access-token': token }, muteHttpExceptions: true };
+  // Address, payment and parcel details; without them if Amazon refuses.
+  let r = UrlFetchApp.fetch(url.replace('PROCEEDS', 'PROCEEDS,RECIPIENT,PAYMENT,PACKAGES'), opts);
+  if (r.getResponseCode() === 403 || r.getResponseCode() === 400) r = UrlFetchApp.fetch(url, opts);
   if (r.getResponseCode() !== 200) {
     throw new Error('Amazon ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 300));
   }
@@ -64,6 +67,28 @@ function azStatus_(s) {
   return null;
 }
 
+/** Order details the app shows, without the empty values. */
+function azExtra_(order, itemId) {
+  const out = {};
+  const put = function (name, value) { if (value) out[name] = String(value); };
+  const by = ((order.fulfillment || {}).shipByWindow || {}).latestDateTime;
+  const to = (order.recipient || {}).deliveryAddress || {};
+  const paid = ((order.payment || {}).paymentExecutions || [])[0] || {};
+  const parcel = (order.packages || [])[0] || {};
+  put('itemId', itemId);
+  put('shipBy', fkIst_(by, 'yyyy-MM-dd'));
+  put('shipByAt', fkIst_(by, 'yyyy-MM-dd HH:mm'));
+  put('payment', paid.paymentMethod);
+  put('customer', (order.buyer || {}).buyerName);
+  put('city', to.city);
+  put('state', to.stateOrRegion);
+  put('pincode', to.postalCode);
+  put('shipmentId', parcel.packageReferenceId);
+  put('courier', parcel.carrier);
+  put('tracking', parcel.trackingNumber);
+  return out;
+}
+
 /** One line per SKU of an order. */
 function azLines_(order) {
   const status = azStatus_((order.fulfillment || {}).fulfillmentStatus);
@@ -73,7 +98,8 @@ function azLines_(order) {
     const sku = String((it.product || {}).sellerSku || '').trim();
     const total = (it.proceeds || {}).proceedsTotal;
     const l = lines[sku] || (lines[sku] = { id: order.orderId, sku: sku, qty: 0, amount: null,
-      date: String(order.createdTime || new Date().toISOString()).slice(0, 10), status: status });
+      date: String(order.createdTime || new Date().toISOString()).slice(0, 10), status: status,
+      extra: azExtra_(order, it.orderItemId) });
     l.qty += Number(it.quantityOrdered) || 1;
     if (total) l.amount = (l.amount || 0) + Number(total.amount);
   });
@@ -91,7 +117,7 @@ function azFind_(orderId) {
     const f = x.document.fields;
     return { name: x.document.name,
       sku: f.sku ? String(f.sku.stringValue || '') : '',
-      status: f.status ? f.status.stringValue : 'Pending' };
+      status: f.status ? f.status.stringValue : 'Pending', fields: f };
   });
 }
 
@@ -100,14 +126,21 @@ function azSave_(account, x, first) {
     return !o.sku || o.sku.toLowerCase() === x.sku.toLowerCase();
   })[0];
   if (old) {
-    if (FK_RANK[x.status] <= FK_RANK[old.status]) return 'same'; // only forward
-    fkPatch_(old.name, { status: x.status });
+    const changes = {};
+    Object.keys(x.extra).forEach(function (k) {
+      if (((old.fields[k] || {}).stringValue || '') !== x.extra[k]) changes[k] = x.extra[k];
+    });
+    const forward = FK_RANK[x.status] > FK_RANK[old.status]; // only forward
+    if (forward) changes.status = x.status;
+    if (!Object.keys(changes).length) return 'same';
+    fkPatch_(old.name, changes);
     return 'updated';
   }
   const doc = {
     orderId: x.id, account: account, sku: x.sku, qty: x.qty, amount: x.amount,
     date: x.date, status: x.status, notes: '', createdAt: new Date(),
   };
+  Object.keys(x.extra).forEach(function (k) { doc[k] = x.extra[k]; });
   // First run: parcels that already left must not be taken from stock again.
   if (first && x.status === 'Shipped') doc.stockMove = 'out';
   if (x.status === 'Cancelled') doc.stockMove = 'skip';
@@ -131,12 +164,13 @@ function azAccount_(props, c, started) {
     for (let j = 0; j < orders.length; j++) {
       if (Date.now() - started > 4.5 * 60000) return; // go on next run
       azLines_(orders[j]).forEach(function (x) {
-        const key = 'az_' + x.id + '|' + x.sku;
-        if (cache.get(key) === x.status) return;
+        const key = 'az2_' + x.id + '|' + x.sku;
+        const seen = x.status + JSON.stringify(x.extra);
+        if (cache.get(key) === seen.slice(0, 1000)) return;
         const r = azSave_(c.account, x, first);
         if (r === 'added') added++;
         if (r === 'updated') updated++;
-        cache.put(key, x.status, 21600);
+        cache.put(key, seen.slice(0, 1000), 21600);
       });
     }
     page = (res.pagination || {}).nextToken;

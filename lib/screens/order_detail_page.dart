@@ -205,11 +205,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       ('Dispatch by', s(o['shipByAt'] ?? o['shipBy'])),
       ('Order amount', amount > 0 ? rs(amount) : ''),
       ('Payment mode', s(o['payment'])),
-      ('Customer name', s(_live['name'])),
+      ('Customer name', s(_live['name'] ?? o['customer'])),
       ('Delivery address',
           s(_live['place']).isNotEmpty
               ? s(_live['place'])
-              : [s(o['state']), s(o['pincode'])]
+              : [s(o['city']), s(o['state']), s(o['pincode'])]
                   .where((x) => x.isNotEmpty)
                   .join(', ')),
       ('Picklist ID', s(o['picklist'])),
@@ -254,7 +254,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         _facts([
           ('Courier partner', pick(_live['courier'], l?['courier'] ?? o['courier'])),
-          ('Forward tracking ID', pick(_live['tracking'], l?['awb'])),
+          ('Forward tracking ID', pick(_live['tracking'], l?['awb'] ?? o['tracking'])),
           ('Pickup tracking ID', s(_live['pickupTracking'])),
           ('Dispatched on', stepTime(o['tDispatched'])),
         ]),

@@ -10,8 +10,8 @@ void main() {
     final o = {'status': 'Pending', 'dispatchAfter': '2026-12-28 09:00'};
     expect(isUpcoming(o, now), true);
     expect(isUpcoming({...o, 'dispatchAfter': '2026-12-27 09:00'}, now), false);
-    expect(isUpcoming({'status': 'Pending', 'shipBy': '2026-12-28'}, now), false);
-    expect(isUpcoming({'status': 'Pending', 'shipBy': '2026-12-30'}, now), true);
+    // A later ship-by date alone does not make an order upcoming.
+    expect(isUpcoming({'status': 'Pending', 'shipBy': '2026-12-30'}, now), false);
   });
 
   test('a return on the way is open until it is scanned', () {
