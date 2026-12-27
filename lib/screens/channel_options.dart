@@ -93,10 +93,12 @@ class _ChannelOptionsState extends State<ChannelOptions> {
                     onChanged: !_loaded || e.key == 'processNow'
                         ? null
                         : (v) => setState(() => _values[e.key] = v)),
-              OutlinedButton.icon(
-                  onPressed: _syncing ? null : _sync,
-                  icon: const Icon(Icons.sync, size: 18),
-                  label: Text(_syncing ? 'Syncing…' : 'Sync listing')),
+              // Flipkart syncs from Listings & Payments; Amazon only from here.
+              if (widget.account.startsWith('Amazon'))
+                OutlinedButton.icon(
+                    onPressed: _syncing ? null : _sync,
+                    icon: const Icon(Icons.sync, size: 18),
+                    label: Text(_syncing ? 'Syncing…' : 'Sync listing')),
               // Meesho gives no product API, so its SKUs come from the orders.
               if (widget.account.startsWith('Meesho'))
                 Padding(

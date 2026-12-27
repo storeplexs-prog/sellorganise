@@ -7,7 +7,6 @@ import '../sync_listing.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'flipkart_actions.dart';
-import 'return_otc.dart';
 
 /// Everything the Flipkart API does for listings and money, account by account.
 class ListingsPage extends StatefulWidget {
@@ -192,10 +191,6 @@ class _ListingsPageState extends State<ListingsPage> {
                   onPressed: _busy || _account.isEmpty ? null : _sync,
                   icon: const Icon(Icons.sync, size: 18),
                   label: const Text('Sync listing')),
-              OutlinedButton.icon(
-                  onPressed: () => showPickupOtc(context),
-                  icon: const Icon(Icons.receipt_long_outlined, size: 18),
-                  label: const Text('Courier manifest & pickup OTP')),
             ]),
         const SizedBox(height: 10),
         Wrap(spacing: 8, children: [
