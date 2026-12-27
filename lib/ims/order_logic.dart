@@ -7,16 +7,32 @@ import 'logic.dart';
 /// '' nothing, 'out' taken from stock, 'in' came back, 'skip' not counted.
 /// Returns 'out', 'in', 'damage' (move a restocked return to unsellable)
 /// or null.
-String? stockStep(String status, String done, {bool damaged = false}) {
-  const leaves = {'Ready to ship', 'Shipped', 'Delivered'};
+/// A new order takes its stock at once. An upcoming one only blocks it. A
+/// cancelled order whose label was made ([packed]) comes back through
+/// Putaway; one that was never packed comes back by itself.
+String? stockStep(String status, String done,
+    {bool damaged = false,
+    bool upcoming = false,
+    bool packed = false,
+    bool putaway = false}) {
+  const leaves = {'Pending', 'Ready to ship', 'Shipped', 'Delivered'};
   const comesBack = {'RTO', 'Customer return', 'Cancelled'};
-  if (done == '' && leaves.contains(status)) return 'out';
+  final takes = leaves.contains(status) && !(status == 'Pending' && upcoming);
+  if (done == '' && takes) return 'out';
   // Came back by mistake (or cancel undone) and then left again.
-  if (done == 'in' && !damaged && leaves.contains(status)) return 'out';
+  if (done == 'in' && !damaged && takes) return 'out';
+  if (done == 'out' && status == 'Cancelled' && packed && !putaway) return null;
   if (done == 'out' && comesBack.contains(status)) return 'in';
   if (done == 'in' && damaged) return 'damage';
   return null;
 }
+
+/// Whether the parcel was made up: its label was taken, or it got as far as
+/// ready to ship.
+bool isPacked(Map<String, dynamic> o) =>
+    o['labelAt'] != null ||
+    o['packed'] == true ||
+    '${o['manifest'] ?? ''}'.isNotEmpty;
 
 /// Marketplace wording -> our order status. Null = leave as it is.
 String? mapStatus(String t) {

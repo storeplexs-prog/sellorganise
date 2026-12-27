@@ -536,6 +536,8 @@ function fkSave_(account, x, first) {
     const changes = fkExtra_(x);
     changes.status = x.status;
     changes.itemId = x.id;
+    // Kept for a later cancel: this parcel was already made up.
+    if (x.status === 'Ready to ship' || x.status === 'Shipped') changes.packed = true;
     if (FK_TIME[x.status]) changes[FK_TIME[x.status]] = Date.now();
     fkPatch_(old.name, changes);
     return 'updated';

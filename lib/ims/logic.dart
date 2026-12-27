@@ -175,6 +175,24 @@ Map<String, num> blockedFor(
   return out;
 }
 
+/// Adds the stock held by orders that have not taken it yet (upcoming ones).
+/// A bundle holds its parts.
+Map<String, num> withHolds(Map<String, num> blocked,
+    Iterable<(String code, num qty)> holds, Map<String, Msku> all) {
+  for (final (code, qty) in holds) {
+    final m = all[code];
+    if (m == null) continue;
+    if (!m.isBundle) {
+      blocked[code] = (blocked[code] ?? 0) + qty;
+    } else {
+      for (final p in m.parts.entries) {
+        blocked[p.key] = (blocked[p.key] ?? 0) + p.value * qty;
+      }
+    }
+  }
+  return blocked;
+}
+
 num availableOf(Msku m, Map<String, num> blocked) =>
     m.good - (blocked[m.code] ?? 0);
 

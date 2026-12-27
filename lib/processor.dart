@@ -18,11 +18,13 @@ class AutoRules {
       this.pack = false,
       this.accounts = const [],
       this.manifest = false,
-      this.todayOnly = false});
+      this.sla = ''});
 
-  /// Used by schedules: also add to today's manifest, or take only orders
-  /// dated up to today.
-  final bool manifest, todayOnly;
+  /// Also add to today's manifest.
+  final bool manifest;
+
+  /// Which orders by their ship-by time: see [slaNames].
+  final String sla;
 
   /// New orders with stock are always put on a picklist. [pick] also marks
   /// them picked, [pack] also marks them packed.
@@ -52,14 +54,18 @@ class Schedule {
       this.pick = false,
       this.pack = false,
       this.manifest = false,
-      this.todayOnly = false,
+      this.sla = '',
+      this.emails = '',
       this.lastRun = ''});
 
   final String time, lastRun;
 
   /// 1 = Monday ... 7 = Sunday.
   final List<int> days;
-  final bool on, pick, pack, manifest, todayOnly;
+  final bool on, pick, pack, manifest;
+
+  /// See [slaNames]. [emails] are told after each run.
+  final String sla, emails;
 
   /// Empty means every account.
   final List<String> accounts;
@@ -72,7 +78,8 @@ class Schedule {
       pick: m['pick'] == true,
       pack: m['pack'] == true,
       manifest: m['manifest'] == true,
-      todayOnly: m['todayOnly'] == true,
+      sla: '${m['sla'] ?? (m['todayOnly'] == true ? 'today' : '')}',
+      emails: '${m['emails'] ?? ''}',
       lastRun: '${m['lastRun'] ?? ''}');
 
   Map<String, dynamic> toMap() => {
@@ -83,7 +90,8 @@ class Schedule {
         'pick': pick,
         'pack': pack,
         'manifest': manifest,
-        'todayOnly': todayOnly,
+        'sla': sla,
+        'emails': emails,
         'lastRun': lastRun,
       };
 
@@ -94,8 +102,38 @@ class Schedule {
       pick: pick,
       pack: pack || manifest,
       manifest: manifest,
-      todayOnly: todayOnly,
+      sla: sla,
       accounts: accounts);
+}
+
+/// Ship-by choices: key -> words.
+const slaNames = {
+  '': 'All orders',
+  '2': 'Breaching in 2 hours',
+  '4': 'Breaching in 4 hours',
+  '12': 'Breaching in 12 hours',
+  '16': 'Breaching in 16 hours',
+  '24': 'Breaching in 24 hours',
+  '48': 'Breaching in 48 hours',
+  '72': 'Breaching in 72 hours',
+  'today': 'Orders up to today',
+};
+
+/// Whether an order must ship soon enough for [sla]. Without a ship-by time
+/// the end of the order's day is taken.
+bool withinSla(Map<String, dynamic> o, String sla, DateTime now) {
+  if (sla.isEmpty) return true;
+  final by = s(o['shipByAt']).isNotEmpty
+      ? s(o['shipByAt'])
+      : '${s(o['shipBy']).isNotEmpty ? s(o['shipBy']) : s(o['date'])} 23:59';
+  if (sla == 'today') return by.substring(0, by.length < 10 ? by.length : 10)
+          .compareTo(ymd(now)) <=
+      0;
+  final last = now.add(Duration(hours: int.tryParse(sla) ?? 0));
+  String two(int v) => '$v'.padLeft(2, '0');
+  return by.compareTo(
+          '${ymd(last)} ${two(last.hour)}:${two(last.minute)}') <=
+      0;
 }
 
 /// Whether [time] (HH:mm) on one of [days] has come and not been run today.
@@ -124,7 +162,8 @@ AutoResult planAuto(
     AutoRules rules,
     String picklist,
     [DateTime? now]) {
-  final day = ymd(now ?? DateTime.now());
+  final clock = now ?? DateTime.now();
+  final day = ymd(clock);
   final out = AutoResult();
   Msku? find(Map<String, dynamic> o) {
     final sku = s(o['sku']).trim();
@@ -153,14 +192,18 @@ AutoResult planAuto(
 
   for (final o in orders.values) {
     final m = find(o);
-    if (m != null && s(o['picklist']).isNotEmpty) reserve(m, qtyOf(o));
+    if (m != null &&
+        s(o['picklist']).isNotEmpty &&
+        s(o['stockMove']) != 'out') {
+      reserve(m, qtyOf(o));
+    }
   }
 
   final waiting = [
     for (final e in orders.entries)
       if (s(e.value['picklist']).isEmpty &&
           s(e.value['status']) == 'Pending' &&
-          (!rules.todayOnly || s(e.value['date']).compareTo(day) <= 0) &&
+          withinSla(e.value, rules.sla, clock) &&
           (rules.accounts.isEmpty ||
               rules.accounts.contains(s(e.value['account']))))
         e
@@ -172,17 +215,20 @@ AutoResult planAuto(
       out.held[e.key] = 'SKU not linked';
       continue;
     }
-    final have = sellable(m, masters, blocked);
-    if (have == null) {
-      out.held[e.key] = 'Stock not counted';
-      continue;
+    // Its stock was taken when the order came.
+    if (s(e.value['stockMove']) != 'out') {
+      final have = sellable(m, masters, blocked);
+      if (have == null) {
+        out.held[e.key] = 'Stock not counted';
+        continue;
+      }
+      final need = qtyOf(e.value);
+      if (have - (m.isBundle ? own[m.code] ?? 0 : 0) < need) {
+        out.held[e.key] = 'Not enough stock';
+        continue;
+      }
+      reserve(m, need);
     }
-    final need = qtyOf(e.value);
-    if (have - (m.isBundle ? own[m.code] ?? 0 : 0) < need) {
-      out.held[e.key] = 'Not enough stock';
-      continue;
-    }
-    reserve(m, need);
     out.changes[e.key] = {
       'picklist': picklist,
       'auto': true,
@@ -194,8 +240,9 @@ AutoResult planAuto(
   return out;
 }
 
-/// Reads orders and stock, and applies [rules] once.
-Future<AutoResult> runProcessor(AutoRules rules) async {
+/// Reads orders and stock and works out what [rules] would do now.
+Future<(List<QueryDocumentSnapshot<Map<String, dynamic>>>, AutoResult, String)>
+    previewProcessor(AutoRules rules) async {
   final all = await col('orders').where('status', isEqualTo: 'Pending').get();
   // Upcoming orders cannot be packed yet.
   final got = [
@@ -217,6 +264,13 @@ Future<AutoResult> runProcessor(AutoRules rules) async {
       'AUTO-${ymd(now)}-${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
   final plan = planAuto(
       {for (final d in got) d.id: d.data()}, masters, links, rules, id);
+  return (got, plan, id);
+}
+
+/// Reads orders and stock, and applies [rules] once.
+Future<AutoResult> runProcessor(AutoRules rules) async {
+  final (got, plan, id) = await previewProcessor(rules);
+  final now = DateTime.now();
   final refs = {for (final d in got) d.id: d.reference};
   for (final e in plan.changes.entries) {
     await writeMany([refs[e.key]!], e.value);
@@ -247,7 +301,7 @@ Future<AutoResult> runProcessor(AutoRules rules) async {
               {...line(e.key), 'why': e.value}
           ],
         },
-        ...old.take(19),
+        ...old.take(29),
       ]
     });
   }
@@ -268,8 +322,10 @@ class AutoProcessor {
     _scheduling = true;
     try {
       final ref = col('settings').doc('schedules');
+      final saved = (await ref.get()).data();
+      if (saved?['enabled'] == false) return;
       final list = [
-        for (final m in ((await ref.get()).data()?['list'] as List?) ?? const [])
+        for (final m in (saved?['list'] as List?) ?? const [])
           Schedule.from(m as Map)
       ];
       final now = DateTime.now();
@@ -278,9 +334,13 @@ class AutoProcessor {
         if (!x.on || !isDue(x.time, x.days, x.lastRun, now)) continue;
         final done = await runProcessor(x.rules);
         list[i] = x.ran(ymd(now));
-        await ref.set({'list': [for (final y in list) y.toMap()]});
-        final emails = s((await col('settings').doc('scheduleMail').get())
-            .data()?['emails']);
+        await ref.set({'list': [for (final y in list) y.toMap()]},
+            SetOptions(merge: true));
+        final emails = [
+          s((await col('settings').doc('scheduleMail').get())
+              .data()?['emails']),
+          x.emails
+        ].where((e) => e.isNotEmpty).join(',');
         if (emails.isNotEmpty) {
           await mailService({
             'action': 'notify',

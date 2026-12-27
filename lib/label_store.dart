@@ -54,8 +54,29 @@ Future<int> saveLabels(List<dynamic> rows) async {
     }
   }
   if (waiting > 0) await batch.commit();
+  // A label taken means the parcel is being made up (see Putaway).
+  await markLabelled([
+    for (final x in rows)
+      if (x is Map && s(x['orderId']).isNotEmpty) s(x['orderId'])
+  ]);
   await pruneLabels();
   return saved;
+}
+
+/// Notes on these orders that their label was taken.
+Future<void> markLabelled(List<String> ids) async {
+  final all = ids.toSet().toList();
+  final at = DateTime.now().millisecondsSinceEpoch;
+  for (var i = 0; i < all.length; i += 30) {
+    final got = await col('orders')
+        .where('orderId', whereIn: all.skip(i).take(30).toList())
+        .get();
+    for (final d in got.docs) {
+      if (d.data()['labelAt'] == null) {
+        await d.reference.update({'labelAt': at});
+      }
+    }
+  }
 }
 
 Future<void> pruneLabels() async {

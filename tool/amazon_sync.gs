@@ -132,6 +132,8 @@ function azSave_(account, x, first) {
     });
     const forward = FK_RANK[x.status] > FK_RANK[old.status]; // only forward
     if (forward) changes.status = x.status;
+    // Kept for a later cancel: this parcel was already made up.
+    if (x.status === 'Ready to ship' || x.status === 'Shipped') changes.packed = true;
     if (!Object.keys(changes).length) return 'same';
     fkPatch_(old.name, changes);
     return 'updated';

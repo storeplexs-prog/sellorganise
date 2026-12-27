@@ -7,6 +7,7 @@ import 'data.dart';
 import 'ims/logic.dart';
 import 'ims/order_logic.dart';
 import 'ims/store.dart';
+import 'screens/ops_board.dart' show isUpcoming;
 
 /// Automatic work: while the app is open, stock follows the orders.
 /// Packed / shipped orders leave stock; returns, RTO and cancels come back.
@@ -31,6 +32,21 @@ Future<void> runAutoStock() async {
   final orders = await col('orders')
       .where('createdAt', isGreaterThanOrEqualTo: since)
       .get();
+  // Remembered, so a later cancel still knows the parcel was made up.
+  final made = [
+    for (final d in orders.docs)
+      if (d.data()['packed'] != true &&
+          const {'Ready to ship', 'Shipped', 'Delivered'}
+              .contains(s(d.data()['status'])))
+        d.reference
+  ];
+  for (var i = 0; i < made.length; i += 400) {
+    final batch = db.batch();
+    for (final ref in made.skip(i).take(400)) {
+      batch.update(ref, {'packed': true});
+    }
+    await batch.commit();
+  }
   final todo = [
     for (final d in orders.docs)
       if (_stepOf(d.data()) != null) d
@@ -109,7 +125,10 @@ Future<void> runAutoStock() async {
 
 String? _stepOf(Map<String, dynamic> o) => stockStep(
     s(o['status']), s(o['stockMove']),
-    damaged: o['damaged'] == true);
+    damaged: o['damaged'] == true,
+    upcoming: isUpcoming(o, DateTime.now()),
+    packed: isPacked(o),
+    putaway: s(o['putaway']).isNotEmpty);
 
 /// Writes the stock change and marks the order in one transaction.
 Future<bool> _apply(DocumentReference<Map<String, dynamic>> order,
@@ -157,9 +176,12 @@ Future<bool> _apply(DocumentReference<Map<String, dynamic>> order,
 class AutoStock {
   final _subs = <StreamSubscription<Object?>>[];
   Timer? _wait;
+  Timer? _clock;
   bool _busy = false, _again = false;
 
   void start() {
+    // An upcoming order opens by the clock, with nothing changing.
+    _clock = Timer.periodic(const Duration(minutes: 5), (_) => _soon());
     for (final name in ['orders', 'listingMap']) {
       _subs.add(col(name).snapshots().listen((_) => _soon(),
           onError: (Object e) => debugPrint('auto $name: $e')));
@@ -190,6 +212,7 @@ class AutoStock {
   }
 
   void stop() {
+    _clock?.cancel();
     _wait?.cancel();
     for (final x in _subs) {
       x.cancel();

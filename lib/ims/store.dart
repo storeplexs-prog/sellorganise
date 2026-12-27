@@ -36,8 +36,12 @@ class ImsData {
     required this.categories,
     required this.jobs,
     required this.accounts,
-  }) : blocked = blockedFor(
-            jobs.where((j) => j.open).map((j) => (j.code, j.qty)), all);
+    List<(String, num)> holds = const [],
+  }) : blocked = withHolds(
+            blockedFor(
+                jobs.where((j) => j.open).map((j) => (j.code, j.qty)), all),
+            holds,
+            all);
 
   final Map<String, Msku> all;
   final List<ChannelLink> links;

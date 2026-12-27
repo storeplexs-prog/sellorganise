@@ -2,14 +2,18 @@ import 'package:flutter/material.dart';
 
 import '../bulk.dart';
 import '../data.dart';
+import '../ims/order_logic.dart' show isPacked;
 import '../widgets.dart';
 import 'dispatch_page.dart' show splitIds;
 import 'returns_page.dart';
 
 /// Where a received return stands: 'Pending' until it is back on its shelf.
 String? putawayTab(Map<String, dynamic> o) {
-  final cancelled =
-      s(o['status']) == 'Cancelled' && s(o['putawayAsked']).isNotEmpty;
+  // A cancelled parcel that was already made up waits here by itself.
+  final cancelled = s(o['status']) == 'Cancelled' &&
+      (s(o['putawayAsked']).isNotEmpty ||
+          s(o['putaway']).isNotEmpty ||
+          (isPacked(o) && s(o['stockMove']) == 'out'));
   if (returnTab(o) != 'Received' && !cancelled) return null;
   return s(o['putaway']).isEmpty ? 'Pending' : 'Completed';
 }

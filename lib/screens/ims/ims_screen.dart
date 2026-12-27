@@ -58,7 +58,8 @@ class ImsScreen extends StatefulWidget {
 
 class _ImsScreenState extends State<ImsScreen> {
   static const _names = [
-    'masterSkus', 'listingMap', 'shelves', 'categories', 'kitJobs', 'accounts'
+    'masterSkus', 'listingMap', 'shelves', 'categories', 'kitJobs', 'accounts',
+    'orders'
   ];
 
   // Remembered while the app is open, so coming back opens the same page.
@@ -79,7 +80,10 @@ class _ImsScreenState extends State<ImsScreen> {
     for (final name in _names) {
       final Query<Map<String, dynamic>> q = name == 'kitJobs'
           ? col(name).orderBy('createdAt', descending: true).limit(200)
-          : col(name);
+          // Only new orders can still be holding stock.
+          : name == 'orders'
+              ? col(name).where('status', isEqualTo: 'Pending')
+              : col(name);
       _subs.add(q.snapshots().listen((snap) {
         setState(() {
           _docs[name] = snap.docs;
@@ -114,7 +118,23 @@ class _ImsScreenState extends State<ImsScreen> {
       ..sort();
     final acc = [..._docs['accounts']!]
       ..sort((a, b) => n(a.data()['order']).compareTo(n(b.data()['order'])));
+    final linked = {
+      for (final x in _docs['listingMap']!)
+        if (s(x.data()['master']).isNotEmpty)
+          '${s(x.data()['account'])}|${s(x.data()['sku'])}'.toLowerCase():
+              s(x.data()['master'])
+    };
+    final holds = <(String, num)>[];
+    for (final x in _docs['orders']!) {
+      final o = x.data();
+      if (s(o['stockMove']).isNotEmpty) continue;
+      final sku = s(o['sku']).trim();
+      final code = linked['${s(o['account'])}|$sku'.toLowerCase()] ??
+          findCode(sku, all.keys);
+      if (code != null) holds.add((code, n(o['qty']) <= 0 ? 1 : n(o['qty'])));
+    }
     return ImsData(
+      holds: holds,
       all: all,
       links: [
         for (final x in _docs['listingMap']!)
