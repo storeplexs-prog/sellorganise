@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../data.dart';
+import '../label_docs.dart';
 import '../label_store.dart';
 import '../labels/save.dart';
 import '../ui.dart';
@@ -118,9 +119,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                         : '${labelDaysLeft(n(label['at']).toInt(), DateTime.now())} days left',
                     child: Wrap(spacing: 12, runSpacing: 8, children: [
                       FilledButton.icon(
-                          onPressed: label?['data'] == null
-                              ? null
-                              : () => _download(label!['data'], 'label', id),
+                          onPressed: label?['data'] != null
+                              ? () => _download(label!['data'], 'label', id)
+                              : orders.isEmpty
+                                  ? null
+                                  : () => downloadOrderDocs(
+                                      context, orders, DocKind.label),
                           icon: const Icon(Icons.download, size: 18),
                           label: const Text('Label')),
                       OutlinedButton.icon(

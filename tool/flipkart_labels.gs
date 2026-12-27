@@ -10,16 +10,39 @@ function fkAction_(props, req) {
   if (!c) return { ok: false, error: 'No Flipkart API is added for ' + req.account + '.' };
   try {
     const token = fkToken_(c.n, c.id, c.secret);
-    const ids = (req.shipmentIds || []).map(String).filter(String).slice(0, 100);
+    let ids = (req.shipmentIds || []).map(String).filter(String).slice(0, 100);
     if (req.action === 'api_fk_ready') return fkReady_(token, c.account);
+    let orders = [];
+    if (!ids.length && req.orderIds) { // the app asks by order ID
+      const found = fkByOrder_(token, req.orderIds.map(String),
+        req.action === 'api_fk_pack' ? ['APPROVED'] : ['PACKED', 'READY_TO_DISPATCH']);
+      ids = found.ids;
+      orders = found.orders;
+    }
     if (!ids.length) return { ok: false, error: 'No shipment chosen.' };
     if (req.action === 'api_fk_pack') return fkPack_(token, c.account, ids);
-    if (req.action === 'api_fk_labels') return fkLabels_(token, ids);
+    if (req.action === 'api_fk_labels') {
+      const res = fkLabels_(token, ids);
+      res.orderIds = orders;
+      return res;
+    }
     if (req.action === 'api_fk_dispatch') return fkDispatch_(token, ids);
     return { ok: false, error: 'Unknown action' };
   } catch (e) {
     return { ok: false, error: e.message };
   }
+}
+
+/** The shipments of these orders, and which of the orders they cover. */
+function fkByOrder_(token, wanted, states) {
+  const ids = [], orders = [];
+  fkOpen_(token, states).forEach(function (sh) {
+    const order = String(((sh.orderItems || [])[0] || {}).orderId || '');
+    if (wanted.indexOf(order) < 0 || ids.length >= 100) return;
+    ids.push(String(sh.shipmentId));
+    orders.push(order);
+  });
+  return { ids: ids, orders: orders };
 }
 
 /** Shipments Flipkart still waits for, as it sends them. */

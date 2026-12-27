@@ -4,10 +4,13 @@ import '../bulk.dart';
 import '../data.dart';
 import '../ims/files.dart';
 import '../ims/logic.dart';
+import '../label_docs.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'flipkart_labels.dart';
 import 'invi_extras.dart';
+import 'order_detail_page.dart';
+import 'order_row.dart';
 import 'ops_board.dart';
 import 'putaway_page.dart' show putawayTab;
 import 'pick_settings.dart';
@@ -138,13 +141,39 @@ class _ProcessScreenState extends State<ProcessScreen> {
     return have < n(o['qty']) ? 'Only $have in stock' : 'In stock: $have';
   }
 
-  String _categoryOf(Map<String, dynamic> o) {
+  Msku? _masterOf(Map<String, dynamic> o) {
     final sku = s(o['sku']).trim();
     final linked = _links['${s(o['account'])}|$sku'.toLowerCase()];
     final code =
         (linked ?? '').isNotEmpty ? linked : findCode(sku, _masters.keys);
-    return _masters[code]?.category ?? '';
+    return _masters[code];
   }
+
+  String _categoryOf(Map<String, dynamic> o) => _masterOf(o)?.category ?? '';
+
+  /// The label and invoice buttons of one order.
+  List<Widget> _docButtons(Map<String, dynamic> o) => [
+        OutlinedButton.icon(
+            onPressed: () => downloadOrderDocs(context, [o], DocKind.label),
+            icon: const Icon(Icons.receipt_long, size: 16),
+            label: const Text('Label')),
+        OutlinedButton.icon(
+            onPressed: () => downloadOrderDocs(context, [o], DocKind.invoice),
+            icon: const Icon(Icons.description_outlined, size: 16),
+            label: const Text('Invoice')),
+      ];
+
+  /// How many orders each tab holds.
+  bool _inTab(Map<String, dynamic> o, String stage, DateTime now) =>
+      switch (stage) {
+        'Pending putaway' => putawayTab(o) == 'Pending',
+        'Upcoming' =>
+          stageOf(o) == 'New' && s(o['shipBy']).compareTo(ymd(now)) > 0,
+        'Failed' =>
+          stageOf(o) == 'New' && !_stock(o).startsWith('In stock'),
+        'Cancelled' => s(o['status']) == 'Cancelled',
+        _ => stageOf(o) == stage,
+      };
 
   Widget _choice(String value, List<String> all, ValueChanged<String> pick) =>
       SizedBox(
@@ -203,10 +232,6 @@ class _ProcessScreenState extends State<ProcessScreen> {
               automaticallyImplyLeading: !widget.embedded,
               toolbarHeight: widget.embedded ? 0 : kToolbarHeight,
               title: widget.embedded ? null : const Text('Process orders'),
-              bottom: TabBar(
-                  isScrollable: true,
-                  tabAlignment: TabAlignment.start,
-                  tabs: [for (final st in shipmentTabs) Tab(text: st)]),
             ),
             body: QueryList(
               query: col('orders')
@@ -249,6 +274,18 @@ class _ProcessScreenState extends State<ProcessScreen> {
                       d
                 ]..sort((a, b) => s(a.data()['date']).compareTo(s(b.data()['date'])));
                 return Column(children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TabBar(
+                        isScrollable: true,
+                        tabAlignment: TabAlignment.start,
+                        tabs: [
+                          for (final st in shipmentTabs)
+                            Tab(
+                                text:
+                                    '$st (${orderCount([for (final d in mine) if (_inTab(d.data(), st, now)) d.data()])})')
+                        ]),
+                  ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
                     child: Wrap(spacing: 8, runSpacing: 8, children: [
@@ -334,16 +371,7 @@ class _ProcessScreenState extends State<ProcessScreen> {
     final now = DateTime.now();
     final list = [
       for (final d in all)
-        if (switch (stage) {
-          'Pending putaway' => putawayTab(d.data()) == 'Pending',
-          'Upcoming' => stageOf(d.data()) == 'New' &&
-              s(d.data()['shipBy']).compareTo(ymd(now)) > 0,
-          'Failed' => stageOf(d.data()) == 'New' &&
-              !_stock(d.data()).startsWith('In stock'),
-          'Cancelled' => s(d.data()['status']) == 'Cancelled',
-          _ => stageOf(d.data()) == stage,
-        })
-          d
+        if (_inTab(d.data(), stage, now)) d
     ];
     if (list.isEmpty) return const EmptyState('No orders at this stage.',
         hint: 'Upload or sync orders to see them here.');
@@ -367,6 +395,18 @@ class _ProcessScreenState extends State<ProcessScreen> {
               await writeMany(r.map((d) => d.reference), next.$2);
               return true;
             }),
+          if (stage != 'New' && stage != 'Picked') ...[
+            for (final (name, icon, kind) in const [
+              ('Download labels', Icons.receipt_long, DocKind.label),
+              ('Download invoices', Icons.description_outlined, DocKind.invoice),
+              ('Label + invoice', Icons.library_books_outlined, DocKind.both),
+            ])
+              BulkAction(name, icon, (r) async {
+                await downloadOrderDocs(
+                    context, [for (final d in r) d.data()], kind);
+                return false;
+              }),
+          ],
           BulkAction('Pick list', Icons.download, (r) async {
             await givePickList(context, r.map((d) => d.data()).toList());
             return false;
@@ -396,27 +436,22 @@ class _ProcessScreenState extends State<ProcessScreen> {
             id: d.id,
             picked: _picked,
             onChanged: () => setState(() {}),
-            child: Card(
-              margin: const EdgeInsets.fromLTRB(4, 4, 16, 4),
-              child: ListTile(
-                title: Text('${s(d.data()['sku'])} × ${n(d.data()['qty']).toStringAsFixed(0)}'),
-                subtitle: Text([
-                  s(d.data()['orderId']),
-                  s(d.data()['account']),
-                  if (_categoryOf(d.data()).isNotEmpty) _categoryOf(d.data()),
-                  if (n(d.data()['amount']) > 0) rs(n(d.data()['amount'])),
-                  if (s(d.data()['payment']).isNotEmpty) s(d.data()['payment']),
-                  if (s(d.data()['shipBy']).isNotEmpty)
-                    'Ship by ${s(d.data()['shipBy'])}',
-                  n(d.data()['qty']) > 1 ? 'Multi qty' : 'Single qty',
-                  if (next != null) _stock(d.data()),
-                ].join(' · ')),
-                trailing: next == null
-                    ? null
-                    : TextButton(
-                        onPressed: () => d.reference.update(next.$2),
-                        child: Text(next.$1)),
-              ),
+            child: OrderRow(
+              order: d.data(),
+              master: _masterOf(d.data()),
+              stock: next == null ? '' : _stock(d.data()),
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                      builder: (_) => OrderDetailPage(s(d.data()['orderId'])))),
+              buttons: [
+                if (stage != 'New' && stage != 'Picked')
+                  ..._docButtons(d.data()),
+                if (next != null)
+                  FilledButton(
+                      onPressed: () => d.reference.update(next.$2),
+                      child: Text(next.$1)),
+              ],
             ),
           ),
         ),

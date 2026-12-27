@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../data.dart';
+import '../label_docs.dart';
 import '../label_store.dart';
 import '../labels/save.dart';
 import '../widgets.dart';
@@ -54,22 +55,9 @@ class _SavedLabelsPageState extends State<SavedLabelsPage> {
       ),
     );
     if (ok != true) return;
-    final missing = <String>[];
-    for (final id in splitIds(text.text)) {
-      final got = await col('labels')
-          .where('keys', arrayContains: labelKey(id))
-          .limit(1)
-          .get();
-      if (!mounted) return;
-      if (got.docs.isEmpty) {
-        missing.add(id);
-      } else {
-        await _download(got.docs.first.data());
-      }
-    }
-    if (mounted && missing.isNotEmpty) {
-      toast(context, 'No saved label for: ${missing.join(', ')}');
-    }
+    if (!mounted) return;
+    await downloadOrderDocs(context,
+        [for (final id in splitIds(text.text)) {'orderId': id}], DocKind.label);
   }
 
   Future<void> _download(Map<String, dynamic> m) async {
