@@ -452,13 +452,6 @@ class _ReturnsPageState extends State<ReturnsPage> {
                         onPressed: () => _scan(docs),
                         icon: const Icon(Icons.qr_code_scanner, size: 18),
                         label: const Text('Scan & receive')),
-                    OutlinedButton(
-                        onPressed: () =>
-                            needsApi(context, 'Generate start OTC'),
-                        child: const Text('Generate start OTC')),
-                    OutlinedButton(
-                        onPressed: () => needsApi(context, 'Returns OTP'),
-                        child: const Text('Returns OTP')),
                     if (chosen.isNotEmpty) ...[
                       OutlinedButton(
                           onPressed: () => run(() async {

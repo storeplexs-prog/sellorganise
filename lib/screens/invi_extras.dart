@@ -6,22 +6,6 @@ import '../ui.dart';
 import '../widgets.dart';
 import 'dashboard_screen.dart' show topSkus;
 
-/// For buttons that only a marketplace API can do. Nothing is faked.
-Future<void> needsApi(BuildContext context, String what) => showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(what),
-        content: const Text(
-            'This needs the marketplace API. It will start working once that '
-            'API is added in Channels and connected. Nothing was done now.'),
-        actions: [
-          FilledButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('OK')),
-        ],
-      ),
-    );
-
 /// Orders and revenue of one day (yyyy-mm-dd), cancelled ones left out.
 (int, num) dayTotals(Iterable<Map<String, dynamic>> orders, String day) {
   final of = [

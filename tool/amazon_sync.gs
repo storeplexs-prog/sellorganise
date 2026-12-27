@@ -292,6 +292,38 @@ function azListing_(token, method, sellerId, sku, query, body) {
   return JSON.parse(r.getContentText() || '{}');
 }
 
+/** Every listing of one Amazon account (SKU and name), for "Sync listing". */
+function azListings_(props, req) {
+  const c = apiAll_(props).filter(function (x) {
+    return x.portal === 'Amazon' && x.account === req.account;
+  })[0];
+  if (!c) return { ok: false, error: 'No Amazon API is added for ' + req.account + '.' };
+  try {
+    const token = azToken_(c);
+    const list = [];
+    let page = '';
+    for (let i = 0; i < 50; i++) { // Amazon gives 1,000 at most
+      const url = AZ_HOST + '/listings/2021-08-01/items/' + encodeURIComponent(c.fields.sellerId) +
+        '?marketplaceIds=' + AZ_MARKET + '&includedData=summaries&pageSize=20' +
+        (page ? '&pageToken=' + encodeURIComponent(page) : '');
+      const r = UrlFetchApp.fetch(url, { headers: { 'x-amz-access-token': token }, muteHttpExceptions: true });
+      if (r.getResponseCode() !== 200) {
+        throw new Error('Amazon ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 200));
+      }
+      const res = JSON.parse(r.getContentText() || '{}');
+      (res.items || []).forEach(function (it) {
+        list.push({ sku: it.sku, title: String(((it.summaries || [])[0] || {}).itemName || '') });
+      });
+      page = (res.pagination || {}).nextToken || '';
+      if (!page) break;
+      Utilities.sleep(250);
+    }
+    return { ok: true, list: list };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
 /** Sets one SKU's quantity. 'fba' and 'same' change nothing. */
 function azSetQty_(token, sellerId, sku, qty) {
   const item = azListing_(token, 'get', sellerId, sku, '&includedData=attributes,fulfillmentAvailability');

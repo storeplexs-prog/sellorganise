@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../data.dart';
+import '../sync_listing.dart';
 import '../widgets.dart';
-import 'invi_extras.dart';
 
 /// key -> (label, value when never set)
 const channelSwitches = {
@@ -32,6 +32,27 @@ class _ChannelOptionsState extends State<ChannelOptions> {
     for (final e in channelSwitches.entries) e.key: e.value.$2
   };
   bool _loaded = false;
+  bool _syncing = false;
+  String _result = '';
+
+  Future<void> _sync() async {
+    setState(() {
+      _syncing = true;
+      _result = '';
+    });
+    var line = '';
+    try {
+      line = await syncListings(widget.account);
+    } catch (e) {
+      line = 'Could not sync: $e';
+    }
+    if (mounted) {
+      setState(() {
+        _syncing = false;
+        _result = line;
+      });
+    }
+  }
 
   @override
   void initState() {
@@ -57,9 +78,9 @@ class _ChannelOptionsState extends State<ChannelOptions> {
           width: 420,
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Text('These are saved now and are used when this '
-                  'channel\'s API is connected. Amazon stock sending has its '
-                  'own switch beside this button.'),
+              const Text('The switches below are only saved for now; they do '
+                  'not change anything yet. Amazon stock sending has its own '
+                  'switch beside this button.'),
               for (final e in channelSwitches.entries)
                 SwitchListTile(
                     dense: true,
@@ -68,18 +89,14 @@ class _ChannelOptionsState extends State<ChannelOptions> {
                     onChanged: !_loaded
                         ? null
                         : (v) => setState(() => _values[e.key] = v)),
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                OutlinedButton.icon(
-                    onPressed: () => needsApi(context, 'Sync channel listing'),
-                    icon: const Icon(Icons.sync, size: 18),
-                    label: const Text('Sync listing')),
-                if (widget.account.startsWith('Meesho'))
-                  OutlinedButton.icon(
-                      onPressed: () =>
-                          needsApi(context, 'Resync Meesho products'),
-                      icon: const Icon(Icons.refresh, size: 18),
-                      label: const Text('Resync products')),
-              ]),
+              OutlinedButton.icon(
+                  onPressed: _syncing ? null : _sync,
+                  icon: const Icon(Icons.sync, size: 18),
+                  label: Text(_syncing ? 'Syncing…' : 'Sync listing')),
+              if (_result.isNotEmpty)
+                Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(_result)),
             ]),
           ),
         ),
