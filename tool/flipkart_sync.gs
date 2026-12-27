@@ -30,6 +30,7 @@ function flipkartSync() {
   if (!lock.tryLock(1000)) return; // the last run is still going
   const started = Date.now();
   try {
+    CacheService.getScriptCache().put('syncedAt', String(started), 240);
     const props = PropertiesService.getScriptProperties();
     const errors = [];
     fkConnections_(props).forEach(function (c) {
@@ -108,7 +109,12 @@ function fkAccount_(props, n, id, secret, account, started) {
     cache.put(key, seen, 21600);
   }
 
-  const returned = orders ? fkSyncReturns_(account, token, started) : 0;
+  // Returns change slowly and take many calls: every 30 minutes is enough.
+  let returned = 0;
+  if (orders && !cache.get('returnsAt' + n)) {
+    returned = fkSyncReturns_(account, token, started);
+    cache.put('returnsAt' + n, '1', 1800);
+  }
 
   if (first && !stopped && orders) props.setProperty('FK_STARTED' + n, now.toISOString());
   // Kept on the order, so its page opens with everything already there.
@@ -245,7 +251,8 @@ function apiAction_(user, req) {
     return { ok: true, list: list };
   }
   if (req.action === 'api_check') {
-    flipkartSync();
+    // Google allows a fixed number of web calls a day: no run right after one.
+    if (!CacheService.getScriptCache().get('syncedAt')) flipkartSync();
     return { ok: true };
   }
   if (String(req.action).indexOf('api_fk_') === 0) return fkAction_(props, req); // flipkart_labels.gs

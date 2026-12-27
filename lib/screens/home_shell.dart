@@ -118,8 +118,10 @@ class _HomeShellState extends State<HomeShell> {
         _open = g.$1;
       }
     }
+    var ticks = 0;
     _sync = Timer.periodic(const Duration(seconds: 30), (_) {
-      _checkChannels();
+      // Every 5 minutes: Google limits how many calls the script may make a day.
+      if (++ticks % 10 == 0) _checkChannels();
       if (seesOrders) runDailyReport(context);
     });
     seedIfEmpty().then((_) {
