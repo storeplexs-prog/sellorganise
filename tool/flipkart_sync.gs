@@ -390,7 +390,15 @@ function fkReturns_(token, source, from) {
   let url = FK_HOST + '/sellers/v2/returns?source=' + source +
     '&createdAfter=' + encodeURIComponent(from);
   for (let page = 0; page < 40 && url; page++) {
-    const res = fkCall_(token, url);
+    let res;
+    try {
+      res = fkCall_(token, url);
+    } catch (e) {
+      if (!page) throw e;
+      // A later page failed: keep the returns already read.
+      console.warn(source + ' page ' + (page + 1) + ': ' + e.message);
+      break;
+    }
     (res.returnItems || res.returns || []).forEach(function (r) {
       const state = String(r.status || r.returnStatus || '').toLowerCase();
       // "created" = still coming, "completed" = reached you.
@@ -418,22 +426,33 @@ function fkReturns_(token, source, from) {
   return out;
 }
 
+/**
+ * Returns of the longest period Flipkart answers for. It sometimes fails on a
+ * long one, so shorter periods are tried rather than showing nothing new.
+ */
+function fkRecentReturns_(account, token, source) {
+  const periods = [FK_RETURN_DAYS, 30, 7];
+  for (let i = 0; i < periods.length; i++) {
+    try {
+      return fkReturns_(token, source, new Date(Date.now() - periods[i] * 864e5).toISOString());
+    } catch (e) {
+      console.error(account + ' ' + source + ' (' + periods[i] + ' days): ' + e.message);
+    }
+  }
+  return [];
+}
+
 /** Keeps the app's returns the same as Flipkart's. Returns how many arrived. */
 function fkSyncReturns_(account, token, started) {
-  const from = new Date(Date.now() - FK_RETURN_DAYS * 864e5).toISOString();
   const cache = CacheService.getScriptCache();
   const byItem = {};
   ['courier_return', 'customer_return'].forEach(function (source) {
-    try {
-      fkReturns_(token, source, from).forEach(function (ret) {
-        // A cancelled request never hides a newer live one of the same item.
-        if (byItem[ret.id] && ret.gone) return;
-        ret.type = source === 'courier_return' ? 'Courier Return' : 'Customer Return';
-        byItem[ret.id] = ret;
-      });
-    } catch (e) {
-      console.error(account + ' ' + source + ': ' + e.message);
-    }
+    fkRecentReturns_(account, token, source).forEach(function (ret) {
+      // A cancelled request never hides a newer live one of the same item.
+      if (byItem[ret.id] && ret.gone) return;
+      ret.type = source === 'courier_return' ? 'Courier Return' : 'Customer Return';
+      byItem[ret.id] = ret;
+    });
   });
   let returned = 0;
   Object.keys(byItem).forEach(function (id) {
