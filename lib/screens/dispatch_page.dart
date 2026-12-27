@@ -297,9 +297,7 @@ class _DispatchPageState extends State<DispatchPage> {
           ];
           return LayoutBuilder(
             builder: (context, box) => SingleChildScrollView(
-              child: SizedBox(
-                height: box.maxHeight < 640 ? 640 : box.maxHeight,
-                child: Column(
+              child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       PageHead('Dispatch Verification', actions: [
@@ -397,7 +395,10 @@ class _DispatchPageState extends State<DispatchPage> {
                                             : AppColors.red)),
                             ]),
                       ),
-                      Expanded(
+                      SizedBox(
+                        height: box.maxHeight - 300 < 480
+                            ? 480
+                            : box.maxHeight - 300,
                         child: SoTable<Doc>(
                           rows: rows,
                           columns: _columns(all),
@@ -410,7 +411,6 @@ class _DispatchPageState extends State<DispatchPage> {
                         ),
                       ),
                     ]),
-              ),
             ),
           );
         },
