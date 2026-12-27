@@ -12,6 +12,9 @@ function fkAction_(props, req) {
     const token = fkToken_(c.n, c.id, c.secret);
     let ids = (req.shipmentIds || []).map(String).filter(String).slice(0, 100);
     if (req.action === 'api_fk_ready') return fkReady_(token, c.account);
+    if (req.action === 'api_fk_otc_start') return fkOtcStart_(token);
+    if (req.action === 'api_fk_otc_tasks') return fkOtcTasks_(token);
+    if (req.action === 'api_fk_otc_end') return fkOtcEnd_(token, String(req.feId || ''), String(req.taskId || ''));
     let orders = [];
     if (!ids.length && req.orderIds) { // the app asks by order ID
       const found = fkByOrder_(token, req.orderIds.map(String),
@@ -40,6 +43,88 @@ function fkAction_(props, req) {
   } catch (e) {
     return { ok: false, error: e.message };
   }
+}
+
+/* ---------- Return handover codes (Flipkart Returns OTC API) ---------- */
+
+/** Pickup locations seen in this account's recent returns and orders. */
+function fkLocations_(token) {
+  const from = new Date(Date.now() - 45 * 864e5).toISOString();
+  const found = {};
+  ['courier_return', 'customer_return'].forEach(function (source) {
+    try {
+      const res = fkCall_(token, FK_HOST + '/sellers/v2/returns?source=' + source +
+        '&createdAfter=' + encodeURIComponent(from));
+      (res.returnItems || res.returns || []).forEach(function (r) {
+        if (r.locationId) found[r.locationId] = true;
+      });
+    } catch (e) {
+      console.error('Locations ' + source + ': ' + e.message);
+    }
+  });
+  const ids = Object.keys(found);
+  if (!ids.length) throw new Error('No pickup location found in the recent returns.');
+  return ids.slice(0, 5);
+}
+
+/** Runs [call] for every location; "no task today" is not a failure. */
+function fkEachLocation_(token, call) {
+  const errors = [];
+  fkLocations_(token).forEach(function (loc) {
+    try {
+      call(loc);
+    } catch (e) {
+      if (!/TRIPSHEET_TASK_NOT_FOUND/.test(e.message)) errors.push(e.message);
+    }
+  });
+  return errors;
+}
+
+/** The "Generate Start OTC" button of Seller Hub. */
+function fkOtcStart_(token) {
+  const list = [];
+  const errors = fkEachLocation_(token, function (loc) {
+    const res = fkCall_(token, FK_HOST + '/sellers/v3/returns/otc/start/details',
+      { sellerLocationId: loc, taskType: 'RETURN' });
+    const all = res.otcDetails || {};
+    Object.keys(all).forEach(function (id) {
+      const x = all[id];
+      list.push({ name: String(x.feName || id), otc: String(x.otc || ''),
+        expiry: Number(x.expiryTime) || 0, partner: String(x.logisticPartner || ''), lob: String(x.lob || '') });
+    });
+  });
+  if (!list.length && errors.length) return { ok: false, error: errors[0] };
+  return { ok: true, list: list };
+}
+
+/** Delivery executives who are at your place now. */
+function fkOtcTasks_(token) {
+  const list = [];
+  const errors = fkEachLocation_(token, function (loc) {
+    const res = fkCall_(token, FK_HOST + '/sellers/v3/returns/tasks/initial-load',
+      { sellerLocationId: loc, taskType: 'RETURN' });
+    const all = res.feDetails || {};
+    Object.keys(all).forEach(function (id) {
+      const x = all[id], task = x.task || {};
+      list.push({ feId: id, taskId: String(task.id || ''), status: String(task.status || ''),
+        name: String(x.feName || id), partner: String(x.logisticPartner || '') });
+    });
+  });
+  if (!list.length && errors.length) return { ok: false, error: errors[0] };
+  return { ok: true, list: list };
+}
+
+/** Reads every scanned parcel, as Flipkart asks, then gets the End OTC. */
+function fkOtcEnd_(token, feId, taskId) {
+  if (!feId || !taskId) return { ok: false, error: 'No delivery executive chosen.' };
+  let res = fkCall_(token, FK_HOST + '/sellers/v3/returns/tasks/shipments',
+    { taskId: taskId, feId: feId, pageSize: 25 });
+  for (let i = 0; i < 40 && res.hasMore && res.nextUrl; i++) {
+    res = fkCall_(token, fkUrl_(res.nextUrl));
+  }
+  const end = fkCall_(token, FK_HOST + '/sellers/v3/returns/otc/end/details',
+    { feId: feId, taskId: taskId, taskType: 'RETURN' });
+  return { ok: true, otc: String(end.otc || ''), scanned: Number(end.totalScanned) || 0 };
 }
 
 /** Courier and delivery place of one shipment, as Flipkart has them now. */

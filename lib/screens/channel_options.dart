@@ -93,6 +93,15 @@ class _ChannelOptionsState extends State<ChannelOptions> {
                   onPressed: _syncing ? null : _sync,
                   icon: const Icon(Icons.sync, size: 18),
                   label: Text(_syncing ? 'Syncing…' : 'Sync listing')),
+              // Meesho gives no product API, so its SKUs come from the orders.
+              if (widget.account.startsWith('Meesho'))
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: OutlinedButton.icon(
+                      onPressed: _syncing ? null : _sync,
+                      icon: const Icon(Icons.refresh, size: 18),
+                      label: const Text('Resync products')),
+                ),
               if (_result.isNotEmpty)
                 Padding(
                     padding: const EdgeInsets.only(top: 8),

@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import '../../team.dart';
 import '../../ui.dart';
 import '../batch_page.dart';
+import '../batch_processing_page.dart';
+import '../label_generation_page.dart';
+import '../scan_page.dart';
 import '../dispatch_page.dart';
 import '../ims/ims_screen.dart';
 import '../order_reports_page.dart';
@@ -25,6 +28,10 @@ const phoneTools = <(String, List<(String, IconData, Color)>)>[
     ('Manifests', Icons.receipt_long_outlined, AppColors.blue),
     ('Dispatch Check', Icons.fact_check_outlined, AppColors.amber),
     ('Saved Labels', Icons.print_outlined, AppColors.violet),
+    ('Scan & Pack', Icons.qr_code_scanner, AppColors.primary),
+    ('Pack Verification', Icons.verified_outlined, AppColors.green),
+    ('Batch Processing', Icons.layers_outlined, AppColors.blue),
+    ('Label Generation', Icons.label_outline, AppColors.amber),
   ]),
   ('Stock', [
     ('Inventory', Icons.warehouse_outlined, AppColors.primary),
@@ -62,7 +69,11 @@ String partOf(String tool) => switch (tool) {
       'Picklists' ||
       'Manifests' ||
       'Dispatch Check' ||
-      'Saved Labels' =>
+      'Saved Labels' ||
+      'Scan & Pack' ||
+      'Pack Verification' ||
+      'Batch Processing' ||
+      'Label Generation' =>
         'Orders',
       _ => 'Inventory',
     };
@@ -90,6 +101,10 @@ Widget phonePage(BuildContext context, String name) => switch (name) {
       'Manifests' => const BatchPage(manifests: true),
       'Dispatch Check' => const DispatchPage(),
       'Saved Labels' => const SavedLabelsPage(),
+      'Scan & Pack' => const ScanPage(verify: false),
+      'Pack Verification' => const ScanPage(verify: true),
+      'Batch Processing' => const BatchProcessingPage(),
+      'Label Generation' => const LabelGenerationPage(),
       'Channel Returns' => const ReturnsPage(),
       'Putaway' => const PutawayPage(),
       'Order Reports' => const OrderReportsPage(),

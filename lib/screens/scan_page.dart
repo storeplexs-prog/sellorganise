@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../bulk.dart';
 import '../data.dart';
+import '../ims/files.dart';
 import '../ims/logic.dart';
 import '../ui.dart';
+import '../widgets.dart';
 
 /// Scan an order ID to pack it. With [verify], each SKU is scanned too, so a
 /// wrong item cannot be packed.
@@ -21,6 +23,9 @@ class _ScanPageState extends State<ScanPage> {
   List<Doc> _order = const [];
   final _checked = <String>{};
   final _log = <(bool, String)>[];
+  String _portal = '';
+  int _verified = 0, _mismatch = 0;
+  num _units = 0;
 
   @override
   void dispose() {
@@ -39,6 +44,10 @@ class _ScanPageState extends State<ScanPage> {
     setState(() {
       _order = const [];
       _checked.clear();
+      if (widget.verify) {
+        _verified++;
+        _units += docs.fold<num>(0, (a, d) => a + n(d.data()['qty']));
+      }
     });
     _say(true, 'Packed $id');
   }
@@ -55,7 +64,10 @@ class _ScanPageState extends State<ScanPage> {
               normKey(s(d.data()['sku'])) == normKey(code))
             d
       ];
-      if (hit.isEmpty) return _say(false, 'Wrong item: $code');
+      if (hit.isEmpty) {
+        _mismatch++;
+        return _say(false, 'Wrong item: $code');
+      }
       setState(() => _checked.add(hit.first.id));
       if (_checked.length == _order.length) await _pack(_order);
       return;
@@ -69,9 +81,18 @@ class _ScanPageState extends State<ScanPage> {
           .limit(50)
           .get();
     }
+    // A parcel's tracking ID works as well as the order ID.
+    if (found.docs.isEmpty) {
+      found = await col('orders')
+          .where('tracking', isEqualTo: code)
+          .limit(50)
+          .get();
+    }
     final waiting = [
       for (final d in found.docs)
-        if (s(d.data()['status']) == 'Pending') d
+        if (s(d.data()['status']) == 'Pending' &&
+            (_portal.isEmpty || s(d.data()['account']).startsWith(_portal)))
+          d
     ];
     if (!mounted) return;
     if (waiting.isEmpty) {
@@ -87,6 +108,31 @@ class _ScanPageState extends State<ScanPage> {
   @override
   Widget build(BuildContext context) =>
       ListView(padding: const EdgeInsets.all(20), children: [
+        if (widget.verify) ...[
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final (label, value) in [
+              ('Orders verified', '$_verified'),
+              ('Mismatches caught', '$_mismatch'),
+              ('Units verified', '${_units.toInt()}'),
+            ])
+              StatCard(label: label, value: value, width: 180),
+          ]),
+          const SizedBox(height: 12),
+        ] else ...[
+          DropdownButtonFormField<String>(
+            value: _portal,
+            decoration: const InputDecoration(labelText: 'Portal'),
+            items: [
+              for (final p in const [
+                '', 'Flipkart', 'Meesho', 'Amazon', 'Myntra'
+              ])
+                DropdownMenuItem(
+                    value: p, child: Text(p.isEmpty ? 'All portals' : p))
+            ],
+            onChanged: (v) => setState(() => _portal = v ?? ''),
+          ),
+          const SizedBox(height: 12),
+        ],
         TextField(
           controller: _code,
           focusNode: _focus,
@@ -130,5 +176,17 @@ class _ScanPageState extends State<ScanPage> {
               leading: Icon(ok ? Icons.check_circle : Icons.error,
                   color: ok ? AppColors.green : AppColors.red),
               title: Text(text)),
+        if (_log.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+                onPressed: () => giveSheet(context, 'scan-log.xlsx', [
+                      ['Result', 'Details'],
+                      for (final (ok, text) in _log)
+                        [ok ? 'OK' : 'Problem', text],
+                    ]),
+                icon: const Icon(Icons.download, size: 18),
+                label: const Text('Export log')),
+          ),
       ]);
 }

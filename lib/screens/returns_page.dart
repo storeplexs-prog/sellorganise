@@ -8,8 +8,8 @@ import '../ims/logic.dart';
 import '../photo.dart';
 import '../ui.dart';
 import '../widgets.dart';
-import 'invi_extras.dart';
 import 'order_detail_page.dart';
+import 'return_otc.dart';
 import 'so_table.dart';
 
 const returnTabs = [
@@ -456,6 +456,12 @@ class _ReturnsPageState extends State<ReturnsPage> {
                         onPressed: () => _scan(docs),
                         icon: const Icon(Icons.qr_code_scanner, size: 18),
                         label: const Text('Scan & receive')),
+                    OutlinedButton(
+                        onPressed: () => showReturnOtc(context, end: false),
+                        child: const Text('Generate start OTC')),
+                    OutlinedButton(
+                        onPressed: () => showReturnOtc(context, end: true),
+                        child: const Text('Returns OTP')),
                     if (chosen.isNotEmpty) ...[
                       OutlinedButton(
                           onPressed: () => run(() async {
