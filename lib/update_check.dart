@@ -24,31 +24,39 @@ String _installerUrl(int build) {
   return '$_releases/download/v1.0.$build/$file';
 }
 
-/// Newest build already offered, and whether the popup is open now.
-int _offered = 0;
+/// Newest build already offered, the one the phone was reminded about, and
+/// whether the popup is open now.
+int _offered = 0, _reminded = 0;
 bool _open = false;
 
-/// Looks for a new build now, every 3 minutes and when the app comes back to
-/// the front. Call the returned function to stop.
+bool get _isPhone => defaultTargetPlatform == TargetPlatform.android;
+
+/// The PC app looks now, every 3 minutes and when it comes to the front.
+///
+/// The phone updates as the app is opened: the download starts by itself and
+/// Android asks to install. Only if that does not go through, a popup shows
+/// when the person comes back to the app. Call the returned function to stop.
 VoidCallback watchForUpdates(BuildContext context) {
   // The web page is new on every reload, so it never asks.
   if (kIsWeb || appBuild == 0) return () {};
-  void check() {
-    if (context.mounted) checkForUpdate(context);
+  void check({bool opening = false}) {
+    if (context.mounted) checkForUpdate(context, opening: opening);
   }
 
-  final timer = Timer.periodic(const Duration(minutes: 3), (_) => check());
+  final timer = _isPhone
+      ? null
+      : Timer.periodic(const Duration(minutes: 3), (_) => check());
   final life = AppLifecycleListener(onResume: check);
-  check();
+  check(opening: true);
   return () {
-    timer.cancel();
+    timer?.cancel();
     life.dispose();
   };
 }
 
-/// If a newer build exists, shows an "Update now" popup on the phone and PC
-/// apps, which download and install it.
-Future<void> checkForUpdate(BuildContext context) async {
+/// Installs a newer build if there is one for this device.
+Future<void> checkForUpdate(BuildContext context,
+    {bool opening = false}) async {
   if (kIsWeb || appBuild == 0 || _open) return;
   num latest;
   try {
@@ -56,13 +64,24 @@ Future<void> checkForUpdate(BuildContext context) async {
         .get(Uri.parse('$_versionUrl?t=${DateTime.now().millisecondsSinceEpoch}'))
         .timeout(const Duration(seconds: 10));
     if (r.statusCode != 200) return;
-    final b = (jsonDecode(r.body) as Map)['build'];
+    final v = jsonDecode(r.body) as Map;
+    // A release that only changed the PC or web does not reach the phone.
+    final b = _isPhone ? v['phone'] ?? v['build'] : v['build'];
     if (b is! num) return;
     latest = b;
   } catch (_) {
     return; // No internet: try next time.
   }
-  if (latest <= appBuild || latest <= _offered || _open || !context.mounted) {
+  if (latest <= appBuild || _open || !context.mounted) return;
+  var auto = false;
+  if (_isPhone && opening) {
+    if (latest <= _offered) return;
+    auto = true;
+  } else if (_isPhone) {
+    // Back in the app and still old: the install did not go through.
+    if (latest != _offered || latest <= _reminded) return;
+    _reminded = latest.toInt();
+  } else if (latest <= _offered) {
     return;
   }
   _offered = latest.toInt();
@@ -72,15 +91,20 @@ Future<void> checkForUpdate(BuildContext context) async {
   await showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (ctx) => _UpdateDialog(url: url, latest: latest.toInt()),
+    builder: (ctx) =>
+        _UpdateDialog(url: url, latest: latest.toInt(), auto: auto),
   );
   _open = false;
 }
 
 class _UpdateDialog extends StatefulWidget {
-  const _UpdateDialog({required this.url, required this.latest});
+  const _UpdateDialog(
+      {required this.url, required this.latest, required this.auto});
   final String url;
   final int latest;
+
+  /// Start the download without waiting for a tap.
+  final bool auto;
 
   @override
   State<_UpdateDialog> createState() => _UpdateDialogState();
@@ -89,6 +113,12 @@ class _UpdateDialog extends StatefulWidget {
 class _UpdateDialogState extends State<_UpdateDialog> {
   double? _progress;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.auto) _update();
+  }
 
   Future<void> _update() async {
     setState(() {
