@@ -88,6 +88,7 @@ class _PanelState extends State<_Panel> {
     switch (name) {
       case 'Quantity':
         final q = value as (String, num)?;
+        if (q != null) _way = q.$1;
         return Row(children: [
           Expanded(
             child: _drop<String>('Equal to', q?.$1 ?? qtyWays.first,
