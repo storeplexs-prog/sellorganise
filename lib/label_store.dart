@@ -21,7 +21,9 @@ Uint8List unpackLabel(Uint8List packed) =>
     Uint8List.fromList(GZipDecoder().decodeBytes(packed));
 
 /// Saves what the label sorter sends and clears out old ones.
-Future<int> saveLabels(List<dynamic> rows) async {
+/// [mark] notes the label as taken. A download marks it only once the file is
+/// really saved.
+Future<int> saveLabels(List<dynamic> rows, {bool mark = true}) async {
   var saved = 0;
   var batch = FirebaseFirestore.instance.batch();
   var waiting = 0;
@@ -56,7 +58,8 @@ Future<int> saveLabels(List<dynamic> rows) async {
   if (waiting > 0) await batch.commit();
   // A label taken means the parcel is being made up (see Putaway).
   await markLabelled([
-    for (final x in rows)
+    if (mark)
+      for (final x in rows)
       if (x is Map && s(x['orderId']).isNotEmpty) s(x['orderId'])
   ]);
   await pruneLabels();

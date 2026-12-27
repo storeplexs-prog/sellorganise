@@ -11,8 +11,8 @@ import 'ims/logic.dart';
 import 'rtd.dart';
 
 /// Auto processor: moves new orders forward by itself while the app is open.
-/// With "manifest" ticked, Flipkart orders are also packed and marked ready to
-/// dispatch on Flipkart.
+/// Schedules and "Auto Process Now" pack Flipkart orders, which makes their
+/// label. With "manifest" ticked they are also marked ready to dispatch.
 class AutoRules {
   const AutoRules(
       {this.on = false,
@@ -20,10 +20,14 @@ class AutoRules {
       this.pack = false,
       this.accounts = const [],
       this.manifest = false,
+      this.label = false,
       this.sla = ''});
 
   /// Also add to today's manifest.
   final bool manifest;
+
+  /// Without [manifest]: still pack Flipkart orders, so their label is ready.
+  final bool label;
 
   /// Which orders by their ship-by time: see [slaNames].
   final String sla;
@@ -104,6 +108,7 @@ class Schedule {
       pick: pick,
       pack: pack || manifest,
       manifest: manifest,
+      label: true,
       sla: sla,
       accounts: accounts);
 }
@@ -286,6 +291,24 @@ Future<AutoResult> runProcessor(AutoRules rules) async {
       } else {
         plan.changes.remove(k);
         plan.held[k] = rtd.why[order] ?? 'Not marked ready';
+      }
+    }
+  }
+  if (rules.label && !rules.manifest && plan.changes.isNotEmpty) {
+    final byId = {for (final d in got) d.id: d.data()};
+    final flip = [
+      for (final k in plan.changes.keys)
+        if (s(byId[k]!['account']).startsWith('Flipkart')) k
+    ];
+    final rtd = await readyOnPanel([for (final k in flip) byId[k]!],
+        pack: true, dispatch: false);
+    for (final k in flip) {
+      final order = s(byId[k]!['orderId']);
+      if (rtd.ready.contains(order)) {
+        plan.changes[k]!.addAll({'picked': true, 'status': 'Ready to ship'});
+      } else {
+        plan.changes.remove(k);
+        plan.held[k] = rtd.why[order] ?? 'Label not made';
       }
     }
   }

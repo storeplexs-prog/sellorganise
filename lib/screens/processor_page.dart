@@ -17,8 +17,9 @@ class ProcessorPage extends StatelessWidget {
       ListView(padding: const EdgeInsets.all(20), children: [
         AppCard(
           title: 'Auto Process Orders',
-          subtitle: 'Runs while the app is open. It works in this app only and '
-              'confirms nothing on the marketplace.',
+          subtitle: 'Flipkart orders are packed (label made) on the panel; with '
+              'Manifest they are also marked ready to dispatch. Schedules run '
+              'with the PC off too.',
           child: Wrap(spacing: 10, runSpacing: 10, children: [
             FilledButton.icon(
                 onPressed: () => showDialog<void>(
@@ -98,8 +99,9 @@ class _Choices extends StatelessWidget {
             contentPadding: EdgeInsets.zero,
             value: manifest,
             title: const Text('Manifest: ready to dispatch on Flipkart'),
-            subtitle: const Text('Packs and marks the orders on the panel. A schedule '
-                'also runs with the PC off.'),
+            subtitle: const Text(
+                'Off: Flipkart orders are only packed and their label is kept '
+                'ready to download.'),
             onChanged: (v) => onChanged({'manifest': v == true})),
       ]);
 }
@@ -148,7 +150,8 @@ class _NowDialogState extends State<_NowDialog> {
       accounts: _accounts,
       sla: _sla,
       pack: _pack || _manifest,
-      manifest: _manifest);
+      manifest: _manifest,
+      label: true);
 
   Future<void> _process() async {
     setState(() => _busy = true);
@@ -228,7 +231,7 @@ class _PreferencesState extends State<_Preferences> {
   static const _days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
   List<Schedule> _list = [];
   int _at = 0;
-  bool _enabled = true, _instant = false, _loaded = false;
+  bool _enabled = true, _instant = false, _loaded = false, _guard = true;
   AutoRules _rules = const AutoRules();
 
   @override
@@ -237,6 +240,7 @@ class _PreferencesState extends State<_Preferences> {
     Future.wait([
       col('settings').doc('schedules').get(),
       col('settings').doc('processor').get(),
+      col('settings').doc('labelPrefs').get(),
     ]).then((d) {
       if (!mounted) return;
       setState(() {
@@ -247,6 +251,7 @@ class _PreferencesState extends State<_Preferences> {
         _enabled = d[0].data()?['enabled'] != false;
         _rules = AutoRules.from(d[1].data());
         _instant = _rules.on;
+        _guard = d[2].data()?['guard'] != false;
         _loaded = true;
       });
     }).catchError((Object e) {
@@ -296,6 +301,9 @@ class _PreferencesState extends State<_Preferences> {
               pack: _rules.pack,
               accounts: _rules.accounts)
           .toMap());
+      await col('settings')
+          .doc('labelPrefs')
+          .set({'guard': _guard}, SetOptions(merge: true));
       if (!mounted) return;
       toast(context, 'Saved');
       Navigator.pop(context);
@@ -329,6 +337,12 @@ class _PreferencesState extends State<_Preferences> {
                               'Also process each new order at once'),
                           value: _instant,
                           onChanged: (v) => setState(() => _instant = v)),
+                      SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text(
+                              'Mark downloaded labels and warn on reprint'),
+                          value: _guard,
+                          onChanged: (v) => setState(() => _guard = v)),
                       const Divider(),
                       Wrap(spacing: 8, runSpacing: 8, children: [
                         for (final (i, y) in _list.indexed)

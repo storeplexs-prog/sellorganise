@@ -306,9 +306,16 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
 
   Future<void> _download(Object? packed, String kind, String id) async {
     try {
+      if (kind == 'label') {
+        final ok = await guardReprint(context, [
+          {'orderId': id}
+        ]);
+        if (ok == null || ok.isEmpty || !mounted) return;
+      }
       final bytes = unpackLabel((packed as Blob).bytes);
       await savePdf(context,
           '$kind-${id.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_')}.pdf', bytes);
+      if (kind == 'label') await markLabelled([id]);
     } catch (e) {
       if (mounted) toast(context, 'Could not save the file: $e');
     }

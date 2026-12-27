@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:archive/archive.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_selector/file_selector.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -178,7 +179,7 @@ Future<(Uint8List, Uint8List?, bool)> croppedLabels(
   try {
     final prefs = await labelPrefs();
     final (label, invoice) = await cropLabels(pdfs, await labelMasters(),
-        sort: s(prefs['sort']), size: s(prefs['size']), keep: saveLabels);
+        sort: s(prefs['sort']), size: s(prefs['size']), keep: (rows) => saveLabels(rows, mark: false));
     return (label, invoice, true);
   } catch (e) {
     debugPrint('Crop: $e');
@@ -287,11 +288,110 @@ Future<void> _sayMissing(
               ],
             ));
 
+/// Before labels that were already downloaded are printed again, warns and asks
+/// why. Returns the orders to print, or null to print nothing. A download that
+/// failed is not marked, so it is never asked about.
+Future<List<Map<String, dynamic>>?> guardReprint(
+    BuildContext context, List<Map<String, dynamic>> orders) async {
+  if ((await labelPrefs())['guard'] == false) return orders;
+  final ids = {for (final o in orders) s(o['orderId'])}.toList()..remove('');
+  // Read again: the list on screen can be old.
+  final taken = <String, int>{};
+  final refs = <DocumentReference<Map<String, dynamic>>>[];
+  for (var i = 0; i < ids.length; i += 30) {
+    final got = await col('orders')
+        .where('orderId', whereIn: ids.skip(i).take(30).toList())
+        .get();
+    for (final d in got.docs) {
+      if (d.data()['labelAt'] == null) continue;
+      taken[s(d.data()['orderId'])] = n(d.data()['labelAt']).toInt();
+      refs.add(d.reference);
+    }
+  }
+  if (taken.isEmpty || !context.mounted) return orders;
+  final fresh = [
+    for (final o in orders)
+      if (!taken.containsKey(s(o['orderId']))) o
+  ];
+  final why = TextEditingController();
+  // '' = only the new ones, a reason = print everything again.
+  final answer = await showDialog<String>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => StatefulBuilder(
+      builder: (context, set) => AlertDialog(
+        icon: const Icon(Icons.warning_amber_rounded,
+            color: Colors.orange, size: 40),
+        title: Text(taken.length == 1
+            ? 'This label was already downloaded'
+            : '${taken.length} labels were already downloaded'),
+        content: SizedBox(
+          width: 440,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Printing again can put two labels on parcels.'),
+              const SizedBox(height: 8),
+              Text([
+                for (final e in taken.entries.take(8))
+                  '${e.key}  ·  ${whenText(e.value)}',
+                if (taken.length > 8) 'and ${taken.length - 8} more',
+              ].join('\n')),
+              const SizedBox(height: 12),
+              TextField(
+                  controller: why,
+                  onChanged: (_) => set(() {}),
+                  decoration: const InputDecoration(
+                      labelText: 'Reason for printing again')),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
+          if (fresh.isNotEmpty)
+            OutlinedButton(
+                onPressed: () => Navigator.pop(context, ''),
+                child: const Text('Only the new ones')),
+          FilledButton(
+              onPressed: why.text.trim().isEmpty
+                  ? null
+                  : () => Navigator.pop(context, why.text.trim()),
+              child: const Text('Print again')),
+        ],
+      ),
+    ),
+  );
+  if (answer == null) return null;
+  if (answer.isEmpty) return fresh;
+  final entry = {
+    'at': DateTime.now().millisecondsSinceEpoch,
+    'why': answer,
+    'by': FirebaseAuth.instance.currentUser?.email ?? '',
+  };
+  for (final ref in refs) {
+    await ref.update({
+      'labelReprints': FieldValue.arrayUnion([entry])
+    });
+  }
+  return orders;
+}
+
 /// Downloads the labels, invoices or both of these orders as one PDF, in the
 /// chosen label order. Returns the order IDs that are in it.
 Future<Set<String>> downloadOrderDocs(BuildContext context,
     List<Map<String, dynamic>> orders, DocKind kind,
     {bool fresh = false}) async {
+  if (kind != DocKind.invoice && orders.isNotEmpty) {
+    try {
+      final chosen = await guardReprint(context, orders);
+      if (chosen == null || !context.mounted) return {};
+      orders = chosen;
+    } catch (e) {
+      if (context.mounted) toast(context, 'Could not check old downloads: $e');
+      return {};
+    }
+  }
   final count = {for (final o in orders) s(o['orderId'])}.length;
   if (count == 0) return {};
   toast(context, 'Getting $count ${count == 1 ? 'file' : 'files'}...');
@@ -302,6 +402,8 @@ Future<Set<String>> downloadOrderDocs(BuildContext context,
       await savePdf(context,
           '${_kindName(kind)}-${DateTime.now().millisecondsSinceEpoch}.pdf',
           got.pdf!);
+      // Only now: a file that was not saved leaves the order unmarked.
+      if (kind != DocKind.invoice) await markLabelled(got.done.toList());
     }
     if (context.mounted && got.raw) {
       toast(context, 'Could not crop: saved as the marketplace sent it');
@@ -325,8 +427,12 @@ String _safe(String v) {
 Future<void> downloadOrderZip(
     BuildContext context, List<Map<String, dynamic>> orders) async {
   if (orders.isEmpty) return toast(context, 'No orders chosen');
-  toast(context, 'Making the ZIP...');
   try {
+    final chosen = await guardReprint(context, orders);
+    if (chosen == null || chosen.isEmpty || !context.mounted) return;
+    orders = chosen;
+    toast(context, 'Making the ZIP...');
+    final labelled = <String>{};
     final folders = s((await labelPrefs())['folders']);
     final groups = <String, List<Map<String, dynamic>>>{};
     for (final o in orders) {
@@ -347,7 +453,10 @@ Future<void> downloadOrderZip(
           zip.addFile(ArchiveFile(
               '${g.key}/${_kindName(kind)}.pdf', got.pdf!.length, got.pdf!));
         }
-        if (kind == DocKind.label) missing.addAll(got.missing);
+        if (kind == DocKind.label) {
+          missing.addAll(got.missing);
+          if (got.pdf != null) labelled.addAll(got.done);
+        }
       }
     }
     if (!context.mounted) return;
@@ -362,6 +471,7 @@ Future<void> downloadOrderZip(
         final path = await saveLabelFile(name, bytes);
         if (context.mounted) toast(context, 'Saved: $path');
       }
+      await markLabelled(labelled.toList());
     }
     if (context.mounted && missing.isNotEmpty) {
       await _sayMissing(context, missing);

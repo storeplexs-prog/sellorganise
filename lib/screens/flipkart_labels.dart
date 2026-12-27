@@ -7,6 +7,7 @@ import '../data.dart';
 import '../ims/logic.dart';
 import '../ims/store.dart' show saveMaster;
 import '../label_docs.dart';
+import '../label_store.dart' show markLabelled;
 import '../otp.dart' show mailService;
 import '../ui.dart';
 import '../widgets.dart';
@@ -197,7 +198,14 @@ class _FlipkartLabelsPageState extends State<FlipkartLabelsPage> {
 
   /// Labels come cropped and sorted; invoices are their own file.
   Future<void> _download({bool invoices = false}) async {
-    final ids = _chosen(_packed);
+    var ids = _chosen(_packed);
+    String orderOf(String shipment) => '${_packed.firstWhere((x) => '${x['shipmentId']}' == shipment)['orderId']}';
+    if (!invoices) {
+      final chosen = await guardReprint(context,
+          [for (final id in ids) {'orderId': orderOf(id), 'shipment': id}]);
+      if (chosen == null || chosen.isEmpty || !mounted) return;
+      ids = [for (final x in chosen) '${x['shipment']}'];
+    }
     setState(() => _busy = true);
     final r = await _ask('api_fk_labels', ids);
     if (!mounted) return;
@@ -218,6 +226,7 @@ class _FlipkartLabelsPageState extends State<FlipkartLabelsPage> {
             'flipkart-${invoices && ok ? 'invoices' : 'labels'}-'
             '${DateTime.now().millisecondsSinceEpoch}.pdf',
             file);
+        if (!invoices) await markLabelled([for (final id in ids) orderOf(id)]);
         if (mounted && !ok) {
           toast(context, 'Could not crop: saved as Flipkart sent it');
         }

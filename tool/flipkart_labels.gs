@@ -586,7 +586,7 @@ function fkDeep_(v) {
 
 /** Whether a schedule starts now: its day, and at most an hour after its time. */
 function fkDue_(x, clock, weekday) {
-  if (x.on === false || x.manifest !== true) return false;
+  if (x.on === false) return false;
   if ((x.days || []).map(Number).indexOf(weekday) < 0) return false;
   const mins = function (t) { const p = String(t).split(':'); return Number(p[0]) * 60 + Number(p[1]); };
   const late = mins(clock) - mins(x.time || '09:00');
@@ -606,9 +606,19 @@ function fkSla_(sh, sla, now) {
   return by.getTime() - now.getTime() <= Number(sla) * 36e5;
 }
 
+/** Writes these fields on the app's orders of one shipment. */
+function fkMark_(sh, fields) {
+  const order = String(((sh.orderItems || [])[0] || {}).orderId || '');
+  if (!order) return;
+  azQuery_('orders', ['orderId', 'EQUAL', order]).forEach(function (o) {
+    fkPatch_('projects/' + FK_PROJECT + '/databases/(default)/documents/orders/' + o._id, fields);
+  });
+}
+
 /**
- * Accepts and packs the new orders of a due schedule; they are marked ready to
- * dispatch a little later, once Flipkart has packed them.
+ * Accepts and packs the new orders of a due schedule, which makes their label.
+ * With "manifest" they are marked ready to dispatch a little later, once
+ * Flipkart has packed them.
  */
 function fkSchedules_(props) {
   const doc = fkDb_(FK_DOCS + '/settings/schedules', 'get').fields || {};
@@ -636,13 +646,22 @@ function fkSchedules_(props) {
     const notes = [];
 
     mine.forEach(function (x) {
-      const ids = fkOpen_(token, ['APPROVED'])
+      const open = fkOpen_(token, ['APPROVED']);
+      const ids = open
         .filter(function (sh) { return fkSla_(sh, String(x.sla || ''), now); })
         .map(function (sh) { return String(sh.shipmentId); }).slice(0, 100);
       for (let i = 0; i < ids.length; i += 25) {
         const res = fkPack_(token, c.account, ids.slice(i, i + 25));
         if (res.ok === false) { notes.push(res.error); continue; }
-        (res.done || []).forEach(function (id) { waiting.push(String(id)); });
+        if (x.manifest === true) {
+          (res.done || []).forEach(function (id) { waiting.push(String(id)); });
+        } else {
+          open.forEach(function (sh) {
+            if ((res.done || []).map(String).indexOf(String(sh.shipmentId)) < 0) return;
+            fkMark_(sh, { status: 'Ready to ship', auto: true });
+          });
+          if ((res.done || []).length) notes.push(res.done.length + ' labels ready to download');
+        }
         (res.failed || []).forEach(function (f) { notes.push(f); });
       }
     });
@@ -659,11 +678,7 @@ function fkSchedules_(props) {
         const done = (res.done || []).map(String);
         found.forEach(function (sh) {
           if (done.indexOf(String(sh.shipmentId)) < 0) return;
-          const order = String(((sh.orderItems || [])[0] || {}).orderId || '');
-          azQuery_('orders', ['orderId', 'EQUAL', order]).forEach(function (o) {
-            fkPatch_('projects/' + FK_PROJECT + '/databases/(default)/documents/orders/' + o._id,
-              { status: 'Ready to ship', manifest: day, auto: true });
-          });
+          fkMark_(sh, { status: 'Ready to ship', manifest: day, auto: true });
         });
         (res.failed || []).forEach(function (f) { notes.push(f); });
         waiting = waiting.filter(function (id) { return done.indexOf(id) < 0; });

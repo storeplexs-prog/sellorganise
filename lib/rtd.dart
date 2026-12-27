@@ -18,8 +18,10 @@ class Rtd {
 }
 
 /// Marks these orders ready on the panel; [pack] accepts and packs them first.
+/// Without [dispatch] they are only packed (which makes their label), and
+/// [Rtd.ready] holds the packed ones.
 Future<Rtd> readyOnPanel(List<Map<String, dynamic>> orders,
-    {bool pack = false}) async {
+    {bool pack = false, bool dispatch = true}) async {
   final out = Rtd();
   if (orders.isEmpty) return out;
   final list = await mailService({'action': 'api_list'});
@@ -58,6 +60,17 @@ Future<Rtd> readyOnPanel(List<Map<String, dynamic>> orders,
           refused = ['${r['error']}'];
         }
       }
+      if (!dispatch) {
+        out.ready.addAll(part.where(out.packed.contains));
+        for (final id in part) {
+          if (!out.ready.contains(id)) {
+            out.why[id] =
+                refused.isEmpty ? 'Flipkart did not pack it' : refused.first;
+          }
+        }
+        out.said.addAll({for (final x in refused) '${e.key}: $x'});
+        continue;
+      }
       var r = await ask('api_fk_dispatch');
       // Flipkart takes a few seconds to finish packing.
       for (var t = 0; pack && r['ok'] != true && t < 3; t++) {
@@ -83,7 +96,13 @@ Future<Rtd> readyOnPanel(List<Map<String, dynamic>> orders,
     }
   }
   final done = mine.values.expand((x) => x).where(out.ready.contains).length;
-  if (done > 0) out.said.insert(0, '$done orders ready to dispatch on Flipkart');
+  if (done > 0) {
+    out.said.insert(
+        0,
+        dispatch
+            ? '$done orders ready to dispatch on Flipkart'
+            : '$done orders packed on Flipkart, labels ready to download');
+  }
   if (byHand > 0) {
     out.said.add('$byHand Amazon/Meesho orders: added to the manifest here '
         'only. Mark them ready on their own panel.');

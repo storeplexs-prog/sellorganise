@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../data.dart';
@@ -137,7 +138,8 @@ class _LabelGenerationPageState extends State<LabelGenerationPage> {
     if (ok == true) {
       await col('settings')
           .doc('labelPrefs')
-          .set({'sort': sort, 'size': size, 'folders': folders});
+          .set({'sort': sort, 'size': size, 'folders': folders},
+              SetOptions(merge: true));
     }
   }
 
