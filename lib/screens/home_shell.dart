@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../auto.dart';
 import '../data.dart';
+import '../last_page.dart';
 import '../otp.dart';
 import '../processor.dart';
 import '../team.dart';
@@ -108,6 +109,14 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
+    // After a refresh, open the page that was open.
+    final kept = lastPage();
+    for (final g in appMenu) {
+      if (g.$3.contains(kept) && canSee(g.$1)) {
+        _page = kept;
+        _open = g.$1;
+      }
+    }
     _sync = Timer.periodic(const Duration(seconds: 30), (_) {
       _checkChannels();
       if (seesOrders) runDailyReport(context);
@@ -126,6 +135,7 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void _go(String page) => setState(() {
+        keepPage(page);
         _page = page;
         _open = appMenu.firstWhere((g) => g.$3.contains(page)).$1;
       });
