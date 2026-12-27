@@ -251,6 +251,7 @@ function azQuery_(collection, where) {
     .map(function (x) {
       const o = azPlain_(x.document.fields || {});
       o._id = decodeURIComponent(x.document.name.split('/').pop());
+      o._name = x.document.name; // the exact name, for writing back
       return o;
     });
 }

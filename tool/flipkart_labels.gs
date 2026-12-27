@@ -746,13 +746,17 @@ function photoSync_(props, started) {
   });
   const links = {};
   azQuery_('listingMap').forEach(function (l) {
-    if (!l.sku) return;
+    if (!l.sku) {
+      // A blank row an earlier version of this code made: only a picture.
+      if (l.image && !l.account && !l.master) fkDb_('https://firestore.googleapis.com/v1/' +
+        l._name.split('/').map(encodeURIComponent).join('/'), 'delete');
+      return;
+    }
     const key = (l.account + '|' + l.sku).toLowerCase();
     if (l.master) links[key] = l.master;
     // The listing's own picture stays on its channel SKU.
     if (pictures[key] && l.image !== pictures[key] && Date.now() - started < 5 * 60000) {
-      fkPatch_('projects/' + FK_PROJECT + '/databases/(default)/documents/listingMap/' + l._id,
-        { image: pictures[key] });
+      fkPatch_(l._name, { image: pictures[key] });
     }
   });
   let added = 0;
@@ -760,8 +764,7 @@ function photoSync_(props, started) {
     const sku = key.slice(key.indexOf('|') + 1);
     const m = masters[links[key] || lower[sku]];
     if (!m || m.photo || Date.now() - started > 5 * 60000) return;
-    fkPatch_('projects/' + FK_PROJECT + '/databases/(default)/documents/masterSkus/' + m._id,
-      { photo: pictures[key] });
+    fkPatch_(m._name, { photo: pictures[key] });
     m.photo = pictures[key];
     added++;
   });
