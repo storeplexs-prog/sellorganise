@@ -15,6 +15,7 @@ import 'labels/crop.dart';
 import 'labels/merge.dart';
 import 'labels/save.dart';
 import 'otp.dart' show mailService;
+import 'screens/order_table.dart' show whenText;
 import 'widgets.dart';
 
 /// What can be downloaded for an order.
