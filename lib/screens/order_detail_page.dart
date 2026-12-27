@@ -35,6 +35,109 @@ String stepTime(Object? at) {
   return d == null ? '' : DateFormat('d MMM yyyy, h:mm a').format(d);
 }
 
+/// Whether any work on this order was done in SellOrganise (picklist,
+/// packing, manifest or scan check).
+bool doneBySellOrganise(Iterable<Map<String, dynamic>> lines) => lines.any(
+    (o) =>
+        ['batch', 'picklist', 'manifest', 'verified', 'auto', 'picked']
+            .any((k) => o[k] != null && o[k] != false && s(o[k]).isNotEmpty));
+
+/// Fades and slides its child in, a little later for each [step].
+class _Rise extends StatelessWidget {
+  const _Rise(this.step, this.child);
+  final int step;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: Duration(milliseconds: 420 + step * 140),
+        curve: Curves.easeOutCubic,
+        child: child,
+        builder: (context, v, child) => Opacity(
+            opacity: v,
+            child: Transform.translate(
+                offset: Offset(0, (1 - v) * 24), child: child)),
+      );
+}
+
+/// The top band: our logo, the selling account and whether the order was
+/// handled in SellOrganise.
+class _Banner extends StatelessWidget {
+  const _Banner(this.account, this.orderId, this.ours);
+  final String account, orderId;
+  final bool ours;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            gradient: const LinearGradient(
+                colors: [AppColors.side, AppColors.primary])),
+        child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 16,
+            runSpacing: 12,
+            children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: 1),
+                  duration: const Duration(milliseconds: 900),
+                  curve: Curves.elasticOut,
+                  builder: (context, v, child) =>
+                      Transform.scale(scale: v, child: child),
+                  child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14)),
+                      child: const LogoMark(size: 36)),
+                ),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(account.isEmpty ? 'Unknown account' : account,
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800)),
+                        Text(orderId,
+                            style: const TextStyle(
+                                color: Colors.white70, fontSize: 12.5)),
+                      ]),
+                ),
+              ]),
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 1200),
+                curve: Curves.elasticOut,
+                builder: (context, v, child) =>
+                    Transform.scale(scale: v, child: child),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(30)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(ours ? Icons.verified : Icons.remove_circle_outline,
+                        size: 20,
+                        color: ours ? AppColors.green : AppColors.muted),
+                    const SizedBox(width: 8),
+                    Text('Processed by SellOrganise: ${ours ? 'Yes' : 'No'}',
+                        style: const TextStyle(
+                            fontSize: 12.5, fontWeight: FontWeight.w800)),
+                  ]),
+                ),
+              ),
+            ]),
+      );
+}
+
 /// The steps of an order: name, whether done, and when if that was recorded.
 List<(String, bool, String)> orderSteps(
     Map<String, dynamic> o, Map<String, dynamic>? label) {
@@ -215,11 +318,19 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
               : [s(o['city']), s(o['state']), s(o['pincode'])]
                   .where((x) => x.isNotEmpty)
                   .join(', ')),
-      ('Picklist ID', s(o['picklist'])),
-      ('Manifest ID', s(o['manifest'])),
-      ('Putaway', s(o['putaway'])),
-      ('Return received', s(o['received'])),
-      ('Claim', s(o['claim'])),
+      ('Batch ID', s(o['batch']).isEmpty ? 'Not in a batch' : s(o['batch'])),
+      ('Picklist ID',
+          s(o['picklist']).isEmpty ? 'Not made yet' : s(o['picklist'])),
+      ('Manifest ID',
+          s(o['manifest']).isEmpty ? 'Not made yet' : s(o['manifest'])),
+      // Only returned orders have these.
+      if (s(o['retType']).isNotEmpty || s(o['received']).isNotEmpty) ...[
+        ('Return type', s(o['retType'])),
+        ('Return tracking', s(o['retTracking'])),
+        ('Return received', s(o['received'])),
+        ('Putaway', s(o['putaway'])),
+        ('Claim', s(o['claim'])),
+      ],
     ]);
     return AppCard(
       title: 'Order no: ${s(o['orderId'] ?? label['orderId'])}',
@@ -421,17 +532,20 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     final id = s(label?['orderId'] ?? o['orderId'] ?? widget.id);
     const gap = SizedBox(height: 14);
     final main = [
-      _info(o, lines),
+      _Banner(s(o['account'] ?? label?['platform']), id,
+          doneBySellOrganise(lines)),
+      gap,
+      _Rise(0, _info(o, lines)),
       if (lines.isNotEmpty) ...[
         gap,
-        _items(lines),
+        _Rise(1, _items(lines)),
         gap,
-        _timeline(orderSteps(o, label)),
+        _Rise(2, _timeline(orderSteps(o, label))),
       ],
     ];
     final side = [
-      _shipping(lines, id),
-      if (lines.isNotEmpty) ...[gap, _history(o)],
+      _Rise(1, _shipping(lines, id)),
+      if (lines.isNotEmpty) ...[gap, _Rise(2, _history(o))],
     ];
     return LayoutBuilder(
       builder: (context, box) => ListView(

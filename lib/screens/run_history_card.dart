@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../data.dart';
 import '../ims/files.dart';
 import '../label_docs.dart';
-import '../widgets.dart';
+import '../ui.dart';
 import 'order_table.dart';
 
 /// The last runs of the auto processor, each with its downloads.

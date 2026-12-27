@@ -4,6 +4,27 @@ import 'package:flutter/material.dart';
 import '../otp.dart';
 import '../ui.dart';
 
+/// Sign-in problems in plain words.
+String loginError(String code, String? message) {
+  final all = '$code ${message ?? ''}'.toLowerCase();
+  // Firebase on the web sometimes reports a refused password only as
+  // "internal error".
+  if (const [
+    'wrong-password', 'invalid-credential', 'invalid-login', 'invalid_login',
+    'invalid_password', 'user-not-found'
+  ].any(all.contains)) {
+    return 'Wrong email or password.';
+  }
+  if (all.contains('internal')) {
+    return 'Sign in failed. Check your email and password and try again.';
+  }
+  if (all.contains('too-many-requests')) {
+    return 'Too many tries. Wait a few minutes, then try again.';
+  }
+  if (all.contains('network')) return 'No internet connection.';
+  return message ?? code;
+}
+
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -33,7 +54,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       await action();
     } on FirebaseAuthException catch (e) {
-      setState(() => _msg = e.message ?? e.code);
+      setState(() => _msg = loginError(e.code, e.message));
     } catch (e) {
       setState(() => _msg = '$e');
     } finally {

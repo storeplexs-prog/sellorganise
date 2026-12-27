@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../data.dart';
 import '../label_docs.dart';
-import '../widgets.dart';
 import 'order_table.dart';
 import 'so_table.dart';
 
