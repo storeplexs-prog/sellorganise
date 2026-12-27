@@ -132,6 +132,11 @@ function fkDetail_(token, id) {
   const res = fkCall_(token, FK_HOST + '/sellers/v3/shipments/' + encodeURIComponent(id));
   const s = (res.shipments || [])[0];
   if (!s) return { ok: false, error: 'Flipkart has no details for this shipment.' };
+  return fkDetailOf_(s);
+}
+
+/** The parts of one Flipkart shipment that the app shows. */
+function fkDetailOf_(s) {
   const to = s.deliveryAddress || {}, buyer = s.buyerDetails || {};
   const courier = s.courierDetails || {};
   const out = courier.deliveryDetails || {}, pickup = courier.pickupDetails || {};

@@ -90,6 +90,8 @@ function fkAccount_(props, n, id, secret, account, started) {
   const returned = orders ? fkSyncReturns_(account, token, started) : 0;
 
   if (first && !stopped && orders) props.setProperty('FK_STARTED' + n, now.toISOString());
+  // Kept on the order, so its page opens with everything already there.
+  fkSaveDetails_(token, keys.map(function (k) { return items[k]; }), started);
   if (!stopped && chanOn_(account, 'inventorySync')) fkStockAccount_(account, token, started); // flipkart_labels.gs
   console.log(account + ': ' + keys.length + ' order items seen, ' + added + ' new, ' +
     updated + ' updated, ' + keys.filter(function (k) {
@@ -110,6 +112,49 @@ function chanOn_(account, key) {
   }
   const set = chanSettings_['channel_' + account.replace(/\//g, '-')];
   return !set || set[key] !== false;
+}
+
+/**
+ * Buyer name, delivery place, courier and tracking of the orders still on
+ * their way, a few shipments at a time.
+ */
+function fkSaveDetails_(token, list, started) {
+  const cache = CacheService.getScriptCache();
+  const orderOf = {};
+  list.forEach(function (x) {
+    if (['Pending', 'Ready to ship', 'Shipped'].indexOf(x.status) < 0 || !x.shipmentId) return;
+    if (!cache.get('fkd_' + x.shipmentId + x.status)) orderOf[x.shipmentId] = x;
+  });
+  const ids = Object.keys(orderOf);
+  for (let i = 0; i < ids.length; i += 20) {
+    if (Date.now() - started > 4.5 * 60000) return; // the rest next time
+    try {
+      const res = fkCall_(token, FK_HOST + '/sellers/v3/shipments/' +
+        ids.slice(i, i + 20).map(encodeURIComponent).join(','));
+      (res.shipments || []).forEach(function (s) {
+        const x = orderOf[s.shipmentId];
+        if (!x) return;
+        const d = fkDetailOf_(s);
+        const changes = {};
+        ['name', 'place', 'courier', 'tracking', 'pickupTracking'].forEach(function (k) {
+          if (d[k]) changes[k === 'name' ? 'customer' : k] = d[k];
+        });
+        if (Object.keys(changes).length) {
+          fkDb_(FK_DOCS + ':runQuery', 'post', { structuredQuery: {
+            from: [{ collectionId: 'orders' }],
+            where: { fieldFilter: { field: { fieldPath: 'orderId' }, op: 'EQUAL', value: { stringValue: x.orderId } } },
+            limit: 20,
+          } }).filter(function (r) { return fkReal_(r.document); }).forEach(function (r) {
+            fkPatch_(r.document.name, changes);
+          });
+        }
+        cache.put('fkd_' + s.shipmentId + x.status, '1', 21600);
+      });
+    } catch (e) {
+      console.error('Details: ' + e.message);
+      return;
+    }
+  }
 }
 
 /** Shown live on the app's Channels page. */

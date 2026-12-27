@@ -256,8 +256,45 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       'account': s(o['account']),
       'shipmentIds': [s(o['shipmentId'])],
     });
-    if (mounted && r['ok'] == true) setState(() => _live = r);
+    if (!mounted) return;
+    setState(() => _live = r['ok'] == true ? r : {'failed': true});
+    if (r['ok'] != true) return;
+    // Kept on the order, so next time it is there at once.
+    final keep = <String, String>{
+      for (final (from, to) in [
+        ('name', 'customer'),
+        ('place', 'place'),
+        ('courier', 'courier'),
+        ('tracking', 'tracking'),
+        ('pickupTracking', 'pickupTracking')
+      ])
+        if (s(r[from]).isNotEmpty && s(r[from]) != s(o[to])) to: s(r[from])
+    };
+    if (keep.isEmpty) return;
+    try {
+      final got = await col('orders')
+          .where('shipmentId', isEqualTo: s(o['shipmentId']))
+          .get();
+      for (final d in got.docs) {
+        await d.reference.update(keep);
+      }
+    } catch (e) {
+      debugPrint('Keep details: $e');
+    }
   }
+
+  /// A detail from Flipkart: the live one, else the saved one.
+  String _detail(Object? live, Object? saved) {
+    if (s(live).isNotEmpty) return s(live);
+    return s(saved);
+  }
+
+  /// Says so while Flipkart is still being asked for a missing detail.
+  String _wait(Map<String, dynamic> o, String value) => value.isEmpty &&
+          _live.isEmpty &&
+          s(o['shipmentId']).isNotEmpty
+      ? 'Loading…'
+      : value;
 
   Msku? _masterOf(Map<String, dynamic> o) {
     final sku = s(o['sku']).trim();
@@ -311,13 +348,19 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       ('Dispatch by', s(o['shipByAt'] ?? o['shipBy'])),
       ('Order amount', amount > 0 ? rs(amount) : ''),
       ('Payment mode', s(o['payment'])),
-      ('Customer name', s(_live['name'] ?? o['customer'])),
-      ('Delivery address',
-          s(_live['place']).isNotEmpty
-              ? s(_live['place'])
-              : [s(o['city']), s(o['state']), s(o['pincode'])]
-                  .where((x) => x.isNotEmpty)
-                  .join(', ')),
+      ('Customer name', _wait(o, _detail(_live['name'], o['customer']))),
+      (
+        'Delivery address',
+        _wait(
+            o,
+            _detail(
+                _live['place'],
+                s(o['place']).isNotEmpty
+                    ? o['place']
+                    : [s(o['city']), s(o['state']), s(o['pincode'])]
+                        .where((x) => x.isNotEmpty)
+                        .join(', ')))
+      ),
       ('Batch ID', s(o['batch']).isEmpty ? 'Not in a batch' : s(o['batch'])),
       ('Picklist ID',
           s(o['picklist']).isEmpty ? 'Not made yet' : s(o['picklist'])),
@@ -369,7 +412,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
         _facts([
           ('Courier partner', pick(_live['courier'], l?['courier'] ?? o['courier'])),
           ('Forward tracking ID', pick(_live['tracking'], l?['awb'] ?? o['tracking'])),
-          ('Pickup tracking ID', s(_live['pickupTracking'])),
+          ('Pickup tracking ID',
+              _detail(_live['pickupTracking'], o['pickupTracking'])),
           ('Dispatched on', stepTime(o['tDispatched'])),
         ]),
         const Divider(height: 22),
