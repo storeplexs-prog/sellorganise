@@ -11,6 +11,7 @@ import '../help.dart';
 import '../../update_check.dart';
 import '../../widgets.dart';
 import '../labels_screen.dart';
+import 'flipkart_hub.dart';
 import 'phone_tools.dart';
 import '../order_detail_page.dart';
 import '../returns_page.dart' show returnTab;
@@ -96,7 +97,12 @@ class _MobileShellState extends State<MobileShell> {
         body: SafeArea(
           child: Stack(children: [
             if (_labelsOpened)
-              Offstage(offstage: _tab != _labels, child: const LabelsScreen()),
+              Offstage(
+                  offstage: _tab != _labels,
+                  child: const Column(children: [
+                    LabelShortcuts(),
+                    Expanded(child: LabelsScreen()),
+                  ])),
             if (_tab == _home) _homeTab(),
             if (_tab == _orders) _ordersTab(),
             // Built only while shown, so the camera is off elsewhere.
@@ -207,6 +213,8 @@ class _MobileShellState extends State<MobileShell> {
                   label: Text('Scan and pack  ($pack)',
                       style: const TextStyle(fontSize: 17))),
             ),
+            const SizedBox(height: 12),
+            const FlipkartHub(),
             const SizedBox(height: 12),
             AppCard(
                 title: 'Quick tools',

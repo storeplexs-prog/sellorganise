@@ -6,6 +6,8 @@ import 'package:file_selector/file_selector.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:open_filex/open_filex.dart';
+import 'package:printing/printing.dart';
 
 import 'data.dart';
 import 'ims/logic.dart';
@@ -16,6 +18,7 @@ import 'labels/merge.dart';
 import 'labels/save.dart';
 import 'otp.dart' show mailService;
 import 'screens/order_table.dart' show whenText;
+import 'ui.dart' show AppColors;
 import 'widgets.dart';
 
 /// What can be downloaded for an order.
@@ -42,6 +45,30 @@ Future<void> savePdf(BuildContext context, String name, Uint8List bytes) async {
     await XFile.fromData(bytes, name: name, mimeType: 'application/pdf')
         .saveTo(name);
     if (context.mounted) toast(context, 'Downloaded $name');
+  } else if (defaultTargetPlatform == TargetPlatform.android) {
+    final path = await saveLabelFile(name, bytes, open: false);
+    if (!context.mounted || path == null) return;
+    toast(context, 'Saved: $path');
+    final choice = await showModalBottomSheet<bool>(
+        context: context,
+        builder: (c) => SafeArea(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                ListTile(
+                    leading: const Icon(Icons.print_rounded,
+                        color: AppColors.primary),
+                    title: const Text('Print'),
+                    onTap: () => Navigator.pop(c, true)),
+                ListTile(
+                    leading: const Icon(Icons.picture_as_pdf_outlined),
+                    title: const Text('Open PDF'),
+                    onTap: () => Navigator.pop(c, false)),
+              ]),
+            ));
+    if (choice == true) {
+      await Printing.layoutPdf(name: name, onLayout: (_) async => bytes);
+    } else if (choice == false) {
+      await OpenFilex.open(path);
+    }
   } else {
     final path = await saveLabelFile(name, bytes);
     if (context.mounted) toast(context, 'Saved: $path');

@@ -3,7 +3,7 @@
 set -e
 flutter create --platforms=android,windows,web --org com.sellorganise --project-name sellorganise .
 rm -f test/widget_test.dart
-flutter pub add firebase_core cloud_firestore firebase_auth intl flutter_inappwebview http url_launcher open_filex path_provider file_selector archive cryptography xml barcode mobile_scanner dev:flutter_lints local_auth shared_preferences
+flutter pub add firebase_core cloud_firestore firebase_auth intl flutter_inappwebview http url_launcher open_filex path_provider file_selector archive cryptography xml barcode mobile_scanner dev:flutter_lints local_auth shared_preferences printing
 # For the tests in test/ (not part of the built app).
 flutter pub add 'dev:flutter_test:{"sdk":"flutter"}' dev:fake_cloud_firestore
 flutter pub get

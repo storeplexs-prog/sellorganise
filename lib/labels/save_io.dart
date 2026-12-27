@@ -4,9 +4,9 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// Saves a sorted label file and opens it (PDF viewer / zip app).
-/// Android: phone's Download folder. Windows: user's Downloads folder.
+/// [open] false leaves opening to the caller. Android: phone's Download folder. Windows: user's Downloads folder.
 Future<String?> saveLabelFile(String name, List<int> bytes,
-        {String folder = 'SellOrganise Labels'}) async {
+        {String folder = 'SellOrganise Labels', bool open = true}) async {
   final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
   Directory? dir;
   if (Platform.isAndroid) {
@@ -30,6 +30,6 @@ Future<String?> saveLabelFile(String name, List<int> bytes,
     file = File('${own.path}${Platform.pathSeparator}$safe');
     await file.writeAsBytes(bytes, flush: true);
   }
-  await OpenFilex.open(file.path);
+  if (open) await OpenFilex.open(file.path);
   return file.path;
 }
