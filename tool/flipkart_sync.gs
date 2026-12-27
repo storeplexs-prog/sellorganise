@@ -359,7 +359,7 @@ function fkSyncReturns_(account, token, started) {
   Object.keys(byItem).forEach(function (id) {
     if (Date.now() - started > 5 * 60000) return;
     const ret = byItem[id];
-    const key = 'fkr4_' + id;
+    const key = 'fkr5_' + id;
     const seen = ret.state + (ret.fields.retExpected || '');
     if (cache.get(key) === seen) return;
     let found = fkFind_(ret.id, 'itemId') || fkFind_(ret.id);
@@ -372,6 +372,11 @@ function fkSyncReturns_(account, token, started) {
       if (ret.arrived && FK_RANK[found.status] < 5) {
         changes.status = ret.type === 'Courier Return' ? 'RTO' : 'Customer return';
         returned++;
+      }
+      // Still on the way says Flipkart, and nobody has scanned it here.
+      if (!ret.arrived && !found.received &&
+          (found.status === 'RTO' || found.status === 'Customer return')) {
+        changes.status = ret.type === 'Courier Return' ? 'Shipped' : 'Delivered';
       }
       fkPatch_(found.name, changes);
     } else if (!ret.arrived) {
@@ -448,7 +453,8 @@ function fkFind_(orderId, field) {
   const doc = res.map(function (r) { return r.document; }).filter(fkReal_)[0];
   if (!doc) return null;
   const status = doc.fields.status ? doc.fields.status.stringValue : 'Pending';
-  return { name: doc.name, status: status };
+  const received = (doc.fields.received || {}).stringValue || '';
+  return { name: doc.name, status: status, received: received };
 }
 
 function fkValue_(v) {
