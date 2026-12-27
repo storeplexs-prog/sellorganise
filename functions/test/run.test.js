@@ -75,3 +75,19 @@ test('the script turns away a token that Firebase does not know', async () => {
   assert.strictEqual(r.ok, false);
   assert.match(r.error, /sign in/i);
 });
+
+test('script lines are printed by the main thread, as plain text', async (t) => {
+  const lines = [];
+  t.mock.method(console, 'log', (...a) => lines.push(a));
+  const io = fake({ FK_APP_ID: 'id', FK_APP_SECRET: 'secret', FK_ACCOUNT: 'Flipkart (Test)' }, (r) => {
+    if (r.url.includes('/oauth/token')) return { body: { access_token: 'tok' } };
+    if (r.url.includes(':runQuery')) return { body: [{}] };
+    return { body: {} };
+  });
+  await run(io, 'flipkartSync', [], tool);
+  const summary = lines.find((a) => String(a[0]).startsWith('Flipkart (Test):'));
+  assert.ok(summary);
+  assert.strictEqual(typeof summary[0], 'string');
+  assert.strictEqual(summary.length, 1);
+});
+

@@ -86,12 +86,17 @@ function formatDate(date, zone, pattern) {
 }
 
 const notHere = () => { throw new Error('Login emails are still sent by Apps Script.'); };
+// Printing from a worker thread made the cloud logs show raw memory (other
+// data next to the line). Lines go to the main thread as plain strings.
+const say = (level) => (...parts) => ask('log', { level, text: parts.map(String).join(' ').slice(0, 2000) });
+const out = { log: say('log'), warn: say('warn'), error: say('error') };
+
 // The Auto Processor's summary email cannot be sent from here yet: note it and
 // carry on, so the schedule itself is not broken by it.
-const noMail = () => console.warn('Summary email not sent from the cloud sync.');
+const noMail = () => out.warn('Summary email not sent from the cloud sync.');
 
 const context = vm.createContext({
-  console, URL, URLSearchParams,
+  console: out, URL, URLSearchParams,
   UrlFetchApp,
   PropertiesService: { getScriptProperties: () => properties },
   CacheService: { getScriptCache: () => cache },

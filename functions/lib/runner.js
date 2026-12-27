@@ -35,6 +35,7 @@ async function run(io, call, args = [], gas = path.join(__dirname, '..', 'gas'))
       return held ? { fresh: await io.load() } : false;
     },
     unlock: async () => {},
+    log: async ({ level, text }) => console[level](text),
   };
   port1.on('message', async ({ op, data }) => {
     let reply;
