@@ -40,6 +40,9 @@ String? stockStep(String status, String done,
 bool isPacked(Map<String, dynamic> o) =>
     o['labelAt'] != null || o['left'] == true || o['tDispatched'] != null;
 
+/// The marketplace's own order: its status follows the panel, never a button.
+bool fromApi(Map<String, dynamic> o) => '${o['shipmentId'] ?? ''}'.isNotEmpty;
+
 /// Marketplace wording -> our order status. Null = leave as it is.
 String? mapStatus(String t) {
   final k = normKey(t);

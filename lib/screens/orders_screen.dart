@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import '../ims/order_logic.dart' show fromApi;
 import '../data.dart';
 import '../widgets.dart';
 import 'tasks_screen.dart' show AccountFilter;
@@ -185,7 +186,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
                           'Status for ${r.length} orders',
                           {for (final x in orderStatuses) x: ''});
                       if (v == null) return false;
-                      await writeMany(r.map((d) => d.reference), {'status': v});
+                      await writeMany([
+                        for (final d in r)
+                          if (!fromApi(d.data())) d.reference
+                      ], {'status': v});
                       return true;
                     }),
                     BulkAction('Damaged return', Icons.broken_image_outlined,
@@ -216,10 +220,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     }),
                     BulkAction('Delete', Icons.delete_outline, (r) async {
                       if (!await confirm(context,
-                          'Delete ${r.length} orders? You can restore them from Settings.')) {
+                          'Delete ${r.length} orders? Marketplace API orders are kept. You can restore the others from Settings.')) {
                         return false;
                       }
-                      await writeMany(r.map((d) => d.reference), null);
+                      await writeMany([
+                        for (final d in r)
+                          if (!fromApi(d.data())) d.reference
+                      ], null);
                       return true;
                     }),
                   ],
@@ -259,8 +266,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
           if (date != null) dayFmt.format(date),
           if (s(o['notes']).isNotEmpty) s(o['notes']),
         ].join(' · ')),
-        onTap: () => addOrEditOrder(context, accounts, doc: d),
-        trailing: PopupMenuButton<String>(
+        onTap: fromApi(o)
+            ? () => toast(context,
+                'This order comes from the marketplace and updates by itself')
+            : () => addOrEditOrder(context, accounts, doc: d),
+        trailing: fromApi(o)
+            ? Pill(st, orderStatusColor(st))
+            : PopupMenuButton<String>(
           tooltip: 'Change status',
           onSelected: (v) => d.reference.update(stamped({'status': v})),
           itemBuilder: (_) => [

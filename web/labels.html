@@ -119,7 +119,12 @@ function readPage(items, view) {
   const box = lab.length
     ? { left, right: Math.min(W, W - left + 4), bottom: cut, top: Math.min(H, top + 6) }
     : { left: 0, right: W, bottom: cut, top: H };
-  return { courier, skus: skus.length ? skus : ["Unknown SKU"], box, empty: !its.length, orderId, qty };
+  // What the buyer pays: the last amount on the invoice's own "Total" line.
+  const sum = its.find(i => i.s === "Total" && i.x < W * 0.3 && i.y < cut);
+  const money = sum ? its.filter(i => Math.abs(i.y - sum.y) < 4 && /^Rs\.\s*[\d,]+(\.\d+)?$/.test(i.s))
+    .sort((a, b) => b.x - a.x)[0] : null;
+  const amount = money ? Number(money.s.replace(/^Rs\.\s*|,/g, "")) : 0;
+  return { courier, skus: skus.length ? skus : ["Unknown SKU"], box, empty: !its.length, orderId, qty, amount };
 }
 // Flipkart and Amazon. The crop follows what is printed on the page (text,
 // barcodes, borders), so nothing on the label is cut off; the invoice is left out.
@@ -393,7 +398,7 @@ async function readAll(list,step){
         if(last&&last.doc===src&&last.pf==="amazon"&&r.skus.length){last.skus=[...new Set(last.skus.concat(r.skus))];last.qty=r.qty}
         continue}
       if(r.empty)continue;
-      pages.push({pf:platform,cut:r.cut!==undefined?r.cut:platform==="meesho"?r.box.bottom:0,text:tc.items.map(x=>x.str).join(" "),doc:src,index:i-1,box:r.box,skus:r.skus.filter(s=>s!=="Unknown SKU"),qty:r.qty,courier:r.courier,orderId:r.orderId});
+      pages.push({pf:platform,cut:r.cut!==undefined?r.cut:platform==="meesho"?r.box.bottom:0,text:tc.items.map(x=>x.str).join(" "),doc:src,index:i-1,box:r.box,skus:r.skus.filter(s=>s!=="Unknown SKU"),qty:r.qty,amount:r.amount,courier:r.courier,orderId:r.orderId});
     }}
   return {pages,invoices};
 }
@@ -457,7 +462,7 @@ $("run").addEventListener("click",async()=>{
   if(!pages.length){prog("No label found in this file.",0);$("run").disabled=false;return}
   for(const p of pages){
    if(!p.skus.length)p.skus=["Unknown SKU"];
-   if(p.pf==="meesho"&&p.orderId&&p.skus.length===1&&p.skus[0]!=="Unknown SKU")found.push({orderId:p.orderId,sku:p.skus[0],qty:p.qty});
+   if(p.pf==="meesho"&&p.orderId&&p.skus.length===1&&p.skus[0]!=="Unknown SKU")found.push({orderId:p.orderId,sku:p.skus[0],qty:p.qty,amount:p.amount});
    const k=p.courier+"\u0000"+groupKey(p);
    if(!map.has(k))map.set(k,{c:p.courier,s:groupKey(p),p:[]});
    map.get(k).p.push(p);

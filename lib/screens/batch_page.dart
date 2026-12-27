@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../ims/order_logic.dart' show fromApi;
 import '../bulk.dart';
 import '../data.dart';
 import '../ims/files.dart';
@@ -273,7 +274,8 @@ class _BatchPageState extends State<BatchPage> {
     }
     await writeMany([
       for (final d in b.docs)
-        if (s(d.data()['status']) == (manifests ? 'Ready to ship' : 'Pending'))
+        if (s(d.data()['status']) == (manifests ? 'Ready to ship' : 'Pending') &&
+            !(manifests && fromApi(d.data())))
           d.reference
     ], manifests ? {'status': 'Shipped'} : {'picked': true});
   }

@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../ims/order_logic.dart' show fromApi;
 import '../bulk.dart';
 import '../data.dart';
 import '../ims/files.dart';
@@ -401,19 +402,22 @@ class _ProcessScreenState extends State<ProcessScreen> {
     final pick = act('Download pick list', Icons.download,
         (r) => givePickList(context, r.map((d) => d.data()).toList()));
     move(String name, Map<String, dynamic> v) => act(name, Icons.check,
-        (r) => writeMany(r.map((d) => d.reference), v));
+        (r) => writeMany([
+              for (final d in r)
+                if (!fromApi(d.data())) d.reference
+            ], v));
     final generate =
         BulkAction<Doc>('Generate label & invoice', Icons.print, _generate);
     return switch (stage) {
       'New' => [
           act('Generate picklist', Icons.playlist_add, _picklist),
           generate,
-          move('Mark picked', {'picked': true}),
+          if (manual) move('Mark picked', {'picked': true}),
           pick,
         ],
       'Picked' => [
           generate,
-          move('Mark packed', {'status': 'Ready to ship'}),
+          if (manual) move('Mark packed', {'status': 'Ready to ship'}),
           pick,
         ],
       'Ready to ship' => [
@@ -610,7 +614,7 @@ class _ProcessScreenState extends State<ProcessScreen> {
     ];
     final count = orderCount([for (final d in list) d.data()]);
     final actions = _actions(stage,
-        manual: list.any((d) => s(d.data()['shipmentId']).isEmpty));
+        manual: list.any((d) => !fromApi(d.data())));
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../ims/order_logic.dart' show fromApi;
 import '../bulk.dart';
 import '../data.dart';
 import '../ui.dart';
@@ -68,9 +69,11 @@ Future<void> quickDispatch(BuildContext context, List<Doc> docs) async {
     ),
   );
   if (ok != true) return;
+  // Marketplace API orders turn Dispatched by the sync, at pickup.
   final hit = [
     for (final d in docs)
-      if (chosen.contains(s(d.data()['account']))) d.reference
+      if (chosen.contains(s(d.data()['account'])) && !fromApi(d.data()))
+        d.reference
   ];
   await writeMany(hit, {'status': 'Shipped'});
   if (context.mounted) toast(context, 'Handed over ${hit.length} lines');
@@ -104,8 +107,10 @@ class _DispatchPageState extends State<DispatchPage> {
 
   Future<void> _handOver(Iterable<Doc> docs) async {
     for (final d in docs) {
-      await d.reference
-          .update(stamped({'status': 'Shipped', 'dispatchChecked': true}));
+      await d.reference.update(stamped({
+        if (!fromApi(d.data())) 'status': 'Shipped',
+        'dispatchChecked': true
+      }));
     }
   }
 

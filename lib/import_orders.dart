@@ -165,7 +165,23 @@ Future<int> saveLabelOrders(List<dynamic> found) async {
     final q = n(x['qty']);
     byAccount
         .putIfAbsent(accountOf[sku.toLowerCase()] ?? meesho, () => [])
-        .add(OrderRow(id, sku, q > 0 ? q : 1, status: 'Ready to ship'));
+        .add(OrderRow(id, sku, q > 0 ? q : 1,
+            amount: n(x['amount']) > 0 ? n(x['amount']) : null,
+            status: 'Ready to ship'));
+  }
+  // An order already there gets its value from the invoice, once.
+  final price = <String, num>{
+    for (final x in found)
+      if (x is Map && n(x['amount']) > 0)
+        s(x['orderId']).trim().toLowerCase(): n(x['amount'])
+  };
+  if (price.isNotEmpty) {
+    for (final d in (await col('orders').get()).docs) {
+      final v = price[s(d.data()['orderId']).toLowerCase()];
+      if (v != null && d.data()['amount'] == null) {
+        await d.reference.update({'amount': v});
+      }
+    }
   }
   var added = 0;
   for (final e in byAccount.entries) {

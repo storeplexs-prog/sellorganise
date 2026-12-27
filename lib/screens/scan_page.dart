@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../ims/order_logic.dart' show fromApi;
 import '../bulk.dart';
 import '../data.dart';
 import '../ims/files.dart';
@@ -70,7 +71,7 @@ class _ScanPageState extends State<ScanPage> {
   Future<void> _pack(List<Doc> docs) async {
     final id = s(docs.first.data()['orderId']);
     await writeMany(docs.map((d) => d.reference), {
-      'status': 'Ready to ship',
+      if (!fromApi(docs.first.data())) 'status': 'Ready to ship',
       if (widget.verify) 'verified': true,
       if (widget.verify) 'verifiedAt': DateTime.now().millisecondsSinceEpoch,
     });
