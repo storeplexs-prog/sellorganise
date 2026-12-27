@@ -15,8 +15,8 @@ const channelSwitches = {
   'printShelf': ('Print shelf on labels', false),
 };
 
-/// The settings of one channel. Saved now; the sync and label ones take
-/// effect when that channel's API is connected.
+/// The settings of one channel. The sync ones are read by the server script,
+/// the print ones by the label sorter.
 class ChannelOptions extends StatefulWidget {
   const ChannelOptions(this.account, {super.key});
   final String account;
@@ -78,15 +78,19 @@ class _ChannelOptionsState extends State<ChannelOptions> {
           width: 420,
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Text('The switches below are only saved for now; they do '
-                  'not change anything yet. Amazon stock sending has its own '
-                  'switch beside this button.'),
+              const Text('Press Save after a change. The sync switches work '
+                  'for Flipkart and Amazon from the next run (within 5 '
+                  'minutes). The print switches work on new labels of this '
+                  'platform.'),
               for (final e in channelSwitches.entries)
                 SwitchListTile(
                     dense: true,
                     title: Text(e.value.$1),
+                    subtitle: e.key == 'processNow'
+                        ? const Text('Not connected: use Auto Processor')
+                        : null,
                     value: _values[e.key]!,
-                    onChanged: !_loaded
+                    onChanged: !_loaded || e.key == 'processNow'
                         ? null
                         : (v) => setState(() => _values[e.key] = v)),
               OutlinedButton.icon(

@@ -191,6 +191,26 @@ String labelItems(String code, Map<String, dynamic> m) {
   return parts.entries.map((e) => '${e.value} x ${e.key}').join(' + ');
 }
 
+/// What to print under each platform's labels, from the channels' Options
+/// (settings/channel_<account>). A label only shows its platform, so a changed
+/// switch of any account counts for the whole platform.
+Map<String, Map<String, bool>> printOpts(
+    Map<String, Map<String, dynamic>> channels) {
+  final out = <String, Map<String, bool>>{};
+  for (final e in channels.entries) {
+    final name = e.key.replaceFirst('channel_', '').toLowerCase();
+    for (final platform in const ['flipkart', 'meesho', 'amazon']) {
+      if (!name.startsWith(platform)) continue;
+      final o = out.putIfAbsent(
+          platform, () => {'sku': true, 'date': false, 'shelf': false});
+      if (e.value['printSku'] == false) o['sku'] = false;
+      if (e.value['printDate'] == true) o['date'] = true;
+      if (e.value['printShelf'] == true) o['shelf'] = true;
+    }
+  }
+  return out;
+}
+
 /// Master SKU names and links for the label sorter's packing list.
 Future<Map<String, Object>> labelMasters() async {
   final masters = <String, List<Object>>{};
@@ -211,5 +231,9 @@ Future<Map<String, Object>> labelMasters() async {
     final m = s(d.data()['master']);
     if (m.isNotEmpty) of[s(d.data()['sku'])] = m;
   }
-  return {'of': of, 'masters': masters};
+  final channels = <String, Map<String, dynamic>>{
+    for (final d in (await col('settings').get()).docs)
+      if (d.id.startsWith('channel_')) d.id: d.data()
+  };
+  return {'of': of, 'masters': masters, 'opts': printOpts(channels)};
 }

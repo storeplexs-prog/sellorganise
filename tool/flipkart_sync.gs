@@ -31,6 +31,7 @@ function flipkartSync() {
     const props = PropertiesService.getScriptProperties();
     const errors = [];
     fkConnections_(props).forEach(function (c) {
+      if (!chanOn_(c.account, 'active')) return; // switched off in the app
       try {
         fkAccount_(props, c.n, c.id, c.secret, c.account, started);
         fkReport_(c.account, true, '');
@@ -62,11 +63,14 @@ function fkAccount_(props, n, id, secret, account, started) {
       if (!old || FK_RANK[x.status] > FK_RANK[old.status]) items[x.id] = x;
     });
   };
+  const orders = chanOn_(account, 'orderSync'); // the channel's switch
+  if (orders) {
   add(fkShipments_(token, { type: 'preDispatch', orderDate: range,
     states: ['APPROVED', 'PACKING_IN_PROGRESS', 'PACKED', 'FORM_FAILED', 'READY_TO_DISPATCH'] }));
   add(fkShipments_(token, { type: 'postDispatch', orderDate: range,
     states: ['SHIPPED', 'PICKUP_COMPLETE', 'DELIVERED'] }));
   add(fkShipments_(token, { type: 'cancelled', cancellationDate: range, states: ['CANCELLED'] }));
+  }
 
   let added = 0, updated = 0, stopped = false;
   const cache = CacheService.getScriptCache();
@@ -83,15 +87,29 @@ function fkAccount_(props, n, id, secret, account, started) {
     cache.put(key, seen, 21600);
   }
 
-  const returned = fkSyncReturns_(account, token, started);
+  const returned = orders ? fkSyncReturns_(account, token, started) : 0;
 
-  if (first && !stopped) props.setProperty('FK_STARTED' + n, now.toISOString());
-  if (!stopped) fkStockAccount_(account, token, started); // flipkart_labels.gs
+  if (first && !stopped && orders) props.setProperty('FK_STARTED' + n, now.toISOString());
+  if (!stopped && chanOn_(account, 'inventorySync')) fkStockAccount_(account, token, started); // flipkart_labels.gs
   console.log(account + ': ' + keys.length + ' order items seen, ' + added + ' new, ' +
     updated + ' updated, ' + keys.filter(function (k) {
       return items[k].status === 'Pending' &&
         items[k].dispatchAfter > fkIst_(new Date(), 'yyyy-MM-dd HH:mm');
     }).length + ' upcoming, ' + returned + ' returns' + (stopped ? ' (more on next run)' : ''));
+}
+
+/**
+ * A switch from the channel's Options in the app (settings/channel_<account>).
+ * On until somebody switches it off.
+ */
+let chanSettings_ = null;
+function chanOn_(account, key) {
+  if (!chanSettings_) {
+    chanSettings_ = {};
+    azQuery_('settings').forEach(function (d) { chanSettings_[d._id] = d; });
+  }
+  const set = chanSettings_['channel_' + account.replace(/\//g, '-')];
+  return !set || set[key] !== false;
 }
 
 /** Shown live on the app's Channels page. */

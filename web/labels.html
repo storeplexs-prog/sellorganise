@@ -230,6 +230,8 @@ function safeName(s) { return (s.replace(/[^A-Za-z0-9 ._-]+/g, "_").replace(/^[ 
 function b64(bytes){let s="";const c=0x8000;for(let i=0;i<bytes.length;i+=c)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+c));return btoa(s)}
 const MASTER_OF={};
 const MASTERS={};
+// What each platform's channel Options ask to print under a label.
+const OPTS={};
 // The order and tracking numbers on a label, to find it again later.
 function searchKeys(text) {
   const out = [];
@@ -290,8 +292,8 @@ function mskuOf(sku) {
   return of ? MASTER_OF[of] : Object.keys(MASTERS).find(x => loose(x) === k) || "";
 }
 function stripLines(p) {
-  const out = [];
-  for (const sku of p.skus) {
+  const out = [], set = OPTS[p.pf] || {};
+  if (set.sku !== false) for (const sku of p.skus) {
     const m = mskuOf(sku);
     if (!m) { if (sku !== "Unknown SKU") out.push("SKU: " + sku + (p.qty > 1 ? " x" + p.qty : "")); continue; }
     const x = MASTERS[m] || [];
@@ -299,6 +301,11 @@ function stripLines(p) {
     const qty = p.skus.length === 1 && p.qty > 1 ? " x" + p.qty : "";
     out.push("MSKU: " + m + qty + (items ? " - " + items : ""));
   }
+  if (set.shelf) {
+    const at = [...new Set(p.skus.map(s => (MASTERS[mskuOf(s)] || [])[5]).filter(Boolean))];
+    if (at.length) out.push("Shelf: " + at.join(", "));
+  }
+  if (set.date) out.push(new Date().toLocaleDateString("en-GB"));
   return out.length ? [out.join("  |  ")] : out;
 }
 function wrapLines(lines, font, size, width) {
@@ -484,7 +491,7 @@ $("run").addEventListener("click",async()=>{
 // What the app says wins; built-in lock and light counts stay if the app has none.
 try{$("order").value=localStorage.getItem("so-sort")||"sku"}catch(e){}
 $("order").addEventListener("change",()=>{try{localStorage.setItem("so-sort",$("order").value)}catch(e){}});
-window.soMasters=m=>{Object.assign(MASTER_OF,m.of||{});
+window.soMasters=m=>{Object.assign(MASTER_OF,m.of||{});Object.assign(OPTS,m.opts||{});
  for(const [k,v] of Object.entries(m.masters||{})){const old=MASTERS[k];
   MASTERS[k]=old&&!v[1]&&!v[2]?[v[3]||old[0],old[1],old[2],v[3]||old[0],v[4]||old[4],v[5]]:v}};
 window.addEventListener("message",e=>{if(e.origin!==location.origin||typeof e.data!=="string")return;

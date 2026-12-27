@@ -14,11 +14,11 @@ function amazonSync() {
   const props = PropertiesService.getScriptProperties();
   const started = Date.now();
   apiAll_(props).forEach(function (c) {
-    if (c.portal !== 'Amazon') return;
+    if (c.portal !== 'Amazon' || !chanOn_(c.account, 'active')) return;
     try {
-      azAccount_(props, c, started);
+      if (chanOn_(c.account, 'orderSync')) azAccount_(props, c, started);
       fkReport_(c.account, true, '');
-      azStockAccount_(c, started);
+      if (chanOn_(c.account, 'inventorySync')) azStockAccount_(c, started);
     } catch (e) {
       console.error(c.account + ': ' + e.message);
       fkReport_(c.account, false, e.message);
