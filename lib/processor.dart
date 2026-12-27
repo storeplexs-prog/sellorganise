@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import 'bulk.dart';
 import 'data.dart';
+import 'otp.dart' show mailService;
 import 'ims/logic.dart';
 
 /// Auto processor: moves new orders forward by itself while the app is open.
@@ -258,9 +259,20 @@ class AutoProcessor {
       for (var i = 0; i < list.length; i++) {
         final x = list[i];
         if (!x.on || !isDue(x.time, x.days, x.lastRun, now)) continue;
-        await runProcessor(x.rules);
+        final done = await runProcessor(x.rules);
         list[i] = x.ran(ymd(now));
         await ref.set({'list': [for (final y in list) y.toMap()]});
+        final emails = s((await col('settings').doc('scheduleMail').get())
+            .data()?['emails']);
+        if (emails.isNotEmpty) {
+          await mailService({
+            'action': 'notify',
+            'emails': emails,
+            'processed': done.changes.length,
+            'held': done.held.length,
+            'time': x.time,
+          });
+        }
       }
     } catch (e) {
       debugPrint('Schedule: $e');

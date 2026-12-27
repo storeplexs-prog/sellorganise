@@ -23,6 +23,7 @@ function doPost(e) {
     if (req.action === 'verify') return out_(verify_(user, String(req.code || '').trim()));
     if (req.action === 'invite') return out_(invite_(user, req));
     if (req.action === 'remove') return out_(remove_(user, req));
+    if (req.action === 'notify') return out_(notify_(user, req));
     return out_({ ok: false, error: 'Unknown action' });
   } catch (err) {
     return out_({ ok: false, error: String(err) });
@@ -207,6 +208,26 @@ function invite_(user, req) {
       note_('The password link can be used once and expires. If it does not work, tap "Forgot password" on the login screen.')),
   });
   return { ok: true };
+}
+
+/** Summary of a scheduled run, only to people who are in the team. */
+function notify_(user, req) {
+  if (!isAdmin_(user.email)) return { ok: false, error: 'Only admins can send this.' };
+  const sent = String(req.emails || '').toLowerCase().split(/[\s,;]+/).filter(String).slice(0, 5)
+    .filter(function (email) {
+      if (email === OWNER) return true;
+      const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/' + PROJECT +
+        '/databases/(default)/documents/members/' + encodeURIComponent(email),
+        { headers: api_(), muteHttpExceptions: true });
+      return r.getResponseCode() === 200;
+    });
+  const text = 'The ' + String(req.time || '').slice(0, 5) + ' schedule ran. ' +
+    Number(req.processed || 0) + ' order lines processed, ' + Number(req.held || 0) + ' held.';
+  sent.forEach(function (email) {
+    mail_({ to: email, subject: 'SellOrganise: scheduled processing done', text: text,
+      htmlBody: page_(text, 'Scheduled processing', p_(text)) });
+  });
+  return { ok: true, sent: sent.length };
 }
 
 /** Admin removes a member: deletes their Firebase login. */

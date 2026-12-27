@@ -21,10 +21,20 @@ class SchedulesCard extends StatefulWidget {
 class _SchedulesCardState extends State<SchedulesCard> {
   List<Schedule> _list = [];
   bool _loaded = false;
+  final _emails = TextEditingController();
+
+  @override
+  void dispose() {
+    _emails.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
     super.initState();
+    col('settings').doc('scheduleMail').get().then((d) {
+      if (mounted) _emails.text = s(d.data()?['emails']);
+    }).catchError((Object e) => debugPrint('Schedule emails: $e'));
     col('settings').doc('schedules').get().then((d) {
       if (!mounted) return;
       setState(() {
@@ -78,6 +88,18 @@ class _SchedulesCardState extends State<SchedulesCard> {
         child: AccountsBuilder(
           builder: (context, accounts) =>
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            TextField(
+              controller: _emails,
+              decoration: const InputDecoration(
+                  labelText: 'Email after each run (team emails, comma between)',
+                  helperText: 'Press Enter to save'),
+              onSubmitted: (v) async {
+                await col('settings')
+                    .doc('scheduleMail')
+                    .set({'emails': v.trim()});
+                if (context.mounted) toast(context, 'Saved');
+              },
+            ),
             for (final (i, x) in _list.indexed)
               ExpansionTile(
                 key: ValueKey('$i-${x.time}'),

@@ -203,6 +203,7 @@ Future<Map<String, Object>> labelMasters() async {
       n(m['lights']),
       labelItems(d.id, m),
       Msku.fromMap(d.id, m).parts,
+      Msku.fromMap(d.id, m).shelf,
     ];
   }
   final of = <String, String>{};

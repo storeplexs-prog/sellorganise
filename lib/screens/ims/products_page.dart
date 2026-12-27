@@ -38,7 +38,13 @@ class _ProductsPageState extends State<ProductsPage> {
         };
     final tabs = widget.bundles
         ? ['Virtual bundles', 'Packed kits', 'Inactive']
-        : ['Active', 'Inactive'];
+        : ['Active', 'Inactive', 'Parent products'];
+    // Parent SKU -> the products that carry it.
+    final parents = <String, List<Msku>>{};
+    for (final m in mine) {
+      final p = '${m.info['parent'] ?? ''}'.trim();
+      if (p.isNotEmpty) (parents[p] ??= []).add(m);
+    }
     final list = mine
         .where((m) =>
             test(m, _tab) &&
@@ -49,7 +55,12 @@ class _ProductsPageState extends State<ProductsPage> {
     return Column(children: [
       ToolBar(children: [
         TabChips(
-            tabs: {for (final t in tabs) t: mine.where((m) => test(m, t)).length},
+            tabs: {
+              for (final t in tabs)
+                t: t == 'Parent products'
+                    ? parents.length
+                    : mine.where((m) => test(m, t)).length
+            },
             value: _tab,
             onChanged: (v) => setState(() => _tab = v)),
         SearchBox(
@@ -92,7 +103,30 @@ class _ProductsPageState extends State<ProductsPage> {
         ],
       ),
       Expanded(
-        child: list.isEmpty
+        child: _tab == 'Parent products'
+            ? (parents.isEmpty
+                ? const EmptyNote(
+                    'No parent yet. Give products a "Parent SKU" to group them.')
+                : ListView(children: [
+                    for (final e in parents.entries)
+                      if ('${e.key} ${e.value.map((m) => m.code).join(' ')}'
+                          .toLowerCase()
+                          .contains(_q))
+                        ExpansionTile(
+                          title: Text(e.key),
+                          subtitle: Text('${e.value.length} products'),
+                          children: [
+                            for (final m in e.value)
+                              ListTile(
+                                  dense: true,
+                                  title: Text(m.code),
+                                  subtitle: Text(m.name),
+                                  onTap: () =>
+                                      openMaster(context, d, edit: m)),
+                          ],
+                        ),
+                  ]))
+            : list.isEmpty
             ? const EmptyNote('Nothing here yet.')
             : ListView.builder(
                 padding: const EdgeInsets.only(top: 4, bottom: 40),
