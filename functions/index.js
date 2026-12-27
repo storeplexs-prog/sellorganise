@@ -11,6 +11,7 @@ const { run } = require('./lib/runner');
 const { store } = require('./lib/store');
 const { answer } = require('./lib/api');
 const { prune } = require('./lib/prune');
+const { enquire } = require('./lib/enquiry');
 
 initializeApp();
 const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/cloud-platform'] });
@@ -36,4 +37,19 @@ exports.tidy = onSchedule(
   Object.assign({ schedule: 'every day 03:30', timeZone: 'Asia/Kolkata', maxInstances: 1 }, base),
   async () => {
     console.log('Old labels deleted: ' + await prune(getFirestore(), Date.now()));
+  });
+
+exports.enquiry = onRequest(
+  {
+    region: 'asia-south1', memory: '256MiB', timeoutSeconds: 30, maxInstances: 2, invoker: 'public',
+    cors: ['https://sellorganise.online', 'https://www.sellorganise.online'],
+  },
+  async (req, res) => {
+    try {
+      if (req.method !== 'POST') return res.json({ ok: true, service: 'SellOrganise enquiry' });
+      return res.json(await enquire(getFirestore(), req.body, Date.now()));
+    } catch (e) {
+      console.error('Enquiry failed: ' + e.message);
+      return res.json({ ok: false, error: 'Could not send just now.' });
+    }
   });
