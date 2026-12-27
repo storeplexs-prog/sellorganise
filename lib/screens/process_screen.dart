@@ -14,7 +14,6 @@ import '../photo.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'dispatch_page.dart';
-import 'flipkart_labels.dart';
 import 'ims/products_page.dart' show productBarcodes;
 import 'invi_extras.dart';
 import 'ops_board.dart';
@@ -327,6 +326,56 @@ class _ProcessScreenState extends State<ProcessScreen> {
     return true;
   }
 
+  /// Tells Flipkart these packed orders are ready for pickup.
+  Future<bool> _ready(List<Doc> r) async {
+    final list = await mailService({'action': 'api_list'});
+    if (!mounted) return false;
+    if (list['ok'] != true) {
+      await _say('${list['error']}');
+      return false;
+    }
+    final byAccount = <String, List<String>>{};
+    for (final a in list['list'] as List) {
+      if ((a as Map)['portal'] != 'Flipkart') continue;
+      final ids = {
+        for (final d in r)
+          if (s(d.data()['account']) == '${a['account']}')
+            s(d.data()['orderId'])
+      };
+      if (ids.isNotEmpty) byAccount['${a['account']}'] = ids.toList();
+    }
+    if (byAccount.isEmpty) {
+      await _say('This works for Flipkart orders only.');
+      return false;
+    }
+    final count = byAccount.values.fold(0, (sum, ids) => sum + ids.length);
+    if (!await confirm(
+        context, 'Mark $count orders ready to dispatch on Flipkart?')) {
+      return false;
+    }
+    final said = <String>[];
+    for (final e in byAccount.entries) {
+      for (var i = 0; i < e.value.length; i += 50) {
+        final res = await mailService({
+          'action': 'api_fk_dispatch',
+          'account': e.key,
+          'orderIds': e.value.skip(i).take(50).toList(),
+        });
+        if (res['ok'] != true) {
+          said.add('${e.key}: ${res['error']}');
+          continue;
+        }
+        said.add(
+            '${e.key}: ${(res['done'] as List).length} shipments marked ready');
+        for (final f in (res['failed'] as List?) ?? const []) {
+          said.add('$f');
+        }
+      }
+    }
+    if (mounted) await _say(said.join('\n'));
+    return true;
+  }
+
   Future<void> _docs(List<Doc> r, DocKind kind, {bool fresh = false}) async {
     final got = await downloadOrderDocs(
         context, [for (final d in r) d.data()], kind,
@@ -440,6 +489,8 @@ class _ProcessScreenState extends State<ProcessScreen> {
             };
             await productBarcodes(context, items.values.toList());
           }),
+          BulkAction<Doc>(
+              'Ready to dispatch on Flipkart', Icons.local_shipping, _ready),
           move('Add to manifest', {'manifest': today()}),
           sheet,
           pick,
@@ -668,13 +719,6 @@ class _ProcessScreenState extends State<ProcessScreen> {
                       OutlinedButton(
                           onPressed: () => _push(const PutawayPage()),
                           child: const Text('Open putaway')),
-                    if (stage == 'New' || stage == 'Ready to ship')
-                      OutlinedButton(
-                          onPressed: () => Navigator.push(
-                              context,
-                              MaterialPageRoute<void>(
-                                  builder: (_) => const FlipkartLabelsPage())),
-                          child: const Text('Flipkart labels')),
                     PopupMenuButton<BulkAction<Doc>>(
                       enabled: chosen.isNotEmpty,
                       tooltip: chosen.isEmpty ? 'Tick orders first' : 'Actions',
