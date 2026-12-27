@@ -20,6 +20,21 @@ String? stageOf(Map<String, dynamic> o) {
   return null;
 }
 
+/// A new order the marketplace does not let you pack yet. Flipkart says from
+/// when; without that, one due after tomorrow is waiting too.
+bool isUpcoming(Map<String, dynamic> o, DateTime now) {
+  if (stageOf(o) != 'New') return false;
+  final after = s(o['dispatchAfter']);
+  if (after.isNotEmpty) {
+    String two(int v) => '$v'.padLeft(2, '0');
+    final at = '${ymd(now)} ${two(now.hour)}:${two(now.minute)}';
+    return after.compareTo(at) > 0;
+  }
+  final by = s(o['shipBy']);
+  return by.length >= 10 &&
+      by.substring(0, 10).compareTo(ymd(now.add(const Duration(days: 1)))) > 0;
+}
+
 /// Amount of orders dated [day].
 (int, num) dayTotals(Iterable<Map<String, dynamic>> orders, String day) {
   final mine = oncePerLine(orders.where(
@@ -44,7 +59,8 @@ class OpsBoard extends StatelessWidget {
     final lines = oncePerLine(orders);
     final waiting = <String, int>{
       for (final st in stages)
-        st: orderCount(lines.where((o) => stageOf(o) == st))
+        st: orderCount(lines.where(
+            (o) => stageOf(o) == st && !isUpcoming(o, DateTime.now())))
     };
     final recent = lines.where((o) =>
         s(o['date']).compareTo(from) >= 0 && s(o['status']) != 'Cancelled');

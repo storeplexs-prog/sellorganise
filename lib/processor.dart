@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import 'bulk.dart';
 import 'data.dart';
+import 'screens/ops_board.dart' show isUpcoming;
 import 'otp.dart' show mailService;
 import 'ims/logic.dart';
 
@@ -195,7 +196,12 @@ AutoResult planAuto(
 
 /// Reads orders and stock, and applies [rules] once.
 Future<AutoResult> runProcessor(AutoRules rules) async {
-  final got = await col('orders').where('status', isEqualTo: 'Pending').get();
+  final all = await col('orders').where('status', isEqualTo: 'Pending').get();
+  // Upcoming orders cannot be packed yet.
+  final got = [
+    for (final d in all.docs)
+      if (!isUpcoming(d.data(), DateTime.now())) d
+  ];
   final masters = {
     for (final d in (await col('masterSkus').get()).docs)
       d.id: Msku.fromMap(d.id, d.data())
@@ -210,8 +216,8 @@ Future<AutoResult> runProcessor(AutoRules rules) async {
   final id =
       'AUTO-${ymd(now)}-${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
   final plan = planAuto(
-      {for (final d in got.docs) d.id: d.data()}, masters, links, rules, id);
-  final refs = {for (final d in got.docs) d.id: d.reference};
+      {for (final d in got) d.id: d.data()}, masters, links, rules, id);
+  final refs = {for (final d in got) d.id: d.reference};
   for (final e in plan.changes.entries) {
     await writeMany([refs[e.key]!], e.value);
   }
@@ -227,7 +233,7 @@ Future<AutoResult> runProcessor(AutoRules rules) async {
           'held': plan.held.length,
           'orders': [
             for (final k in plan.changes.keys)
-              s(got.docs.firstWhere((d) => d.id == k).data()['orderId'])
+              s(got.firstWhere((d) => d.id == k).data()['orderId'])
           ],
         },
         ...old.take(29),

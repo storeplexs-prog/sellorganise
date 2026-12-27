@@ -72,17 +72,19 @@ Future<(List<Uint8List>, Set<String>)> _flipkart(
 
 /// Downloads the labels, invoices or both of these orders as one PDF, in the
 /// order given. Saved labels are used first, then the Flipkart API.
-Future<void> downloadOrderDocs(BuildContext context,
-    List<Map<String, dynamic>> orders, DocKind kind) async {
+Future<Set<String>> downloadOrderDocs(BuildContext context,
+    List<Map<String, dynamic>> orders, DocKind kind,
+    {bool fresh = false}) async {
   final one = <String, Map<String, dynamic>>{
     for (final o in orders) s(o['orderId']): o
   };
-  if (one.isEmpty) return;
+  if (one.isEmpty) return {};
   toast(context, 'Getting ${one.length} ${one.length == 1 ? 'file' : 'files'}...');
   try {
     final keys = [for (final id in one.keys) labelKey(id)];
     final records = <Map<String, dynamic>>[];
-    for (var i = 0; i < keys.length; i += 30) {
+    // [fresh] makes them again from the marketplace instead of the saved ones.
+    for (var i = 0; !fresh && i < keys.length; i += 30) {
       final got = await col('labels')
           .where('keys', arrayContainsAny: keys.skip(i).take(30).toList())
           .get();
@@ -110,7 +112,8 @@ Future<void> downloadOrderDocs(BuildContext context,
       pdfs.addAll(more);
       missing.removeWhere(got.contains);
     }
-    if (!context.mounted) return;
+    final done = one.keys.toSet()..removeAll(missing);
+    if (!context.mounted) return {};
     if (pdfs.isNotEmpty) {
       final what = switch (kind) {
         DocKind.label => 'labels',
@@ -118,7 +121,7 @@ Future<void> downloadOrderDocs(BuildContext context,
         DocKind.both => 'labels-invoices',
       };
       final bytes = await mergePdfs(pdfs);
-      if (!context.mounted) return;
+      if (!context.mounted) return {};
       await savePdf(context,
           '$what-${DateTime.now().millisecondsSinceEpoch}.pdf', bytes);
     }
@@ -140,7 +143,9 @@ Future<void> downloadOrderDocs(BuildContext context,
                 ],
               ));
     }
+    return done;
   } catch (e) {
     if (context.mounted) toast(context, 'Could not download: $e');
+    return {};
   }
 }

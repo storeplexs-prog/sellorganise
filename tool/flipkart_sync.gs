@@ -73,34 +73,42 @@ function fkAccount_(props, n, id, secret, account, started) {
   for (let i = 0; i < keys.length; i++) {
     if (Date.now() - started > 4.5 * 60000) { stopped = true; break; } // go on next run
     const x = items[keys[i]];
-    const key = 'fk_' + x.id;
-    if (cache.get(key) === x.status) continue;
+    const key = 'fk2_' + x.id;
+    const seen = x.status + (x.dispatchAfter || '');
+    if (cache.get(key) === seen) continue;
     const r = fkSave_(account, x, first);
     if (r === 'added') added++;
     if (r === 'updated') updated++;
-    cache.put(key, x.status, 21600);
+    cache.put(key, seen, 21600);
   }
 
   let returned = 0;
   ['courier_return', 'customer_return'].forEach(function (source) {
     fkReturns_(token, source, from).forEach(function (ret) {
       if (Date.now() - started > 5 * 60000) return;
-      const key = 'fkr_' + ret.id;
-      if (cache.get(key)) return;
-      // Stock comes back only when the parcel has reached you.
+      const key = 'fkr2_' + ret.id;
+      if (cache.get(key) === ret.state) return;
       const found = fkFind_(ret.id, 'itemId') || fkFind_(ret.id);
-      if (found && FK_RANK[found.status] < 5) {
-        fkPatch_(found.name, { status: source === 'courier_return' ? 'RTO' : 'Customer return' });
+      if (!found) return;
+      const changes = ret.fields;
+      changes.retType = source === 'courier_return' ? 'Courier Return' : 'Customer Return';
+      // Stock comes back only when the parcel has reached you.
+      if (ret.arrived && FK_RANK[found.status] < 5) {
+        changes.status = source === 'courier_return' ? 'RTO' : 'Customer return';
         returned++;
       }
-      if (found) cache.put(key, '1', 21600);
+      fkPatch_(found.name, changes);
+      cache.put(key, ret.state, 21600);
     });
   });
 
   if (first && !stopped) props.setProperty('FK_STARTED' + n, now.toISOString());
   if (!stopped) fkStockAccount_(account, token, started); // flipkart_labels.gs
   console.log(account + ': ' + keys.length + ' order items seen, ' + added + ' new, ' +
-    updated + ' updated, ' + returned + ' returns' + (stopped ? ' (more on next run)' : ''));
+    updated + ' updated, ' + keys.filter(function (k) {
+      return items[k].status === 'Pending' &&
+        items[k].dispatchAfter > fkIst_(new Date(), 'yyyy-MM-dd HH:mm');
+    }).length + ' upcoming, ' + returned + ' returns' + (stopped ? ' (more on next run)' : ''));
 }
 
 /** Shown live on the app's Channels page. */
@@ -283,6 +291,8 @@ function fkShipments_(token, filter) {
           shipByAt: fkIst_(sh.dispatchByDate, 'yyyy-MM-dd HH:mm'),
           payment: String(it.paymentType || ''),
           title: String(it.title || ''),
+          dispatchAfter: fkIst_(sh.dispatchAfterDate, 'yyyy-MM-dd HH:mm'),
+          replacement: it.isReplacement ? 'Yes' : '',
         });
       });
     });
@@ -299,7 +309,7 @@ function fkIst_(value, pattern) {
 /** What Flipkart says about the shipment, without the empty values. */
 function fkExtra_(x) {
   const out = {};
-  ['shipmentId', 'shipBy', 'shipByAt', 'payment', 'title'].forEach(function (k) {
+  ['shipmentId', 'shipBy', 'shipByAt', 'payment', 'title', 'dispatchAfter', 'replacement'].forEach(function (k) {
     if (x[k]) out[k] = x[k];
   });
   return out;
@@ -309,7 +319,7 @@ function fkExtra_(x) {
 const FK_TIME = { 'Ready to ship': 'tPacked', 'Shipped': 'tDispatched',
   'Delivered': 'tDelivered', 'Cancelled': 'tCancelled' };
 
-/** Order item ids of returns that have reached the seller. */
+/** Returns that are on the way or have arrived, with what the app shows. */
 function fkReturns_(token, source, from) {
   const out = [];
   let url = FK_HOST + '/sellers/v2/returns?source=' + source +
@@ -318,11 +328,19 @@ function fkReturns_(token, source, from) {
     const res = fkCall_(token, url);
     (res.returnItems || res.returns || []).forEach(function (r) {
       const state = String(r.status || r.returnStatus || '');
-      if (!/deliver|complet/i.test(state) || /out.?for|not|un/i.test(state)) return;
-      const list = r.orderItems || [r];
-      list.forEach(function (x) {
+      if (/cancel|reject/i.test(state)) return;
+      const arrived = /deliver|complet/i.test(state) && !/out.?for|not|un/i.test(state);
+      (r.orderItems || [r]).forEach(function (x) {
         const id = String(x.orderItemId || r.orderItemId || '');
-        if (id) out.push({ id: id });
+        if (!id) return;
+        const fields = {};
+        const put = function (name, value) { if (value) fields[name] = String(value); };
+        put('retReason', [r.reason, r.subReason].filter(Boolean).join(', '));
+        put('retTracking', r.trackingId);
+        put('retCourier', r.courierName);
+        put('retDate', String(r.approvedOn || r.createdDate || '').slice(0, 10));
+        put('retState', state);
+        out.push({ id: id, state: state || 'seen', arrived: arrived, fields: fields });
       });
     });
     url = res.nextUrl ? fkUrl_(res.nextUrl) : null;
@@ -400,14 +418,17 @@ function fkSave_(account, x, first) {
   } }).filter(function (r) { return r.document; }).map(function (r) {
     const f = r.document.fields || {};
     return { name: r.document.name, status: (f.status || {}).stringValue || 'Pending',
-      sku: (f.sku || {}).stringValue || '', shipment: (f.shipmentId || {}).stringValue || '' };
+      sku: (f.sku || {}).stringValue || '', shipment: (f.shipmentId || {}).stringValue || '',
+      after: (f.dispatchAfter || {}).stringValue || '' };
   }).filter(function (o) { return !o.sku || o.sku.toLowerCase() === x.sku.toLowerCase(); });
   const old = same[0];
   if (old) {
     // Orders only move forward.
     if (FK_RANK[x.status] <= FK_RANK[old.status]) {
       // Orders saved before these details were kept get them once.
-      if (!old.shipment && x.shipmentId) fkPatch_(old.name, fkExtra_(x));
+      if ((!old.shipment && x.shipmentId) || old.after !== (x.dispatchAfter || old.after)) {
+        fkPatch_(old.name, fkExtra_(x));
+      }
       return 'same';
     }
     const changes = fkExtra_(x);

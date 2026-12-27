@@ -23,7 +23,13 @@ function fkAction_(props, req) {
     }
     if (!ids.length) return { ok: false, error: 'No shipment chosen.' };
     if (req.action === 'api_fk_detail') return fkDetail_(token, ids[0]);
-    if (req.action === 'api_fk_pack') return fkPack_(token, c.account, ids);
+    if (req.action === 'api_fk_pack') {
+      const res = fkPack_(token, c.account, ids);
+      if (res.ok) {
+        res.orderIds = orders.filter(function (o, i) { return res.done.map(String).indexOf(ids[i]) >= 0; });
+      }
+      return res;
+    }
     if (req.action === 'api_fk_labels') {
       const res = fkLabels_(token, ids);
       res.orderIds = orders;

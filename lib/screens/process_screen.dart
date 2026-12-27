@@ -1,20 +1,27 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../bulk.dart';
 import '../data.dart';
 import '../ims/files.dart';
 import '../ims/logic.dart';
 import '../label_docs.dart';
+import '../otp.dart' show mailService;
+import '../photo.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'dispatch_page.dart';
 import 'flipkart_labels.dart';
+import 'ims/products_page.dart' show productBarcodes;
 import 'invi_extras.dart';
-import 'order_detail_page.dart';
-import 'order_row.dart';
 import 'ops_board.dart';
-import 'putaway_page.dart' show putawayTab;
+import 'order_detail_page.dart';
 import 'pick_settings.dart';
-import 'tasks_screen.dart' show AccountFilter;
+import 'putaway_page.dart';
+import 'so_table.dart';
 
 /// SKU -> total pieces to pick, biggest first.
 List<(String, num, int)> pickList(Iterable<Map<String, dynamic>> orders) {
@@ -34,16 +41,8 @@ const dateFilters = ['Any date', 'Today', 'Yesterday', 'Last 7 days'];
 
 /// The stages, with the extra lists beside them.
 const shipmentTabs = [
-  ...stages, 'Pending putaway', 'Upcoming', 'Failed', 'Cancelled'
+  ...stages, 'Pending putaway', 'Upcoming', 'Failed'
 ];
-
-/// Order field -> the choice that means "no filter".
-const moreFilters = {
-  'payment': 'Any payment',
-  'state': 'All states',
-  'pincode': 'All pincodes',
-  'courier': 'All couriers',
-};
 
 /// Whether an order passes the date filter. [date] is yyyy-mm-dd.
 bool dateMatches(String filter, String date, DateTime now) {
@@ -85,29 +84,33 @@ class ProcessScreen extends StatefulWidget {
 }
 
 class _ProcessScreenState extends State<ProcessScreen> {
-  String _account = allAccounts;
-  String _find = '';
-  String _qty = qtyFilters.first;
-  String _date = dateFilters.first;
-  String _category = 'All categories';
-  final _more = <String, String>{};
+  final _filters = <String, String>{};
   final _picked = <String>{};
   Map<String, Msku> _masters = const {};
   Map<String, String> _links = const {};
-  final _code = TextEditingController();
-  final _focus = FocusNode();
-
-  @override
-  void dispose() {
-    _code.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
+  int _sync = 0;
+  StreamSubscription<Object?>? _syncSub;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _syncSub = col('syncStatus').snapshots().listen((q) {
+      var last = 0;
+      for (final d in q.docs) {
+        final at = d.data()['okAt'];
+        if (at is Timestamp && at.millisecondsSinceEpoch > last) {
+          last = at.millisecondsSinceEpoch;
+        }
+      }
+      if (mounted) setState(() => _sync = last);
+    }, onError: (Object e) => debugPrint('Sync status: $e'));
+  }
+
+  @override
+  void dispose() {
+    _syncSub?.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -129,18 +132,6 @@ class _ProcessScreenState extends State<ProcessScreen> {
     }
   }
 
-  /// What the stock says about one order.
-  String _stock(Map<String, dynamic> o) {
-    final sku = s(o['sku']).trim();
-    final linked = _links['${s(o['account'])}|$sku'.toLowerCase()];
-    final code = (linked ?? '').isNotEmpty ? linked : findCode(sku, _masters.keys);
-    final m = code == null ? null : _masters[code];
-    if (m == null) return 'SKU not linked';
-    final have = sellable(m, _masters, const {});
-    if (have == null) return 'Stock not counted';
-    return have < n(o['qty']) ? 'Only $have in stock' : 'In stock: $have';
-  }
-
   Msku? _masterOf(Map<String, dynamic> o) {
     final sku = s(o['sku']).trim();
     final linked = _links['${s(o['account'])}|$sku'.toLowerCase()];
@@ -149,312 +140,600 @@ class _ProcessScreenState extends State<ProcessScreen> {
     return _masters[code];
   }
 
-  String _categoryOf(Map<String, dynamic> o) => _masterOf(o)?.category ?? '';
+  /// Why an order cannot be processed, empty when it can.
+  String _problem(Map<String, dynamic> o) {
+    final m = _masterOf(o);
+    if (m == null) return 'Unknown or unlinked SKU';
+    final have = sellable(m, _masters, const {});
+    if (have == null) return 'Inventory not counted';
+    return have < n(o['qty']) ? 'Inventory not available ($have)' : '';
+  }
 
-  /// The label and invoice buttons of one order.
-  List<Widget> _docButtons(Map<String, dynamic> o) => [
-        OutlinedButton.icon(
-            onPressed: () => downloadOrderDocs(context, [o], DocKind.label),
-            icon: const Icon(Icons.receipt_long, size: 16),
-            label: const Text('Label')),
-        OutlinedButton.icon(
-            onPressed: () => downloadOrderDocs(context, [o], DocKind.invoice),
-            icon: const Icon(Icons.description_outlined, size: 16),
-            label: const Text('Invoice')),
-      ];
-
-  /// How many orders each tab holds.
   bool _inTab(Map<String, dynamic> o, String stage, DateTime now) =>
       switch (stage) {
         'Pending putaway' => putawayTab(o) == 'Pending',
-        'Upcoming' =>
-          stageOf(o) == 'New' && s(o['shipBy']).compareTo(ymd(now)) > 0,
-        'Failed' =>
-          stageOf(o) == 'New' && !_stock(o).startsWith('In stock'),
-        'Cancelled' => s(o['status']) == 'Cancelled',
+        'Upcoming' => isUpcoming(o, now),
+        'Failed' => stageOf(o) == 'New' &&
+            !isUpcoming(o, now) &&
+            _problem(o).isNotEmpty,
+        'New' => stageOf(o) == 'New' && !isUpcoming(o, now),
         _ => stageOf(o) == stage,
       };
 
-  Widget _choice(String value, List<String> all, ValueChanged<String> pick) =>
-      SizedBox(
-        width: 170,
-        child: DropdownButtonFormField<String>(
-          value: value,
-          isExpanded: true,
-          items: [
-            for (final v in all)
-              DropdownMenuItem(
-                  value: v, child: Text(v, overflow: TextOverflow.ellipsis))
-          ],
-          onChanged: (v) => setState(() {
-            pick(v!);
-            _picked.clear();
-          }),
-        ),
-      );
-
-  /// What moves an order from [stage] to the next one.
-  (String, Map<String, dynamic>)? _next(String stage) => switch (stage) {
-        'New' => ('Mark picked', {'picked': true}),
-        'Picked' => ('Mark packed', {'status': 'Ready to ship'}),
-        'Ready to ship' => ('Add to manifest', {'manifest': today()}),
-        'Manifest' => ('Mark dispatched', {'status': 'Shipped'}),
-        _ => null,
+  /// What "More filters" and the column funnels can choose by.
+  Map<String, String Function(Map<String, dynamic>)> _values(
+          Set<String> multi, DateTime now) =>
+      {
+        'Channel name': (o) => s(o['account']),
+        'SKU': (o) => s(o['sku']),
+        'Master SKU': (o) => _masterOf(o)?.code ?? '',
+        'Product category': (o) => _masterOf(o)?.category ?? '',
+        'Quantity': (o) =>
+            multi.contains(s(o['orderId'])) ? 'Multi qty' : 'Single qty',
+        'Fulfil by': (o) => s(o['shipBy']),
+        'Replacement order': (o) => s(o['replacement']) == 'Yes' ? 'Yes' : 'No',
+        'Order date': (o) => s(o['date']).length >= 10
+            ? s(o['date']).substring(0, 10)
+            : s(o['date']),
+        'Payment mode': (o) => s(o['payment']),
+        'SLA criteria': (o) => switch (slaState(o, now)) {
+              'late' => 'Breached',
+              'due' => 'Due today',
+              _ => 'Due later',
+            },
+        'State name': (o) => s(o['state']),
+        'Buyer pincode': (o) => s(o['pincode']),
+        'Courier partner': (o) => s(o['courier']),
+        'Picklist': (o) => s(o['picklist']),
+        'Manifest': (o) => s(o['manifest']),
+        'Labels': (o) => o['labelAt'] == null ? 'Undownloaded' : 'Downloaded',
+        'Reason': _problem,
       };
 
-  /// Scan or type an order ID to pack it.
-  Future<void> _scan(List<Doc> mine, String code) async {
-    final k = code.trim().toLowerCase();
-    if (k.isEmpty) return;
-    final hit = [
-      for (final d in mine)
-        if (s(d.data()['orderId']).toLowerCase() == k &&
-            s(d.data()['status']) == 'Pending')
-          d
-    ];
-    if (hit.isEmpty) {
-      toast(context, 'No order waiting to be packed with ID $code');
-      return;
+  Future<void> _moreFilters(Map<String, List<String>> options) async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, set) => AlertDialog(
+          title: const Text('More filters'),
+          content: SizedBox(
+            width: 640,
+            child: SingleChildScrollView(
+              child: Wrap(spacing: 12, runSpacing: 12, children: [
+                for (final e in options.entries)
+                  if (e.key != 'SKU' && e.key != 'Reason')
+                    SizedBox(
+                      width: 200,
+                      child: DropdownButtonFormField<String>(
+                        key: ValueKey('${e.key}${_filters[e.key]}'),
+                        value: _filters[e.key] ?? '',
+                        isExpanded: true,
+                        decoration: InputDecoration(labelText: e.key),
+                        items: [
+                          const DropdownMenuItem(value: '', child: Text('All')),
+                          for (final v in {
+                            ...e.value,
+                            if (_filters[e.key] != null) _filters[e.key]!
+                          })
+                            DropdownMenuItem(
+                                value: v,
+                                child:
+                                    Text(v, overflow: TextOverflow.ellipsis)),
+                        ],
+                        onChanged: (v) => set(() => v == null || v.isEmpty
+                            ? _filters.remove(e.key)
+                            : _filters[e.key] = v),
+                      ),
+                    ),
+              ]),
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => set(_filters.clear),
+                child: const Text('Clear all')),
+            FilledButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Apply filters')),
+          ],
+        ),
+      ),
+    );
+    if (mounted) setState(_picked.clear);
+  }
+
+  Future<void> _say(String text) => showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+            content: SingleChildScrollView(child: SelectableText(text)),
+            actions: [
+              FilledButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('OK'))
+            ],
+          ));
+
+  Future<void> _picklist(List<Doc> r) async {
+    final id = 'PL-${DateTime.now().millisecondsSinceEpoch ~/ 1000}';
+    await writeMany(r.map((d) => d.reference), {'picklist': id});
+    if (mounted) toast(context, 'Picklist $id made');
+  }
+
+  /// Packs Flipkart orders through the API, which makes label and invoice.
+  Future<bool> _generate(List<Doc> r) async {
+    final list = await mailService({'action': 'api_list'});
+    if (!mounted) return false;
+    if (list['ok'] != true) {
+      await _say('${list['error']}');
+      return false;
     }
-    await writeMany(hit.map((d) => d.reference), {'status': 'Ready to ship'});
-    if (mounted) {
-      toast(context, 'Packed: ${[for (final d in hit) s(d.data()['sku'])].join(', ')}');
+    final accounts = {
+      for (final a in list['list'] as List)
+        if ((a as Map)['portal'] == 'Flipkart') '${a['account']}'
+    };
+    final mine = [
+      for (final d in r)
+        if (accounts.contains(s(d.data()['account']))) d
+    ];
+    final other = r.length - mine.length;
+    if (mine.isEmpty) {
+      await _say('Labels can be generated from here for Flipkart orders only. '
+          'For the others, download them on the portal and sort them in Label sorting.');
+      return false;
+    }
+    if (!await confirm(
+        context,
+        'Pack ${mine.length} Flipkart order lines and make their label and invoice?'
+        '${other > 0 ? ' $other other lines are left as they are.' : ''}')) {
+      return false;
+    }
+    final said = <String>[];
+    for (final a in accounts) {
+      final part = [
+        for (final d in mine)
+          if (s(d.data()['account']) == a) d
+      ];
+      final ids = {for (final d in part) s(d.data()['orderId'])}.toList();
+      for (var i = 0; i < ids.length; i += 50) {
+        final res = await mailService({
+          'action': 'api_fk_pack',
+          'account': a,
+          'orderIds': ids.skip(i).take(50).toList(),
+        });
+        if (res['ok'] != true) {
+          said.add('$a: ${res['error']}');
+          continue;
+        }
+        final done = {
+          for (final x in (res['orderIds'] as List?) ?? const []) '$x'
+        };
+        await writeMany([
+          for (final d in part)
+            if (done.contains(s(d.data()['orderId']))) d.reference
+        ], {'status': 'Ready to ship'});
+        said.add('$a: ${done.length} packed');
+        for (final f in (res['failed'] as List?) ?? const []) {
+          said.add('$f');
+        }
+      }
+    }
+    if (mounted) await _say(said.join('\n'));
+    return true;
+  }
+
+  Future<void> _docs(List<Doc> r, DocKind kind, {bool fresh = false}) async {
+    final got = await downloadOrderDocs(
+        context, [for (final d in r) d.data()], kind,
+        fresh: fresh);
+    if (kind == DocKind.invoice) return;
+    await writeMany([
+      for (final d in r)
+        if (got.contains(s(d.data()['orderId']))) d.reference
+    ], {'labelAt': DateTime.now().millisecondsSinceEpoch});
+  }
+
+  Future<void> _link(Map<String, dynamic> o) async {
+    var code = '';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Link ${s(o['sku'])}'),
+        content: SizedBox(
+          width: 420,
+          child: DropdownMenu<String>(
+            width: 420,
+            enableFilter: true,
+            requestFocusOnTap: true,
+            label: const Text('Master SKU'),
+            onSelected: (v) => code = v ?? '',
+            dropdownMenuEntries: [
+              for (final c in _masters.keys.toList()..sort())
+                DropdownMenuEntry(value: c, label: c)
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Link')),
+        ],
+      ),
+    );
+    if (ok != true || code.isEmpty) return;
+    try {
+      final account = s(o['account']), sku = s(o['sku']);
+      await col('listingMap')
+          .doc(Uri.encodeComponent('$account|$sku'))
+          .set({'sku': sku, 'account': account, 'master': code},
+              SetOptions(merge: true));
+      await _load();
+    } catch (e) {
+      if (mounted) toast(context, 'Not saved: $e');
     }
   }
 
-  @override
-  Widget build(BuildContext context) => AccountsBuilder(
-        builder: (context, accounts) => DefaultTabController(
-          length: shipmentTabs.length,
-          initialIndex: widget.initial,
-          child: Scaffold(
-            appBar: AppBar(
-              automaticallyImplyLeading: !widget.embedded,
-              toolbarHeight: widget.embedded ? 0 : kToolbarHeight,
-              title: widget.embedded ? null : const Text('Process orders'),
-            ),
-            body: QueryList(
-              query: col('orders')
-                  .where('status', whereIn: [
-                'Pending', 'Ready to ship', 'Shipped',
-                'Cancelled', 'RTO', 'Customer return'
+  List<BulkAction<Doc>> _actions(String stage) {
+    BulkAction<Doc> act(String name, IconData icon,
+            Future<void> Function(List<Doc>) run) =>
+        BulkAction(name, icon, (r) async {
+          await run(r);
+          return true;
+        });
+    final docs = [
+      act('Download labels', Icons.receipt_long,
+          (r) => _docs(r, DocKind.label)),
+      act('Download invoice', Icons.description_outlined,
+          (r) => _docs(r, DocKind.invoice)),
+      act('Download combined', Icons.library_books_outlined,
+          (r) => _docs(r, DocKind.both)),
+    ];
+    final sheet = act('Manifest sheet', Icons.assignment_outlined, (r) async {
+      await giveSheet(context, 'manifest-${today()}.xlsx', [
+        ['#', 'Order ID', 'Account', 'SKU', 'Qty', 'Courier signature'],
+        for (final (i, d) in r.indexed)
+          [
+            i + 1,
+            d.data()['orderId'],
+            d.data()['account'],
+            d.data()['sku'],
+            d.data()['qty'],
+            '',
+          ],
+      ]);
+    });
+    final pick = act('Download pick list', Icons.download,
+        (r) => givePickList(context, r.map((d) => d.data()).toList()));
+    move(String name, Map<String, dynamic> v) => act(name, Icons.check,
+        (r) => writeMany(r.map((d) => d.reference), v));
+    final generate =
+        BulkAction<Doc>('Generate label & invoice', Icons.print, _generate);
+    return switch (stage) {
+      'New' => [
+          act('Generate picklist', Icons.playlist_add, _picklist),
+          generate,
+          move('Mark picked', {'picked': true}),
+          pick,
+        ],
+      'Picked' => [
+          generate,
+          move('Mark packed', {'status': 'Ready to ship'}),
+          pick,
+        ],
+      'Ready to ship' => [
+          ...docs,
+          act('Regenerate labels', Icons.refresh,
+              (r) => _docs(r, DocKind.label, fresh: true)),
+          act('Download product tag', Icons.qr_code_2, (r) async {
+            final items = {
+              for (final d in r)
+                if (_masterOf(d.data()) != null)
+                  _masterOf(d.data())!.code: _masterOf(d.data())!
+            };
+            await productBarcodes(context, items.values.toList());
+          }),
+          move('Add to manifest', {'manifest': today()}),
+          sheet,
+          pick,
+        ],
+      'Manifest' => [
+          ...docs,
+          move('Mark dispatched', {'status': 'Shipped'}),
+          sheet,
+        ],
+      'Dispatched' => docs,
+      _ => [pick],
+    };
+  }
+
+  List<SoColumn<Doc>> _columns(String stage, Set<String> multi) {
+    const soft = TextStyle(fontSize: 11.5, color: AppColors.muted);
+    Widget text(String v) => Text(v.isEmpty ? '—' : v,
+        style: const TextStyle(fontSize: 12.5));
+    SoColumn<Doc> plain(String title, double width, String Function(Doc) get,
+            {String? filter, bool sort = false}) =>
+        SoColumn(title, width, (d) => text(get(d)),
+            text: get, filter: filter, sort: sort ? get : null);
+    String type(Doc d) => multi.contains(s(d.data()['orderId']))
+        ? 'Multi Qty'
+        : 'Single Qty';
+    return [
+      SoColumn(
+          'Order ID',
+          190,
+          (d) => Text(s(d.data()['orderId']),
+              style: const TextStyle(
+                  fontSize: 12.5,
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w700)),
+          sort: (d) => s(d.data()['orderId']),
+          text: (d) => s(d.data()['orderId'])),
+      plain('Channel Name', 130, (d) => s(d.data()['account']),
+          filter: 'Channel name'),
+      SoColumn('SKUs', 310, (d) {
+        final m = _masterOf(d.data());
+        return Row(children: [
+          SkuPhoto(m?.photo ?? '', size: 44),
+          const SizedBox(width: 8),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                  'SKU Name: ${m != null && m.name.isNotEmpty ? m.name : s(d.data()['title'])}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12.5)),
+              Text('Channel SKU: ${s(d.data()['sku'])}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12.5)),
+              Text('Qty: ${n(d.data()['qty']).toStringAsFixed(0)}',
+                  style: const TextStyle(
+                      fontSize: 11.5, color: AppColors.red)),
+            ]),
+          ),
+        ]);
+      }, filter: 'SKU', text: (d) => s(d.data()['sku'])),
+      plain('Category', 110, (d) => _masterOf(d.data())?.category ?? '',
+          filter: 'Product category'),
+      plain('Status', 110, (d) => s(d.data()['status']), sort: true),
+      SoColumn(
+          'Amount',
+          90,
+          (d) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                text(n(d.data()['amount']) > 0 ? rs(n(d.data()['amount'])) : ''),
+                if (s(d.data()['payment']).isNotEmpty)
+                  Text(s(d.data()['payment']), style: soft),
               ]),
-              builder: (context, docs) {
-                final multi = multiOrders(docs.map((d) => d.data()));
-                final now = DateTime.now();
-                final categories = {
-                  'All categories',
-                  _category,
-                  for (final m in _masters.values)
-                    if (m.category.isNotEmpty) m.category
-                }.toList();
-                final extra = {
-                  for (final k in moreFilters.keys)
-                    k: {
-                      for (final d in docs)
-                        if (s(d.data()[k]).isNotEmpty) s(d.data()[k])
-                    }.toList()
-                      ..sort()
-                };
-                final mine = [
-                  for (final d in docs)
-                    if ((_account == allAccounts ||
-                            s(d.data()['account']) == _account) &&
-                        '${s(d.data()['orderId'])} ${s(d.data()['sku'])}'
-                            .toLowerCase()
-                            .contains(_find) &&
-                        (_qty == qtyFilters.first ||
-                            multi.contains(s(d.data()['orderId'])) ==
-                                (_qty == 'Multi qty')) &&
-                        dateMatches(_date, s(d.data()['date']), now) &&
-                        _more.entries
-                            .every((e) => s(d.data()[e.key]) == e.value) &&
-                        (_category == 'All categories' ||
-                            _categoryOf(d.data()) == _category))
-                      d
-                ]..sort((a, b) => s(a.data()['date']).compareTo(s(b.data()['date'])));
-                return Column(children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TabBar(
-                        isScrollable: true,
-                        tabAlignment: TabAlignment.start,
-                        tabs: [
-                          for (final st in shipmentTabs)
-                            Tab(
-                                text:
-                                    '$st (${orderCount([for (final d in mine) if (_inTab(d.data(), st, now)) d.data()])})')
-                        ]),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-                    child: Wrap(spacing: 8, runSpacing: 8, children: [
-                      AccountFilter(
-                          accounts: accounts,
-                          value: _account,
-                          onChanged: (v) => setState(() {
-                                _account = v;
-                                _picked.clear();
-                              })),
-                      SizedBox(
-                        width: 220,
-                        child: TextField(
-                          decoration: const InputDecoration(
-                              prefixIcon: Icon(Icons.filter_list),
-                              hintText: 'Filter by SKU or order ID'),
-                          onChanged: (v) => setState(() {
-                            _find = v.trim().toLowerCase();
-                            _picked.clear();
-                          }),
-                        ),
-                      ),
-                      OutlinedButton.icon(
+          sort: (d) => n(d.data()['amount']),
+          text: (d) => n(d.data()['amount']).toStringAsFixed(2)),
+      plain('Fulfil By', 120,
+          (d) => s(d.data()['shipByAt'] ?? d.data()['shipBy']),
+          sort: true),
+      SoColumn('Order Type', 100, (d) => text(type(d)),
+          sort: type, text: type),
+      if (stage == 'Ready to ship') ...[
+        SoColumn(
+            'Label',
+            90,
+            (d) => FilledButton(
+                onPressed: () => _docs([d], DocKind.label),
+                child: const Text('Label'))),
+        SoColumn(
+            'Invoice',
+            100,
+            (d) => OutlinedButton(
+                onPressed: () => _docs([d], DocKind.invoice),
+                child: const Text('Invoice'))),
+      ],
+      if (stage == 'Failed')
+        SoColumn(
+            'Reason',
+            230,
+            (d) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      text(_problem(d.data())),
+                      if (_masterOf(d.data()) == null)
+                        TextButton(
+                            onPressed: () => _link(d.data()),
+                            child: const Text('Link to Master SKU')),
+                    ]),
+            filter: 'Reason',
+            text: (d) => _problem(d.data())),
+    ];
+  }
+
+  void _push(Widget page) => Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+          builder: (_) => Scaffold(appBar: AppBar(), body: page)));
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+        length: shipmentTabs.length,
+        initialIndex: widget.initial,
+        child: Scaffold(
+          appBar: widget.embedded
+              ? null
+              : AppBar(title: const Text('Shipments')),
+          body: QueryList(
+            query: col('orders').where('status', whereIn: [
+              'Pending', 'Ready to ship', 'Shipped',
+              'Cancelled', 'RTO', 'Customer return'
+            ]),
+            builder: (context, docs) {
+              final tabs = DefaultTabController.of(context);
+              return AnimatedBuilder(
+                animation: tabs,
+                builder: (context, _) => _body(docs, tabs.index),
+              );
+            },
+          ),
+        ),
+      );
+
+  Widget _body(List<Doc> docs, int index) {
+    final now = DateTime.now();
+    final stage = shipmentTabs[index];
+    final multi = multiOrders(docs.map((d) => d.data()));
+    final values = _values(multi, now);
+    bool passes(Map<String, dynamic> o) => _filters.entries
+        .every((e) => values[e.key]!(o) == e.value);
+    final mine = [
+      for (final d in docs)
+        if (passes(d.data())) d
+    ];
+    final list = [
+      for (final d in mine)
+        if (_inTab(d.data(), stage, now)) d
+    ]..sort((a, b) => s(a.data()['date']).compareTo(s(b.data()['date'])));
+    // Choices come from what is in this tab.
+    final here = [
+      for (final d in docs)
+        if (_inTab(d.data(), stage, now)) d.data()
+    ];
+    final options = {
+      for (final e in values.entries)
+        e.key: ({for (final o in here) e.value(o)}..remove('')).toList()..sort()
+    };
+    final chosen = [
+      for (final d in list)
+        if (_picked.contains(d.id)) d
+    ];
+    final count = orderCount([for (final d in list) d.data()]);
+    final actions = _actions(stage);
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+        child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              Wrap(
+                  spacing: 12,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text('Shipments - $stage',
+                        style: const TextStyle(
+                            fontSize: 22, fontWeight: FontWeight.w800)),
+                    Text('$count Orders',
+                        style: const TextStyle(color: AppColors.muted)),
+                    OutlinedButton.icon(
+                        onPressed: () => _moreFilters(options),
+                        icon: const Icon(Icons.filter_alt_outlined, size: 18),
+                        label: Text(_filters.isEmpty
+                            ? 'More filters'
+                            : 'More filters (${_filters.length})')),
+                  ]),
+              Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (_sync > 0)
+                      Pill(
+                          'Last sync: ${DateFormat('h:mm a').format(DateTime.fromMillisecondsSinceEpoch(_sync))}',
+                          AppColors.primary),
+                    if (stage == 'Ready to ship')
+                      OutlinedButton(
+                          onPressed: chosen.isEmpty
+                              ? null
+                              : () async {
+                                  await writeMany(
+                                      chosen.map((d) => d.reference),
+                                      {'manifest': today()});
+                                  setState(_picked.clear);
+                                },
+                          child: const Text('Perform handover')),
+                    if (stage == 'Manifest')
+                      OutlinedButton(
+                          onPressed: () => _push(const DispatchPage()),
+                          child: const Text('Quick dispatch')),
+                    if (stage == 'Pending putaway')
+                      OutlinedButton(
+                          onPressed: () => _push(const PutawayPage()),
+                          child: const Text('Open putaway')),
+                    if (stage == 'New' || stage == 'Ready to ship')
+                      OutlinedButton(
                           onPressed: () => Navigator.push(
                               context,
                               MaterialPageRoute<void>(
                                   builder: (_) => const FlipkartLabelsPage())),
-                          icon: const Icon(Icons.receipt_long, size: 18),
-                          label: const Text('Flipkart labels')),
-                      _choice(_qty, qtyFilters, (v) => _qty = v),
-                      _choice(_date, dateFilters, (v) => _date = v),
-                      _choice(_category, categories, (v) => _category = v),
-                      for (final e in moreFilters.entries)
-                        if (extra[e.key]!.isNotEmpty || _more[e.key] != null)
-                          _choice(
-                              _more[e.key] ?? e.value,
-                              {
-                                e.value,
-                                if (_more[e.key] != null) _more[e.key]!,
-                                ...extra[e.key]!
-                              }.toList(),
-                              (v) => v == e.value
-                                  ? _more.remove(e.key)
-                                  : _more[e.key] = v),
-                      SizedBox(
-                        width: 260,
-                        child: TextField(
-                          controller: _code,
-                          focusNode: _focus,
-                          decoration: const InputDecoration(
-                              prefixIcon: Icon(Icons.qr_code_scanner),
-                              hintText: 'Scan or type order ID to pack'),
-                          onSubmitted: (v) async {
-                            _code.clear();
-                            _focus.requestFocus();
-                            await _scan(mine, v);
-                          },
-                        ),
+                          child: const Text('Flipkart labels')),
+                    PopupMenuButton<BulkAction<Doc>>(
+                      enabled: chosen.isNotEmpty,
+                      tooltip: chosen.isEmpty ? 'Tick orders first' : 'Actions',
+                      onSelected: (a) async {
+                        try {
+                          if (await a.run(chosen) && mounted) {
+                            setState(_picked.clear);
+                          }
+                        } catch (e) {
+                          if (mounted) toast(context, 'Not done: $e');
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        for (final a in actions)
+                          PopupMenuItem(
+                              value: a,
+                              child: Row(children: [
+                                Icon(a.icon, size: 18),
+                                const SizedBox(width: 10),
+                                Text(a.label),
+                              ])),
+                      ],
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 18, vertical: 9),
+                        decoration: BoxDecoration(
+                            color: chosen.isEmpty
+                                ? AppColors.muted.withValues(alpha: 0.5)
+                                : AppColors.primary,
+                            borderRadius: BorderRadius.circular(10)),
+                        child: const Text('Actions ▾',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700)),
                       ),
-                    ]),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16),
-                    child: Text(
-                        'This updates the app and stock. Pack and confirm on the marketplace too.',
-                        style: TextStyle(color: AppColors.muted, fontSize: 12)),
-                  ),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child: TabBarView(
-                        children: [
-                      for (final st in shipmentTabs) _list(mine, st)
-                    ]),
-                  ),
-                ]);
-              },
-            ),
-          ),
-        ),
-      );
-
-  Widget _list(List<Doc> all, String stage) {
-    final now = DateTime.now();
-    final list = [
-      for (final d in all)
-        if (_inTab(d.data(), stage, now)) d
-    ];
-    if (list.isEmpty) return const EmptyState('No orders at this stage.',
-        hint: 'Upload or sync orders to see them here.');
-    final next = _next(stage);
-    return ListView(padding: const EdgeInsets.only(bottom: 32), children: [
-      BulkBar<Doc>(
-        rows: list,
-        keyOf: (d) => d.id,
-        picked: _picked,
-        onChanged: () => setState(() {}),
-        actions: [
-          if (stage == 'New')
-            BulkAction('Make picklist', Icons.playlist_add, (r) async {
-              final id = 'PL-${DateTime.now().millisecondsSinceEpoch ~/ 1000}';
-              await writeMany(r.map((d) => d.reference), {'picklist': id});
-              if (mounted) toast(context, 'Picklist $id made');
-              return true;
-            }),
-          if (next != null)
-            BulkAction(next.$1, Icons.check, (r) async {
-              await writeMany(r.map((d) => d.reference), next.$2);
-              return true;
-            }),
-          if (stage != 'New' && stage != 'Picked') ...[
-            for (final (name, icon, kind) in const [
-              ('Download labels', Icons.receipt_long, DocKind.label),
-              ('Download invoices', Icons.description_outlined, DocKind.invoice),
-              ('Label + invoice', Icons.library_books_outlined, DocKind.both),
-            ])
-              BulkAction(name, icon, (r) async {
-                await downloadOrderDocs(
-                    context, [for (final d in r) d.data()], kind);
-                return false;
-              }),
-          ],
-          BulkAction('Pick list', Icons.download, (r) async {
-            await givePickList(context, r.map((d) => d.data()).toList());
-            return false;
-          }),
-          BulkAction('Manifest sheet', Icons.assignment_outlined, (r) async {
-            await giveSheet(context, 'manifest-${today()}.xlsx', [
-              ['#', 'Order ID', 'Account', 'SKU', 'Qty', 'Courier signature'],
-              for (final (i, d) in r.indexed)
-                [
-                  i + 1,
-                  d.data()['orderId'],
-                  d.data()['account'],
-                  d.data()['sku'],
-                  d.data()['qty'],
-                  '',
-                ],
-            ]);
-            return false;
-          }),
-        ],
+                    ),
+                  ]),
+            ]),
       ),
-      for (final (i, d) in list.indexed)
-        Appear(
-          key: ValueKey(d.id),
-          order: i,
-          child: Pickable(
-            id: d.id,
-            picked: _picked,
-            onChanged: () => setState(() {}),
-            child: OrderRow(
-              order: d.data(),
-              master: _masterOf(d.data()),
-              stock: next == null ? '' : _stock(d.data()),
-              onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                      builder: (_) => OrderDetailPage(s(d.data()['orderId'])))),
-              buttons: [
-                if (stage != 'New' && stage != 'Picked')
-                  ..._docButtons(d.data()),
-                if (next != null)
-                  FilledButton(
-                      onPressed: () => d.reference.update(stamped(next.$2)),
-                      child: Text(next.$1)),
-              ],
-            ),
-          ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            onTap: (_) => setState(_picked.clear),
+            tabs: [
+              for (final st in shipmentTabs)
+                Tab(
+                    text:
+                        '$st (${orderCount([for (final d in mine) if (_inTab(d.data(), st, now)) d.data()])})')
+            ]),
+      ),
+      Expanded(
+        child: SoTable<Doc>(
+          key: ValueKey(stage),
+          rows: list,
+          columns: _columns(stage, multi),
+          keyOf: (d) => d.id,
+          picked: _picked,
+          onChanged: () => setState(() {}),
+          filterOptions: options,
+          filters: _filters,
+          csvName: 'shipments-${stage.toLowerCase().replaceAll(' ', '-')}',
+          onTap: (d) => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                  builder: (_) => OrderDetailPage(s(d.data()['orderId'])))),
         ),
+      ),
     ]);
   }
 }
