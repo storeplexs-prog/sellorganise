@@ -19,6 +19,7 @@ const FK_PROJECT = 'sellorganise-6878f';
 const FK_DOCS = 'https://firestore.googleapis.com/v1/projects/' + FK_PROJECT +
   '/databases/(default)/documents';
 const FK_DAYS = 10;
+const FK_RETURN_DAYS = 75;
 const FK_RANK = { 'Pending': 1, 'Ready to ship': 2, 'Shipped': 3, 'Delivered': 4,
   'Cancelled': 5, 'RTO': 5, 'Customer return': 5 };
 
@@ -82,25 +83,7 @@ function fkAccount_(props, n, id, secret, account, started) {
     cache.put(key, seen, 21600);
   }
 
-  let returned = 0;
-  ['courier_return', 'customer_return'].forEach(function (source) {
-    fkReturns_(token, source, from).forEach(function (ret) {
-      if (Date.now() - started > 5 * 60000) return;
-      const key = 'fkr3_' + ret.id;
-      if (cache.get(key) === ret.state) return;
-      const found = fkFind_(ret.id, 'itemId') || fkFind_(ret.id);
-      if (!found) return;
-      const changes = ret.fields;
-      changes.retType = source === 'courier_return' ? 'Courier Return' : 'Customer Return';
-      // Stock comes back only when the parcel has reached you.
-      if (ret.arrived && FK_RANK[found.status] < 5) {
-        changes.status = source === 'courier_return' ? 'RTO' : 'Customer return';
-        returned++;
-      }
-      fkPatch_(found.name, changes);
-      cache.put(key, ret.state, 21600);
-    });
-  });
+  const returned = fkSyncReturns_(account, token, started);
 
   if (first && !stopped) props.setProperty('FK_STARTED' + n, now.toISOString());
   if (!stopped) fkStockAccount_(account, token, started); // flipkart_labels.gs
@@ -323,14 +306,16 @@ const FK_TIME = { 'Ready to ship': 'tPacked', 'Shipped': 'tDispatched',
 /** Returns that are on the way or have arrived, with what the app shows. */
 function fkReturns_(token, source, from) {
   const out = [];
+  // createdAfter: Flipkart answers 500 to modifiedAfter for courier returns.
   let url = FK_HOST + '/sellers/v2/returns?source=' + source +
-    '&modifiedAfter=' + encodeURIComponent(from);
+    '&createdAfter=' + encodeURIComponent(from);
   for (let page = 0; page < 40 && url; page++) {
     const res = fkCall_(token, url);
     (res.returnItems || res.returns || []).forEach(function (r) {
-      const state = String(r.status || r.returnStatus || '');
-      if (/cancel|reject/i.test(state)) return;
-      const arrived = /deliver|complet/i.test(state) && !/out.?for|not|un/i.test(state);
+      const state = String(r.status || r.returnStatus || '').toLowerCase();
+      // "created" = still coming, "completed" = reached you.
+      const gone = /cancel|reject/.test(state);
+      const arrived = /deliver|complet/.test(state) && !/out.?for|not|un/.test(state);
       (r.orderItems || [r]).forEach(function (x) {
         const id = String(x.orderItemId || r.orderItemId || '');
         if (!id) return;
@@ -341,12 +326,92 @@ function fkReturns_(token, source, from) {
         put('retCourier', r.courierName);
         put('retDate', String(r.approvedOn || r.createdDate || '').slice(0, 10));
         put('retState', state);
-        out.push({ id: id, state: state || 'seen', arrived: arrived, fields: fields });
+        put('retExpected', String(r.expectedDate || '').slice(0, 10));
+        out.push({ id: id, orderId: String(x.orderId || r.orderId || id),
+          qty: Number(x.quantity || r.quantity) || 1,
+          date: String(r.orderDate || '').slice(0, 10),
+          state: state || 'seen', gone: gone, arrived: arrived, fields: fields });
       });
     });
     url = res.nextUrl ? fkUrl_(res.nextUrl) : null;
   }
   return out;
+}
+
+/** Keeps the app's returns the same as Flipkart's. Returns how many arrived. */
+function fkSyncReturns_(account, token, started) {
+  const from = new Date(Date.now() - FK_RETURN_DAYS * 864e5).toISOString();
+  const cache = CacheService.getScriptCache();
+  const byItem = {};
+  ['courier_return', 'customer_return'].forEach(function (source) {
+    try {
+      fkReturns_(token, source, from).forEach(function (ret) {
+        // A cancelled request never hides a newer live one of the same item.
+        if (byItem[ret.id] && ret.gone) return;
+        ret.type = source === 'courier_return' ? 'Courier Return' : 'Customer Return';
+        byItem[ret.id] = ret;
+      });
+    } catch (e) {
+      console.error(account + ' ' + source + ': ' + e.message);
+    }
+  });
+  let returned = 0;
+  Object.keys(byItem).forEach(function (id) {
+    if (Date.now() - started > 5 * 60000) return;
+    const ret = byItem[id];
+    const key = 'fkr4_' + id;
+    const seen = ret.state + (ret.fields.retExpected || '');
+    if (cache.get(key) === seen) return;
+    let found = fkFind_(ret.id, 'itemId') || fkFind_(ret.id);
+    if (ret.gone) {
+      if (found) fkPatch_(found.name, { retType: '', retState: ret.state });
+    } else if (found) {
+      const changes = ret.fields;
+      changes.retType = ret.type;
+      // Stock comes back only when the parcel has reached you.
+      if (ret.arrived && FK_RANK[found.status] < 5) {
+        changes.status = ret.type === 'Courier Return' ? 'RTO' : 'Customer return';
+        returned++;
+      }
+      fkPatch_(found.name, changes);
+    } else if (!ret.arrived) {
+      fkAddReturn_(account, token, ret); // an order older than the app has
+    }
+    cache.put(key, seen, 21600);
+  });
+  return returned;
+}
+
+/** Saves the order of a return that is on its way but was never synced. */
+function fkAddReturn_(account, token, ret) {
+  let item = {};
+  try {
+    const res = fkCall_(token, FK_HOST + '/sellers/v3/shipments?orderItemIds=' + encodeURIComponent(ret.id));
+    (res.shipments || []).forEach(function (s) {
+      (s.orderItems || []).forEach(function (it) {
+        if (String(it.orderItemId) === ret.id) item = it;
+      });
+    });
+  } catch (e) {
+    console.error('Return ' + ret.orderId + ': ' + e.message);
+  }
+  const price = item.priceComponents || {};
+  const sku = String(item.sku || '');
+  const doc = {
+    orderId: ret.orderId, itemId: ret.id, account: account, sku: sku,
+    title: String(item.title || ''), qty: ret.qty,
+    amount: Number(price.sellingPrice || price.totalPrice) || null,
+    date: ret.date, status: ret.type === 'Courier Return' ? 'Shipped' : 'Delivered',
+    // It left before the app counted it, so stock is added when it comes back.
+    stockMove: 'out', retType: ret.type, notes: '', createdAt: new Date(),
+  };
+  Object.keys(ret.fields).forEach(function (k) { doc[k] = ret.fields[k]; });
+  const docId = encodeURIComponent(account + '|' + (ret.orderId + '|' + sku).toLowerCase());
+  try {
+    fkDb_(FK_DOCS + '/orders?documentId=' + encodeURIComponent(docId), 'post', { fields: fkFields_(doc) });
+  } catch (e) {
+    console.error('Return ' + ret.orderId + ' not saved: ' + e.message);
+  }
 }
 
 /* ---------- Firestore (the app's database) ---------- */

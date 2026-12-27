@@ -28,11 +28,15 @@ bool inReturnTab(Map<String, dynamic> o, String tab, DateTime now) {
   final scanned = s(o['received']).isNotEmpty;
   final claim = s(o['claim']).isNotEmpty;
   final open = !scanned && !claim;
+  // The marketplace says it has reached you.
+  final arrived = s(o['status']) == 'RTO' ||
+      s(o['status']) == 'Customer return' ||
+      s(o['retState']).toLowerCase().contains('complet');
   return switch (tab) {
-    'Open' => open,
-    // The marketplace says it arrived, nobody scanned it yet.
-    'Unscanned' => open && s(o['status']) != 'Shipped' &&
-        (s(o['status']) == 'RTO' || s(o['status']) == 'Customer return'),
+    // Still coming, the same as the marketplace panel counts them.
+    'Open' => open && !arrived,
+    // Arrived, nobody scanned it yet.
+    'Unscanned' => open && arrived,
     'Scanned' => scanned,
     'Overdue' => isOverdue(o, now),
     _ => claim,

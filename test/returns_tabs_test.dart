@@ -24,6 +24,16 @@ void main() {
     expect(inReturnTab(after, 'Open', now), false);
   });
 
+  test('a return that reached you leaves Open', () {
+    for (final o in [
+      {'status': 'RTO', 'retType': 'Courier Return'},
+      {'status': 'Cancelled', 'retType': 'Courier Return', 'retState': 'completed'},
+    ]) {
+      expect(inReturnTab(o, 'Open', now), false);
+      expect(inReturnTab(o, 'Unscanned', now), true);
+    }
+  });
+
   test('csv keeps commas and quotes', () {
     expect(csvText([['a,b', 'c"d']]), '"a,b","c""d"');
   });
