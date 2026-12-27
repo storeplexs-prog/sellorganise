@@ -38,8 +38,12 @@ function flipkartSync() {
     CacheService.getScriptCache().put('syncedAt', String(started), 240);
     const props = PropertiesService.getScriptProperties();
     const errors = [];
-    fkConnections_(props).forEach(function (c) {
-      if (!chanOn_(c.account, 'active')) return; // switched off in the app
+    const skipped = [];
+    fkConnections_(props, skipped).forEach(function (c) {
+      if (!chanOn_(c.account, 'active')) { // switched off in the app
+        fkReport_(c.account, false, 'Switched off. Turn it on in Channel options.');
+        return;
+      }
       try {
         fkAccount_(props, c.n, c.id, c.secret, c.account, started);
         fkReport_(c.account, true, '');
@@ -47,6 +51,11 @@ function flipkartSync() {
         errors.push(c.account + ': ' + e.message);
         fkReport_(c.account, false, e.message);
       }
+    });
+    // Said on the Channels page, so an account is never left silently unchecked.
+    skipped.forEach(function (c) {
+      fkReport_(c.account, false, 'This Application ID is already used by ' + c.other +
+        '. Create an API app inside this account\'s own Flipkart login and add its ID and secret.');
     });
     try {
       fkSchedules_(props); // flipkart_labels.gs: Auto Processor with the PC off
@@ -235,7 +244,7 @@ function fkReport_(account, ok, error) {
 }
 
 /** Flipkart accounts from the app's API page and from the old properties. */
-function fkConnections_(props) {
+function fkConnections_(props, skipped) {
   const out = [];
   ['', '_2'].forEach(function (n) {
     const id = props.getProperty('FK_APP_ID' + n);
@@ -247,7 +256,11 @@ function fkConnections_(props) {
   });
   apiAll_(props).forEach(function (c) {
     if (c.portal !== 'Flipkart') return;
-    if (out.some(function (o) { return o.id === c.fields.appId; })) return;
+    const same = out.filter(function (o) { return o.id === c.fields.appId; })[0];
+    if (same) {
+      if (skipped && same.account !== c.account) skipped.push({ account: c.account, other: same.account });
+      return;
+    }
     out.push({ n: '_' + c.key, id: c.fields.appId, secret: c.fields.appSecret, account: c.account });
   });
   return out;
@@ -293,7 +306,7 @@ function apiAction_(user, req) {
   }
   if (req.action === 'api_check') {
     // Google allows a fixed number of web calls a day: no run right after one.
-    if (!CacheService.getScriptCache().get('syncedAt')) flipkartSync();
+    if (Date.now() - Number(CacheService.getScriptCache().get('syncedAt') || 0) > 30000) flipkartSync();
     return { ok: true };
   }
   if (String(req.action).indexOf('api_fk_') === 0) return fkAction_(props, req); // flipkart_labels.gs
