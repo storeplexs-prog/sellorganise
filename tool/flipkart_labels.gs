@@ -15,11 +15,14 @@ function fkAction_(props, req) {
     let orders = [];
     if (!ids.length && req.orderIds) { // the app asks by order ID
       const found = fkByOrder_(token, req.orderIds.map(String),
-        req.action === 'api_fk_pack' ? ['APPROVED'] : ['PACKED', 'READY_TO_DISPATCH']);
+        req.action === 'api_fk_pack' ? ['APPROVED']
+          : req.action === 'api_fk_detail' ? ['APPROVED', 'PACKED', 'READY_TO_DISPATCH']
+            : ['PACKED', 'READY_TO_DISPATCH']);
       ids = found.ids;
       orders = found.orders;
     }
     if (!ids.length) return { ok: false, error: 'No shipment chosen.' };
+    if (req.action === 'api_fk_detail') return fkDetail_(token, ids[0]);
     if (req.action === 'api_fk_pack') return fkPack_(token, c.account, ids);
     if (req.action === 'api_fk_labels') {
       const res = fkLabels_(token, ids);
@@ -31,6 +34,23 @@ function fkAction_(props, req) {
   } catch (e) {
     return { ok: false, error: e.message };
   }
+}
+
+/** Courier and delivery place of one shipment, as Flipkart has them now. */
+function fkDetail_(token, id) {
+  const res = fkCall_(token, FK_HOST + '/sellers/v3/shipments/' + encodeURIComponent(id));
+  const s = (res.shipments || [])[0];
+  if (!s) return { ok: false, error: 'Flipkart has no details for this shipment.' };
+  const to = s.deliveryAddress || {}, buyer = s.buyerDetails || {};
+  const courier = s.courierDetails || {};
+  const out = courier.deliveryDetails || {}, pickup = courier.pickupDetails || {};
+  return { ok: true,
+    name: [buyer.firstName || to.firstName, buyer.lastName || to.lastName].filter(String).join(' ').trim(),
+    place: [to.city, to.state, to.pinCode || to.pincode].filter(Boolean).join(', '),
+    courier: String(out.vendorName || pickup.vendorName || ''),
+    tracking: String(out.trackingId || ''),
+    pickupTracking: String(pickup.trackingId || ''),
+  };
 }
 
 /** The shipments of these orders, and which of the orders they cover. */

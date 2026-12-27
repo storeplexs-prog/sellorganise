@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../../bulk.dart';
 import '../../data.dart';
 import '../../label_store.dart';
 import '../../ui.dart';
@@ -82,7 +83,7 @@ class _ScanTabState extends State<ScanTab> {
       for (final d in docs) {
         final change = scanChange(_mode, d.data());
         if (change == null) continue;
-        await d.reference.update(change);
+        await d.reference.update(stamped(change));
         done++;
       }
       if (done > 0) {

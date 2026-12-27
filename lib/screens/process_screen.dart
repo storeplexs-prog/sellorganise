@@ -449,7 +449,7 @@ class _ProcessScreenState extends State<ProcessScreen> {
                   ..._docButtons(d.data()),
                 if (next != null)
                   FilledButton(
-                      onPressed: () => d.reference.update(next.$2),
+                      onPressed: () => d.reference.update(stamped(next.$2)),
                       child: Text(next.$1)),
               ],
             ),

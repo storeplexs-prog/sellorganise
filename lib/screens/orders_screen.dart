@@ -256,7 +256,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         onTap: () => addOrEditOrder(context, accounts, doc: d),
         trailing: PopupMenuButton<String>(
           tooltip: 'Change status',
-          onSelected: (v) => d.reference.update({'status': v}),
+          onSelected: (v) => d.reference.update(stamped({'status': v})),
           itemBuilder: (_) => [
             for (final x in orderStatuses)
               PopupMenuItem(value: x, child: Text(x)),

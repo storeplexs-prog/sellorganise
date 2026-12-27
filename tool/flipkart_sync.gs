@@ -278,6 +278,11 @@ function fkShipments_(token, filter) {
           amount: Number(price.sellingPrice || price.totalPrice) || null,
           date: String(it.orderDate || sh.orderDate || new Date().toISOString()).slice(0, 10),
           status: fkStatus_(it.status, filter.type),
+          shipmentId: String(sh.shipmentId || ''),
+          shipBy: fkIst_(sh.dispatchByDate, 'yyyy-MM-dd'),
+          shipByAt: fkIst_(sh.dispatchByDate, 'yyyy-MM-dd HH:mm'),
+          payment: String(it.paymentType || ''),
+          title: String(it.title || ''),
         });
       });
     });
@@ -286,6 +291,23 @@ function fkShipments_(token, filter) {
   }
   return out;
 }
+
+function fkIst_(value, pattern) {
+  return value ? Utilities.formatDate(new Date(value), 'Asia/Kolkata', pattern) : '';
+}
+
+/** What Flipkart says about the shipment, without the empty values. */
+function fkExtra_(x) {
+  const out = {};
+  ['shipmentId', 'shipBy', 'shipByAt', 'payment', 'title'].forEach(function (k) {
+    if (x[k]) out[k] = x[k];
+  });
+  return out;
+}
+
+/** The time field the order page shows for a status. */
+const FK_TIME = { 'Ready to ship': 'tPacked', 'Shipped': 'tDispatched',
+  'Delivered': 'tDelivered', 'Cancelled': 'tCancelled' };
 
 /** Order item ids of returns that have reached the seller. */
 function fkReturns_(token, source, from) {
@@ -378,13 +400,21 @@ function fkSave_(account, x, first) {
   } }).filter(function (r) { return r.document; }).map(function (r) {
     const f = r.document.fields || {};
     return { name: r.document.name, status: (f.status || {}).stringValue || 'Pending',
-      sku: (f.sku || {}).stringValue || '' };
+      sku: (f.sku || {}).stringValue || '', shipment: (f.shipmentId || {}).stringValue || '' };
   }).filter(function (o) { return !o.sku || o.sku.toLowerCase() === x.sku.toLowerCase(); });
   const old = same[0];
   if (old) {
     // Orders only move forward.
-    if (FK_RANK[x.status] <= FK_RANK[old.status]) return 'same';
-    fkPatch_(old.name, { status: x.status, itemId: x.id });
+    if (FK_RANK[x.status] <= FK_RANK[old.status]) {
+      // Orders saved before these details were kept get them once.
+      if (!old.shipment && x.shipmentId) fkPatch_(old.name, fkExtra_(x));
+      return 'same';
+    }
+    const changes = fkExtra_(x);
+    changes.status = x.status;
+    changes.itemId = x.id;
+    if (FK_TIME[x.status]) changes[FK_TIME[x.status]] = Date.now();
+    fkPatch_(old.name, changes);
     return 'updated';
   }
   // Orders synced before were saved under the item ID: move them, never add twice.
@@ -399,6 +429,7 @@ function fkSave_(account, x, first) {
     orderId: x.orderId, itemId: x.id, account: account, sku: x.sku, qty: x.qty,
     amount: x.amount, date: x.date, status: x.status, notes: '', createdAt: new Date(),
   };
+  Object.assign(doc, fkExtra_(x));
   // On the very first run, parcels that already left must not be taken from stock again.
   if (first && (x.status === 'Shipped' || x.status === 'Delivered')) doc.stockMove = 'out';
   if (x.status === 'Cancelled') doc.stockMove = 'skip';

@@ -1,14 +1,18 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:file_selector/file_selector.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../data.dart';
 import '../label_docs.dart';
 import '../label_store.dart';
-import '../labels/save.dart';
+import '../ims/logic.dart';
+import '../otp.dart' show mailService;
+import '../photo.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'ops_board.dart' show stageOf;
 
 /// Everything about one order: its details, label and invoice.
 /// [id] is an order ID or a tracking ID.
@@ -20,153 +24,435 @@ class OrderDetailPage extends StatefulWidget {
   State<OrderDetailPage> createState() => _OrderDetailPageState();
 }
 
-/// The rows of the details card; empty values are left out.
-List<(String, String)> orderFacts(
-    Map<String, dynamic>? order, Map<String, dynamic>? label) {
-  final o = order ?? const <String, dynamic>{};
-  final l = label ?? const <String, dynamic>{};
-  String pick(Object? a, Object? b) => s(a).isNotEmpty ? s(a) : s(b);
-  final qty = n(o['qty'] ?? l['qty']);
+/// '26 Dec 2026, 4:54 pm' from the milliseconds saved with a step.
+String stepTime(Object? at) {
+  if (at == null) return '';
+  final d = at is Timestamp
+      ? at.toDate()
+      : n(at) > 0
+          ? DateTime.fromMillisecondsSinceEpoch(n(at).toInt())
+          : null;
+  return d == null ? '' : DateFormat('d MMM yyyy, h:mm a').format(d);
+}
+
+/// The steps of an order: name, whether done, and when if that was recorded.
+List<(String, bool, String)> orderSteps(
+    Map<String, dynamic> o, Map<String, dynamic>? label) {
+  final status = s(o['status']);
+  if (status == 'Cancelled') {
+    return [
+      ('Order received', true, stepTime(o['createdAt'])),
+      ('Cancelled', true, stepTime(o['tCancelled'])),
+    ];
+  }
+  final gone = ['Shipped', 'Delivered', 'RTO', 'Customer return']
+      .contains(status);
+  final packed = gone || status == 'Ready to ship';
   return [
-    ('Order ID', pick(o['orderId'], l['orderId'])),
-    ('Tracking ID', s(l['awb'])),
-    ('Courier', s(l['courier'])),
-    ('Account', pick(o['account'], l['platform'])),
-    ('Order date', pick(o['date'], l['orderDate'])),
-    ('SKU', pick(o['sku'], l['sku'])),
-    ('Master SKU', s(l['msku'])),
-    ('Quantity', qty > 0 ? qty.toStringAsFixed(0) : ''),
-    ('Amount', o['amount'] == null ? '' : rs(n(o['amount']))),
-    ('Status', s(o['status'])),
-    ('Picklist', s(o['picklist'])),
-    ('Manifest', s(o['manifest'])),
-    ('Return received', s(o['received'])),
-    ('Claim', s(o['claim'])),
-    ('Put away', s(o['putaway'])),
-    ('Notes', s(o['notes'])),
-  ].where((r) => r.$2.isNotEmpty).toList();
+    ('Order received', true, stepTime(o['createdAt'])),
+    ('Picked', packed || o['picked'] == true, stepTime(o['tPicked'])),
+    ('Packed', packed, stepTime(o['tPacked'])),
+    ('Manifest', gone || s(o['manifest']).isNotEmpty, stepTime(o['tManifest'])),
+    ('Dispatched', gone, stepTime(o['tDispatched'])),
+    ('Delivered', status == 'Delivered', stepTime(o['tDelivered'])),
+    if (status == 'RTO' || status == 'Customer return')
+      (status, true, s(o['received'])),
+  ];
 }
 
 class _OrderDetailPageState extends State<OrderDetailPage> {
-  late final Future<(List<Map<String, dynamic>>, Map<String, dynamic>?)> _data =
-      _load();
+  List<Map<String, dynamic>>? _orders;
+  Map<String, dynamic>? _label;
+  Map<String, Msku> _masters = const {};
+  Map<String, String> _links = const {};
 
-  Future<(List<Map<String, dynamic>>, Map<String, dynamic>?)> _load() async {
-    final labels = await col('labels')
-        .where('keys', arrayContains: labelKey(widget.id))
-        .limit(1)
-        .get();
-    final label = labels.docs.isEmpty ? null : labels.docs.first.data();
-    var orders =
-        await col('orders').where('orderId', isEqualTo: widget.id).get();
-    if (orders.docs.isEmpty) {
-      orders = await col('orders')
-          .where('orderId', isEqualTo: widget.id.toUpperCase())
-          .get();
+  /// What the marketplace says right now (Flipkart only).
+  Map<String, dynamic> _live = const {};
+  String _asked = '';
+  String? _error;
+  final _subs = <StreamSubscription<Object?>>[];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    for (final x in _subs) {
+      x.cancel();
     }
-    if (orders.docs.isEmpty && label != null) {
-      orders = await col('orders')
-          .where('orderId', isEqualTo: s(label['orderId']))
+    super.dispose();
+  }
+
+  /// Follows the order and its label, so the page changes as they do.
+  Future<void> _load() async {
+    try {
+      final key = labelKey(widget.id);
+      var id = widget.id;
+      final first = await col('labels')
+          .where('keys', arrayContains: key)
+          .limit(1)
           .get();
+      if (first.docs.isNotEmpty) id = s(first.docs.first.data()['orderId']);
+      if ((await col('orders').where('orderId', isEqualTo: id).limit(1).get())
+          .docs
+          .isEmpty) {
+        id = widget.id.toUpperCase();
+      }
+      final m = await col('masterSkus').get();
+      final l = await col('listingMap').get();
+      if (!mounted) return;
+      _masters = {for (final d in m.docs) d.id: Msku.fromMap(d.id, d.data())};
+      _links = {
+        for (final d in l.docs)
+          if (s(d.data()['master']).isNotEmpty)
+            '${s(d.data()['account'])}|${s(d.data()['sku'])}'.toLowerCase():
+                s(d.data()['master'])
+      };
+      void fail(Object e) {
+        if (mounted) setState(() => _error = '$e');
+      }
+
+      _subs.add(col('labels')
+          .where('keys', arrayContains: key)
+          .limit(1)
+          .snapshots()
+          .listen((q) {
+        if (mounted) {
+          setState(() =>
+              _label = q.docs.isEmpty ? null : q.docs.first.data());
+        }
+      }, onError: fail));
+      _subs.add(col('orders')
+          .where('orderId', isEqualTo: id)
+          .snapshots()
+          .listen((q) {
+        if (!mounted) return;
+        setState(() => _orders = [for (final d in q.docs) d.data()]);
+        _askLive();
+      }, onError: fail));
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
     }
-    return ([for (final d in orders.docs) d.data()], label);
+  }
+
+  /// Asks Flipkart again whenever the status changes.
+  Future<void> _askLive() async {
+    final o = (_orders ?? const []).isEmpty ? null : _orders!.first;
+    if (o == null || s(o['shipmentId']).isEmpty) return;
+    final now = '${o['shipmentId']}|${o['status']}';
+    if (now == _asked) return;
+    _asked = now;
+    final r = await mailService({
+      'action': 'api_fk_detail',
+      'account': s(o['account']),
+      'shipmentIds': [s(o['shipmentId'])],
+    });
+    if (mounted && r['ok'] == true) setState(() => _live = r);
+  }
+
+  Msku? _masterOf(Map<String, dynamic> o) {
+    final sku = s(o['sku']).trim();
+    final linked = _links['${s(o['account'])}|$sku'.toLowerCase()];
+    return _masters[
+        (linked ?? '').isNotEmpty ? linked : findCode(sku, _masters.keys)];
   }
 
   Future<void> _download(Object? packed, String kind, String id) async {
     try {
       final bytes = unpackLabel((packed as Blob).bytes);
-      final name = '$kind-${id.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_')}.pdf';
-      if (kIsWeb) {
-        await XFile.fromData(bytes, name: name, mimeType: 'application/pdf')
-            .saveTo(name);
-        if (mounted) toast(context, 'Downloaded $name');
-      } else {
-        final path = await saveLabelFile(name, bytes);
-        if (mounted) toast(context, 'Saved: $path');
-      }
+      await savePdf(context,
+          '$kind-${id.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_')}.pdf', bytes);
     } catch (e) {
       if (mounted) toast(context, 'Could not save the file: $e');
     }
   }
 
+  Widget _facts(List<(String, String)> rows) => Column(children: [
+        for (final (name, value) in rows)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(
+                  width: 130,
+                  child: Text(name,
+                      style: const TextStyle(
+                          fontSize: 13, color: AppColors.muted))),
+              Expanded(
+                  child: SelectableText(value.isEmpty ? 'NA' : value,
+                      style: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w600))),
+            ]),
+          ),
+      ]);
+
+  Widget _info(Map<String, dynamic> o, List<Map<String, dynamic>> lines) {
+    final label = _label ?? const <String, dynamic>{};
+    final status = s(o['status']);
+    final stage = stageOf(o);
+    final amount = lines.fold<num>(0, (a, x) => a + n(x['amount']));
+    final left = _facts([
+      ('Channel', s(o['account'] ?? label['platform'])),
+      ('Order number', s(o['orderId'] ?? label['orderId'])),
+      ('Shipment ID', s(o['shipmentId'])),
+      ('Item ID', s(o['itemId'])),
+      ('Order date', s(o['date'] ?? label['orderDate'])),
+      ('Notes', s(o['notes'])),
+    ]);
+    final right = _facts([
+      ('Dispatch by', s(o['shipByAt'] ?? o['shipBy'])),
+      ('Order amount', amount > 0 ? rs(amount) : ''),
+      ('Payment mode', s(o['payment'])),
+      ('Customer name', s(_live['name'])),
+      ('Delivery address',
+          s(_live['place']).isNotEmpty
+              ? s(_live['place'])
+              : [s(o['state']), s(o['pincode'])]
+                  .where((x) => x.isNotEmpty)
+                  .join(', ')),
+      ('Picklist ID', s(o['picklist'])),
+      ('Manifest ID', s(o['manifest'])),
+      ('Putaway', s(o['putaway'])),
+      ('Return received', s(o['received'])),
+      ('Claim', s(o['claim'])),
+    ]);
+    return AppCard(
+      title: 'Order no: ${s(o['orderId'] ?? label['orderId'])}',
+      child: LayoutBuilder(
+        builder: (context, box) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(spacing: 6, children: [
+                if (status.isNotEmpty) Pill(status, orderStatusColor(status)),
+                if (stage != null && stage != status)
+                  Pill(stage, AppColors.blue),
+              ]),
+              const SizedBox(height: 10),
+              if (box.maxWidth < 620) ...[left, right] else
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(child: left),
+                  const SizedBox(width: 28),
+                  Expanded(child: right),
+                ]),
+            ]),
+      ),
+    );
+  }
+
+  Widget _shipping(List<Map<String, dynamic>> lines, String id) {
+    final o = lines.isEmpty ? const <String, dynamic>{} : lines.first;
+    final l = _label;
+    String pick(Object? a, Object? b) => s(a).isNotEmpty ? s(a) : s(b);
+    Future<void> get(String field, DocKind kind) => l?[field] != null
+        ? _download(l![field], field == 'data' ? 'label' : 'invoice', id)
+        : downloadOrderDocs(context, lines.isEmpty ? [{'orderId': id}] : lines,
+            kind);
+    return AppCard(
+      title: 'Shipping details',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _facts([
+          ('Courier partner', pick(_live['courier'], l?['courier'] ?? o['courier'])),
+          ('Forward tracking ID', pick(_live['tracking'], l?['awb'])),
+          ('Pickup tracking ID', s(_live['pickupTracking'])),
+          ('Dispatched on', stepTime(o['tDispatched'])),
+        ]),
+        const Divider(height: 22),
+        Wrap(spacing: 10, runSpacing: 8, children: [
+          FilledButton.icon(
+              onPressed: () => get('data', DocKind.label),
+              icon: const Icon(Icons.download, size: 18),
+              label: const Text('Label')),
+          OutlinedButton.icon(
+              onPressed: () => get('invoice', DocKind.invoice),
+              icon: const Icon(Icons.description_outlined, size: 18),
+              label: const Text('Invoice')),
+        ]),
+        if (l != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+                'Saved label: ${labelDaysLeft(n(l['at']).toInt(), DateTime.now())} days left',
+                style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+          ),
+      ]),
+    );
+  }
+
+  Widget _items(List<Map<String, dynamic>> lines) => AppCard(
+        title: 'Order items',
+        child: Column(children: [
+          for (final (i, o) in lines.indexed) ...[
+            if (i > 0) const Divider(height: 18),
+            Builder(builder: (context) {
+              final m = _masterOf(o);
+              return Row(children: [
+                SizedBox(width: 26, child: Text('${i + 1}')),
+                SkuPhoto(m?.photo ?? '', size: 56),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(m?.code ?? 'Not linked to a master SKU',
+                            style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: m == null ? AppColors.red : null)),
+                        Text(
+                            m != null && m.name.isNotEmpty
+                                ? m.name
+                                : s(o['title']),
+                            style: const TextStyle(fontSize: 13)),
+                        Text('Channel SKU: ${s(o['sku'])}',
+                            style: const TextStyle(
+                                fontSize: 12, color: AppColors.muted)),
+                      ]),
+                ),
+                Text('Qty ${n(o['qty']).toStringAsFixed(0)}',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+              ]);
+            }),
+          ],
+        ]),
+      );
+
+  Widget _dot(bool done) => Container(
+        width: 30,
+        height: 30,
+        decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: done ? AppColors.mint : AppColors.border),
+        child: Icon(done ? Icons.check : Icons.circle,
+            size: done ? 17 : 8,
+            color: done ? AppColors.primary : AppColors.muted),
+      );
+
+  Widget _timeline(List<(String, bool, String)> steps) => AppCard(
+        title: 'Order timeline',
+        child: LayoutBuilder(builder: (context, box) {
+          final width = box.maxWidth / steps.length < 110
+              ? 110.0
+              : box.maxWidth / steps.length;
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (final (i, step) in steps.indexed)
+                SizedBox(
+                  width: width,
+                  child: Column(children: [
+                    Row(children: [
+                      Expanded(
+                          child: Container(
+                              height: 2,
+                              color: i == 0
+                                  ? Colors.transparent
+                                  : step.$2
+                                      ? AppColors.primary
+                                      : AppColors.border)),
+                      _dot(step.$2),
+                      Expanded(
+                          child: Container(
+                              height: 2,
+                              color: i == steps.length - 1
+                                  ? Colors.transparent
+                                  : steps[i + 1].$2
+                                      ? AppColors.primary
+                                      : AppColors.border)),
+                    ]),
+                    const SizedBox(height: 6),
+                    Text(step.$1,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: step.$2 ? null : AppColors.muted)),
+                    Text(step.$3,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                            fontSize: 11, color: AppColors.muted)),
+                  ]),
+                ),
+            ]),
+          );
+        }),
+      );
+
+  Widget _history(Map<String, dynamic> o) {
+    final at = _label?['at'];
+    final events = [
+      for (final (name, done, time) in orderSteps(o, _label))
+        if (done && time.isNotEmpty) (name, time),
+      if (stepTime(at).isNotEmpty) ('Label saved', stepTime(at)),
+      if (stepTime(o['tPicklist']).isNotEmpty)
+        ('Added to picklist', stepTime(o['tPicklist'])),
+    ];
+    return AppCard(
+      title: 'Order history',
+      child: events.isEmpty
+          ? const Text('No times were recorded for this older order.',
+              style: TextStyle(color: AppColors.muted))
+          : Column(children: [
+              for (final (name, time) in events)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.notifications_none,
+                      color: AppColors.primary),
+                  title: Text(name,
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(time),
+                ),
+            ]),
+    );
+  }
+
+  Widget _page() {
+    final lines = _orders!;
+    final label = _label;
+    if (lines.isEmpty && label == null) {
+      return const EmptyState('No order or label with this ID.',
+          icon: Icons.search_off);
+    }
+    final o = lines.isEmpty ? const <String, dynamic>{} : lines.first;
+    final id = s(label?['orderId'] ?? o['orderId'] ?? widget.id);
+    const gap = SizedBox(height: 14);
+    final main = [
+      _info(o, lines),
+      if (lines.isNotEmpty) ...[
+        gap,
+        _items(lines),
+        gap,
+        _timeline(orderSteps(o, label)),
+      ],
+    ];
+    final side = [
+      _shipping(lines, id),
+      if (lines.isNotEmpty) ...[gap, _history(o)],
+    ];
+    return LayoutBuilder(
+      builder: (context, box) => ListView(
+        padding: const EdgeInsets.all(16),
+        children: box.maxWidth < 980
+            ? [...main, gap, ...side]
+            : [
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(flex: 2, child: Column(children: main)),
+                  const SizedBox(width: 14),
+                  Expanded(child: Column(children: side)),
+                ]),
+              ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Order details')),
-        body: FutureBuilder(
-          future: _data,
-          builder: (context, snap) {
-            if (snap.hasError) {
-              return Center(child: Text('Could not load: ${snap.error}'));
-            }
-            if (!snap.hasData) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final (orders, label) = snap.data!;
-            if (orders.isEmpty && label == null) {
-              return const EmptyState('No order or label with this ID.',
-                  icon: Icons.search_off);
-            }
-            final id = s(label?['orderId'] ??
-                (orders.isEmpty ? widget.id : orders.first['orderId']));
-            return Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 760),
-                child: ListView(padding: const EdgeInsets.all(16), children: [
-                  AppCard(
-                    title: 'Documents',
-                    subtitle: label == null
-                        ? 'Sort this order\'s label once and both are kept here.'
-                        : '${labelDaysLeft(n(label['at']).toInt(), DateTime.now())} days left',
-                    child: Wrap(spacing: 12, runSpacing: 8, children: [
-                      FilledButton.icon(
-                          onPressed: label?['data'] != null
-                              ? () => _download(label!['data'], 'label', id)
-                              : orders.isEmpty
-                                  ? null
-                                  : () => downloadOrderDocs(
-                                      context, orders, DocKind.label),
-                          icon: const Icon(Icons.download, size: 18),
-                          label: const Text('Label')),
-                      OutlinedButton.icon(
-                          onPressed: label?['invoice'] == null
-                              ? null
-                              : () =>
-                                  _download(label!['invoice'], 'invoice', id),
-                          icon: const Icon(Icons.description_outlined, size: 18),
-                          label: const Text('Invoice')),
-                    ]),
-                  ),
-                  const SizedBox(height: 12),
-                  // One card per line of the order.
-                  for (final o in orders.isEmpty ? [null] : orders) ...[
-                    AppCard(
-                      title: 'Details',
-                      child: Column(children: [
-                        for (final (name, value) in orderFacts(o, label))
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  SizedBox(
-                                      width: 140,
-                                      child: Text(name,
-                                          style: const TextStyle(
-                                              color: AppColors.muted))),
-                                  Expanded(
-                                      child: SelectableText(value,
-                                          style: const TextStyle(
-                                              fontWeight: FontWeight.w600))),
-                                ]),
-                          ),
-                      ]),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                ]),
-              ),
-            );
-          },
-        ),
+        body: _error != null
+            ? Center(child: Text('Could not load: $_error'))
+            : _orders == null
+                ? const Center(child: CircularProgressIndicator())
+                : _page(),
       );
 }

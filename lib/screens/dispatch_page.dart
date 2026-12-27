@@ -145,7 +145,8 @@ class _DispatchPageState extends State<DispatchPage> {
       return;
     }
     for (final d in hit) {
-      await d.reference.update({'status': 'Shipped', 'dispatchChecked': true});
+      await d.reference
+          .update(stamped({'status': 'Shipped', 'dispatchChecked': true}));
     }
     if (mounted) setState(() => _log.insert(0, (true, 'Handed over: $code')));
   }

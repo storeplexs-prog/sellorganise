@@ -143,12 +143,31 @@ class Pickable extends StatelessWidget {
       ]);
 }
 
+/// Adds the time of each step, shown on the order's page.
+Map<String, dynamic> stamped(Map<String, dynamic> data, [DateTime? now]) {
+  final at = (now ?? DateTime.now()).millisecondsSinceEpoch;
+  final step = const {
+    'Ready to ship': 'tPacked',
+    'Shipped': 'tDispatched',
+    'Delivered': 'tDelivered',
+    'Cancelled': 'tCancelled',
+  }[data['status']];
+  return {
+    ...data,
+    if (step != null) step: at,
+    if (data['picked'] == true) 'tPicked': at,
+    if ('${data['manifest'] ?? ''}'.isNotEmpty) 'tManifest': at,
+    if ('${data['picklist'] ?? ''}'.isNotEmpty) 'tPicklist': at,
+  };
+}
+
 /// Same change to many documents, 400 at a time. [data] null = delete them.
 Future<void> writeMany(
     Iterable<DocumentReference<Map<String, dynamic>>> refs,
     Map<String, dynamic>? data) async {
   if (data == null) return trashDocs(refs);
   final list = refs.toList();
+  if (list.isNotEmpty && list.first.parent.id == 'orders') data = stamped(data);
   for (var i = 0; i < list.length; i += 400) {
     final b = db.batch();
     for (final r in list.skip(i).take(400)) {
