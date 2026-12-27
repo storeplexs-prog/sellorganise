@@ -168,11 +168,11 @@ ThemeData appTheme() {
     dividerColor: AppColors.border,
     splashFactory: InkSparkle.splashFactory,
     pageTransitionsTheme: const PageTransitionsTheme(builders: {
-      TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
-      TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
-      TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
-      TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
-      TargetPlatform.iOS: FadeForwardsPageTransitionsBuilder(),
+      TargetPlatform.android: _Copyable(FadeForwardsPageTransitionsBuilder()),
+      TargetPlatform.windows: _Copyable(FadeForwardsPageTransitionsBuilder()),
+      TargetPlatform.linux: _Copyable(FadeForwardsPageTransitionsBuilder()),
+      TargetPlatform.macOS: _Copyable(FadeForwardsPageTransitionsBuilder()),
+      TargetPlatform.iOS: _Copyable(FadeForwardsPageTransitionsBuilder()),
     }),
     dividerTheme: const DividerThemeData(color: AppColors.border, space: 1),
     appBarTheme: const AppBarTheme(
@@ -629,4 +629,20 @@ String nameFromEmail(String? email) {
   final n = email.split('@').first.replaceAll(RegExp(r'[._\d]+'), ' ').trim();
   if (n.isEmpty) return 'there';
   return n[0].toUpperCase() + n.substring(1);
+}
+
+/// Every page's text can be selected and copied.
+class _Copyable extends PageTransitionsBuilder {
+  const _Copyable(this.inner);
+  final PageTransitionsBuilder inner;
+
+  @override
+  Widget buildTransitions<T>(
+          PageRoute<T> route,
+          BuildContext context,
+          Animation<double> animation,
+          Animation<double> secondaryAnimation,
+          Widget child) =>
+      inner.buildTransitions(route, context, animation, secondaryAnimation,
+          SelectionArea(child: child));
 }
