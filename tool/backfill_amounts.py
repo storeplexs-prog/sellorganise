@@ -1,7 +1,9 @@
 # Fills the order value of Meesho orders from the invoices kept with their
 # labels. Only orders with no amount are changed; prints counts only.
-# Run in Cloud Shell. Add --write to save.
-import base64, gzip, json, re, subprocess, sys, urllib.request
+# Run in Cloud Shell (pip install --user pypdf). Add --write to save.
+import base64, gzip, io, json, re, subprocess, sys, urllib.request
+
+from pypdf import PdfReader
 
 tok = subprocess.check_output(['gcloud', 'auth', 'print-access-token'], text=True).strip()
 root = 'projects/sellorganise-6878f/databases/(default)/documents'
@@ -22,7 +24,7 @@ def query(coll, field, value):
 
 
 def amount_of(pdf):
-    text = subprocess.run(['pdftotext', '-layout', '-', '-'], input=pdf, capture_output=True).stdout.decode()
+    text = '\n'.join(p.extract_text() for p in PdfReader(io.BytesIO(pdf)).pages)
     for line in reversed(text.splitlines()):
         if line.strip().startswith('Total'):
             found = re.findall(r'Rs\.\s*([\d,]+(?:\.\d+)?)', line)
