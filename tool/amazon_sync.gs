@@ -386,7 +386,7 @@ function azStockAccount_(c, started) {
 function azStockNote_(account, note) {
   try {
     fkPatch_('projects/' + FK_PROJECT + '/databases/(default)/documents/syncStatus/' +
-      encodeURIComponent(account.replace(/\//g, '-')), { stockNote: note.slice(0, 200), stockAt: new Date() });
+      account.replace(/\//g, '-'), { stockNote: note.slice(0, 200), stockAt: new Date() });
   } catch (e) {
     console.error('Stock note not saved: ' + e.message);
   }

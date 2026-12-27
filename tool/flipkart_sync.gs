@@ -118,7 +118,7 @@ function fkReport_(account, ok, error) {
   if (ok) f.okAt = now;
   try {
     fkPatch_('projects/' + FK_PROJECT + '/databases/(default)/documents/syncStatus/' +
-      encodeURIComponent(account.replace(/\//g, '-')), f);
+      account.replace(/\//g, '-'), f);
   } catch (e) {
     console.error('Status not saved: ' + e.message);
   }
@@ -393,9 +393,15 @@ function fkFields_(o) {
   return f;
 }
 
+/**
+ * Changes only the given fields. The document name goes in the body, not in the
+ * address: names hold spaces and "|", which an address refuses.
+ */
 function fkPatch_(name, changes) {
-  const mask = Object.keys(changes).map(function (k) { return 'updateMask.fieldPaths=' + k; }).join('&');
-  fkDb_('https://firestore.googleapis.com/v1/' + name + '?' + mask, 'patch', { fields: fkFields_(changes) });
+  fkDb_(FK_DOCS + ':commit', 'post', { writes: [{
+    update: { name: name, fields: fkFields_(changes) },
+    updateMask: { fieldPaths: Object.keys(changes) },
+  }] });
 }
 
 /** Adds the account to the app when it is not there yet. */
