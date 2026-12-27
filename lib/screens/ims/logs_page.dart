@@ -18,7 +18,11 @@ String whenText(dynamic t) =>
 List<Object?> logCells(Map<String, dynamic> m) => [
       whenText(m['at']), s(m['code']), s(m['type']), s(m['shelf']),
       m['good'] == false ? 'Unsellable' : 'Good',
-      n(m['qty']), n(m['stock']), s(m['note']), s(m['source']), s(m['by']),
+      n(m['qty']), n(m['stock']), s(m['note']), s(m['source']),
+      // Order stock moves by itself, and old records may say "Owner".
+      s(m['source']) == 'Order'
+          ? 'System'
+          : (s(m['by']) == 'Owner' ? 'Company admin' : s(m['by'])),
     ];
 const logHeader = <Object?>[
   'Date', 'Master SKU', 'Type', 'Shelf', 'Inventory Type', 'Qty',

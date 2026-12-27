@@ -80,7 +80,11 @@ class ImsData {
 
 String myName() {
   final m = me;
-  if (m != null) return m.name.isEmpty ? m.email : m.name;
+  if (m != null) {
+    // Older records of the main login still carry the name "Owner".
+    if (m.name == 'Owner') return 'Company admin';
+    return m.name.isEmpty ? m.email : m.name;
+  }
   try {
     return FirebaseAuth.instance.currentUser?.email ?? '';
   } catch (_) {

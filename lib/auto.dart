@@ -133,7 +133,8 @@ String? _stepOf(Map<String, dynamic> o) => stockStep(
 /// Writes the stock change and marks the order in one transaction.
 Future<bool> _apply(DocumentReference<Map<String, dynamic>> order,
     Map<String, dynamic> seen, String code, String mark, List<Change> changes) {
-  final by = myName();
+  // The app does this by itself, whoever has it open.
+  const by = 'System';
   return db.runTransaction<bool>((tx) async {
     final now = (await tx.get(order)).data();
     if (now == null || s(now['stockMove']) != s(seen['stockMove'])) {
