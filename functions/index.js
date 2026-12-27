@@ -17,21 +17,11 @@ const io = () => Object.assign(store(getFirestore(), FieldValue), { token: () =>
 
 const base = { region: 'asia-south1', memory: '512MiB', timeoutSeconds: 540 };
 
-// The scheduler's shortest step is a minute, so each call looks twice, 30
-// seconds apart. Everything slow is read every fifth minute only. A smaller
-// processor keeps the waiting cheap.
 exports.sync = onSchedule(
-  Object.assign({ schedule: 'every 1 minutes', maxInstances: 1, retryCount: 0 }, base,
-    { cpu: 'gcf_gen1', concurrency: 1 }),
+  Object.assign({ schedule: 'every 5 minutes', maxInstances: 1, retryCount: 0 }, base),
   async () => {
     const x = io();
-    if (!(await x.on())) return;
-    const started = Date.now();
-    await run(x, new Date().getMinutes() % 5 ? 'flipkartFast' : 'flipkartSync');
-    const wait = started + 30000 - Date.now();
-    if (wait < 0) return; // a long run: the next call is close enough
-    await new Promise((r) => setTimeout(r, wait));
-    await run(x, 'flipkartFast');
+    if (await x.on()) await run(x, 'flipkartSync');
   });
 
 exports.api = onRequest(
