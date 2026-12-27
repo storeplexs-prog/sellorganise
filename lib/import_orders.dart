@@ -149,7 +149,7 @@ Future<int> saveLabelOrders(List<dynamic> found) async {
   ];
   final meesho = accounts.firstWhere(
       (a) => a.toLowerCase().contains('meesho'),
-      orElse: () => 'Meesho (BALAK BAZAAR)');
+      orElse: () => 'Meesho');
   final accountOf = <String, String>{};
   for (final d in (await col('listingMap').get()).docs) {
     final a = s(d.data()['account']);
