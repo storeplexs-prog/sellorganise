@@ -6,7 +6,7 @@ import '../ims/files.dart';
 import '../processor.dart';
 import '../widgets.dart';
 import 'order_reports_page.dart';
-import 'schedules_card.dart' show clockText;
+import 'processor_page.dart' show clockText;
 
 /// Days of orders a daily report has.
 const dailyDays = 30;
