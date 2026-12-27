@@ -81,6 +81,11 @@ if [ -f web/index.html ]; then
   sed -i.bak 's#<title>[^<]*</title>#<title>SellOrganise</title>#' web/index.html
   # Something to see while the app downloads, instead of a blank page.
   sed -i.bak 's|<body>|<body><div id="so-load" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#1A1B3A;color:#fff;font:600 20px sans-serif">SellOrganise is opening...</div><script>addEventListener("flutter-first-frame",function(){var e=document.getElementById("so-load");if(e)e.remove()})</script>|' web/index.html
+  # On Android, offer the APK instead of Chrome's "Install" shortcut.
+  if ! grep -q 'apkBar' web/index.html; then
+    awk '/<\/body>/{while ((getline l < "tool/apk_bar.html") > 0) print l} {print}' web/index.html > web/index.tmp
+    mv web/index.tmp web/index.html
+  fi
   rm -f web/index.html.bak
 fi
 # Our logo as the app icon everywhere.

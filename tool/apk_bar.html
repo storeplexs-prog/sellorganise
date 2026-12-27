@@ -1,0 +1,29 @@
+<script>
+/* Android gets the real app, not a Chrome shortcut. iPhone keeps the shortcut. */
+if (/Android/i.test(navigator.userAgent)) {
+  addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); });
+  var closed = false;
+  try { closed = sessionStorage.getItem('apkBar') === 'closed'; } catch (e) {}
+  if (!closed) {
+    var bar = document.createElement('div');
+    bar.style.cssText = 'position:fixed;left:10px;right:10px;bottom:12px;z-index:2147483647;display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:16px;background:#1A1B3A;color:#fff;font:600 14px sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.35)';
+    var text = document.createElement('span');
+    text.style.flex = '1';
+    text.textContent = 'SellOrganise for Android';
+    var get = document.createElement('a');
+    get.href = 'https://github.com/storeplexs-prog/sellorganise/releases/latest/download/SellOrganise.apk';
+    get.textContent = 'Download APK';
+    get.style.cssText = 'background:#A5A0FF;color:#141532;padding:10px 14px;border-radius:999px;text-decoration:none;white-space:nowrap';
+    var x = document.createElement('button');
+    x.textContent = '✕';
+    x.setAttribute('aria-label', 'Close');
+    x.style.cssText = 'background:none;border:0;color:#fff;font-size:18px;padding:6px';
+    x.onclick = function () {
+      bar.remove();
+      try { sessionStorage.setItem('apkBar', 'closed'); } catch (e) {}
+    };
+    bar.append(text, get, x);
+    document.body.appendChild(bar);
+  }
+}
+</script>
