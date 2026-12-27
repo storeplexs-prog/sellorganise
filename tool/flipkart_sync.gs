@@ -26,6 +26,8 @@ const FK_RANK = { 'Pending': 1, 'Ready to ship': 2, 'Shipped': 3, 'Delivered': 4
   'Cancelled': 5, 'RTO': 5, 'Customer return': 5 };
 
 function flipkartSync() {
+  // Moved to Cloud Functions: two syncs must never run side by side.
+  if (PropertiesService.getScriptProperties().getProperty('CLOUD') === '1') return;
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return; // the last run is still going
   const started = Date.now();
@@ -240,6 +242,10 @@ function apiAll_(props) {
 function apiAction_(user, req) {
   if (!isAdmin_(user.email)) return { ok: false, error: 'Only admins can manage API connections.' };
   const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('CLOUD') === '1') { // an app from before the move
+    return req.action === 'api_check' ? { ok: true }
+      : { ok: false, error: 'Please update SellOrganise to use this.' };
+  }
   if (req.action === 'api_list') {
     const list = apiAll_(props).map(function (c) {
       return { key: c.key, portal: c.portal, account: c.account };
@@ -720,4 +726,33 @@ function fkSave_(account, x, first, history) {
   const docId = encodeURIComponent(account + '|' + (x.orderId + '|' + x.sku).toLowerCase());
   fkDb_(FK_DOCS + '/orders?documentId=' + encodeURIComponent(docId), 'post', { fields: fkFields_(doc) });
   return 'added';
+}
+
+/* ---------- Moving to Cloud Functions ---------- */
+
+/**
+ * Run once from the Apps Script editor when moving to Cloud Functions: copies
+ * the Script Properties (marketplace keys, sync marks) into the database, at a
+ * path the app cannot read. Nothing is shown or logged, and the properties
+ * stay here too, so going back needs no typing.
+ */
+function moveToCloud() {
+  const all = PropertiesService.getScriptProperties().getProperties();
+  const fields = {};
+  delete all.CLOUD;
+  Object.keys(all).forEach(function (k) { fields[k] = { stringValue: all[k] }; });
+  const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/sellorganise-6878f' +
+    '/databases/(default)/documents/_server/state/private/props', {
+    method: 'patch', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'x-goog-user-project': 'sellorganise-6878f' },
+    payload: JSON.stringify({ fields: fields }),
+  });
+  if (r.getResponseCode() !== 200) throw new Error('Not copied: ' + r.getResponseCode());
+  PropertiesService.getScriptProperties().setProperty('CLOUD', '1'); // this script stops syncing
+  console.log('Copied ' + Object.keys(all).length + ' settings.');
+}
+
+/** Going back to Apps Script: switch the cloud sync off first. */
+function moveBack() {
+  PropertiesService.getScriptProperties().deleteProperty('CLOUD');
 }
