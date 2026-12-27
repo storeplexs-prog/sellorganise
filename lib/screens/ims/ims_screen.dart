@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../../data.dart';
+import '../../ims/ledger.dart';
 import '../../ims/logic.dart';
 import '../../ims/store.dart';
 import '../../ui.dart';
@@ -125,16 +126,23 @@ class _ImsScreenState extends State<ImsScreen> {
               s(x.data()['master'])
     };
     final holds = <(String, num)>[];
+    final blocks = <Hold>[];
     for (final x in _docs['orders']!) {
       final o = x.data();
       if (s(o['stockMove']).isNotEmpty) continue;
       final sku = s(o['sku']).trim();
       final code = linked['${s(o['account'])}|$sku'.toLowerCase()] ??
           findCode(sku, all.keys);
-      if (code != null) holds.add((code, n(o['qty']) <= 0 ? 1 : n(o['qty'])));
+      if (code == null) continue;
+      final qty = n(o['qty']) <= 0 ? 1 : n(o['qty']);
+      holds.add((code, qty));
+      final at = o['createdAt'];
+      blocks.add(Hold(code, qty, s(o['account']), s(o['orderId']),
+          at is Timestamp ? at.toDate() : null));
     }
     return ImsData(
       holds: holds,
+      blocks: blocks,
       all: all,
       links: [
         for (final x in _docs['listingMap']!)
@@ -176,7 +184,7 @@ class _ImsScreenState extends State<ImsScreen> {
   Widget _body(ImsData d) => switch (_page) {
         'Inventory' => InventoryPage(d, go: _go),
         'Update Inventory' => UpdatePage(d, go: _go),
-        'Inventory Adjustment Logs' => const LogsPage(),
+        'Inventory Adjustment Logs' => LogsPage(d, go: _go),
         'Shelf Mapping' => ShelfPage(d, go: _go),
         'Kit Production' => KitPage(d),
         'Products' => ProductsPage(d,

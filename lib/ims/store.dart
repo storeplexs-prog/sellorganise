@@ -5,6 +5,7 @@ import '../data.dart';
 import '../team.dart';
 import 'logic.dart';
 import '../trash.dart';
+import 'ledger.dart';
 
 /// Firestore side of the IMS tab.
 ///
@@ -37,6 +38,7 @@ class ImsData {
     required this.jobs,
     required this.accounts,
     List<(String, num)> holds = const [],
+    this.blocks = const [],
   }) : blocked = withHolds(
             blockedFor(
                 jobs.where((j) => j.open).map((j) => (j.code, j.qty)), all),
@@ -52,6 +54,9 @@ class ImsData {
   final List<KitJob> jobs;
   final List<String> accounts;
   final Map<String, num> blocked;
+
+  /// The orders behind the holds, for the logs.
+  final List<Hold> blocks;
 
   late final List<Msku> items = all.values.toList()
     ..sort((a, b) => a.code.toLowerCase().compareTo(b.code.toLowerCase()));

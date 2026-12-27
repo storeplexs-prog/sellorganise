@@ -163,6 +163,8 @@ Future<bool> _apply(DocumentReference<Map<String, dynamic>> order,
         'type': c.label,
         'note': c.note,
         'source': 'Order',
+        'orderId': s(seen['orderId']),
+        'account': s(seen['account']),
         'by': by,
         'at': FieldValue.serverTimestamp(),
       });
