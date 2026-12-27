@@ -103,3 +103,17 @@ test('after the move, the script only sends what is in the outbox', async () => 
   assert.deepStrictEqual(io.calls.map((c) => c.method), ['GET', 'DELETE']);
 });
 
+
+test('the quick look reads no shipped orders and no returns', async () => {
+  const io = fake({ FK_APP_ID: 'id', FK_APP_SECRET: 'secret', FK_ACCOUNT: 'Flipkart (Test)', FK_STARTED: 'x' }, (r) => {
+    if (r.url.includes('/oauth/token')) return { body: { access_token: 'tok' } };
+    if (r.url.includes(':runQuery')) return { body: [{}] };
+    return { body: {} };
+  });
+  await run(io, 'flipkartFast', [], tool);
+  const asked = io.calls.map((c) => c.url + String(c.body ? Buffer.from(c.body) : '')).join(' ');
+  assert.ok(asked.includes('preDispatch'));
+  assert.ok(!asked.includes('postDispatch'));
+  assert.ok(!asked.includes('/returns'));
+  assert.strictEqual(io.locked, false);
+});

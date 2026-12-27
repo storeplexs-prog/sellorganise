@@ -68,7 +68,38 @@ function flipkartSync() {
   }
 }
 
-function fkAccount_(props, n, id, secret, account, started) {
+/**
+ * The quick look between two full syncs (Cloud Functions, every 30 seconds):
+ * open, held and cancelled Flipkart orders, Auto Processor and stock.
+ */
+function flipkartFast() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return;
+  const started = Date.now();
+  try {
+    const props = PropertiesService.getScriptProperties();
+    fkConnections_(props).forEach(function (c) {
+      // A new account's first read belongs to the full sync.
+      if (!chanOn_(c.account, 'active') || !props.getProperty('FK_STARTED' + c.n)) return;
+      try {
+        fkAccount_(props, c.n, c.id, c.secret, c.account, started, true);
+        fkReport_(c.account, true, '');
+      } catch (e) {
+        console.error(c.account + ': ' + e.message);
+        fkReport_(c.account, false, e.message);
+      }
+    });
+    try {
+      fkSchedules_(props);
+    } catch (e) {
+      console.error('Schedules: ' + e.message);
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function fkAccount_(props, n, id, secret, account, started, fast) {
   const token = fkToken_(n, id, secret);
   const first = !props.getProperty('FK_STARTED' + n);
   if (first) fkEnsureAccount_(account);
@@ -94,7 +125,7 @@ function fkAccount_(props, n, id, secret, account, started) {
   } catch (e) {
     console.error(account + ' on hold: ' + e.message);
   }
-  add(fkShipments_(token, { type: 'postDispatch', orderDate: range,
+  if (!fast) add(fkShipments_(token, { type: 'postDispatch', orderDate: range,
     states: ['SHIPPED', 'PICKUP_COMPLETE', 'DELIVERED'] }));
   add(fkShipments_(token, { type: 'cancelled', cancellationDate: range, states: ['CANCELLED'] }));
   }
@@ -116,15 +147,16 @@ function fkAccount_(props, n, id, secret, account, started) {
 
   // Returns change slowly and take many calls: every 30 minutes is enough.
   let returned = 0;
-  if (orders && !cache.get('returnsAt' + n)) {
+  if (!fast && orders && !cache.get('returnsAt' + n)) {
     returned = fkSyncReturns_(account, token, started);
     cache.put('returnsAt' + n, '1', 1800);
   }
 
   if (first && !stopped && orders) props.setProperty('FK_STARTED' + n, now.toISOString());
   // Kept on the order, so its page opens with everything already there.
-  fkSaveDetails_(token, keys.map(function (k) { return items[k]; }), started);
+  if (!fast) fkSaveDetails_(token, keys.map(function (k) { return items[k]; }), started);
   if (!stopped && chanOn_(account, 'inventorySync')) fkStockAccount_(account, token, started); // flipkart_labels.gs
+  if (fast && !added && !updated) return; // nothing to say, twice a minute
   console.log(account + ': ' + keys.length + ' order items seen, ' + added + ' new, ' +
     updated + ' updated, ' + keys.filter(function (k) {
       return items[k].status === 'Pending' && (items[k].hold === 'Yes' ||
