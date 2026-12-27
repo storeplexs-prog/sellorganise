@@ -137,3 +137,17 @@ test('a due schedule with no new order is still kept in the history', async () =
   assert.ok(saved);
   assert.ok(saved.includes('Flipkart (Test)'));
 });
+
+test('with "process at once" on, a run with no new order leaves no history row', async () => {
+  const io = fake({ FK_APP_ID: 'id', FK_APP_SECRET: 'secret', FK_ACCOUNT: 'Flipkart (Test)', FK_STARTED: 'x' }, (r) => {
+    if (r.url.includes('/oauth/token')) return { body: { access_token: 'tok' } };
+    if (r.url.includes(':runQuery')) return { body: [{}] };
+    if (r.url.includes('/settings/schedules')) {
+      return { body: { fields: { instant: { mapValue: { fields: { on: { booleanValue: true } } } } } } };
+    }
+    return { body: {} };
+  });
+  await run(io, 'flipkartFast', [], tool);
+  assert.ok(io.calls.some((c) => c.url.includes('/shipments/filter/')));
+  assert.ok(!io.calls.some((c) => String(c.body ? Buffer.from(c.body) : '').includes('settings/autoRuns')));
+});

@@ -260,7 +260,7 @@ class _PreferencesState extends State<_Preferences> {
         ];
         _enabled = d[0].data()?['enabled'] != false;
         _rules = AutoRules.from(d[1].data());
-        _instant = _rules.on;
+        _instant = (d[0].data()?['instant'] as Map?)?['on'] == true;
         _guard = d[2].data()?['guard'] != false;
         _loaded = true;
       });
@@ -303,10 +303,12 @@ class _PreferencesState extends State<_Preferences> {
     try {
       await col('settings').doc('schedules').set({
         'enabled': _enabled,
-        'list': [for (final x in _list) x.toMap()]
+        'list': [for (final x in _list) x.toMap()],
+        // Read by the cloud sync, so it works with the PC off.
+        'instant': {'on': _instant, 'accounts': _rules.accounts}
       }, SetOptions(merge: true));
       await col('settings').doc('processor').set(AutoRules(
-              on: _instant,
+              on: false,
               pick: _rules.pick,
               pack: _rules.pack,
               accounts: _rules.accounts)
@@ -343,8 +345,11 @@ class _PreferencesState extends State<_Preferences> {
                           onChanged: (v) => setState(() => _enabled = v)),
                       SwitchListTile(
                           contentPadding: EdgeInsets.zero,
-                          title: const Text(
-                              'Also process each new order at once'),
+                          title: const Text('Process each new order at once'),
+                          subtitle: const Text(
+                              'Flipkart orders are packed and marked ready to '
+                              'dispatch as they arrive, with the PC off too. '
+                              'Upcoming orders wait for their day.'),
                           value: _instant,
                           onChanged: (v) => setState(() => _instant = v)),
                       SwitchListTile(

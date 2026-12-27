@@ -623,8 +623,11 @@ function fkMark_(sh, fields) {
  */
 function fkSchedules_(props) {
   const doc = fkDb_(FK_DOCS + '/settings/schedules', 'get').fields || {};
-  if (doc.enabled && doc.enabled.booleanValue === false) return;
-  const list = fkDeep_(doc.list) || [];
+  // "Process each new order at once" has its own switch.
+  const instant = fkDeep_(doc.instant) || {};
+  const timed = !(doc.enabled && doc.enabled.booleanValue === false);
+  if (!timed && !instant.on) return;
+  const list = timed ? fkDeep_(doc.list) || [] : [];
   const now = new Date();
   const day = Utilities.formatDate(now, 'Asia/Kolkata', 'yyyy-MM-dd');
   const clock = Utilities.formatDate(now, 'Asia/Kolkata', 'HH:mm');
@@ -633,11 +636,16 @@ function fkSchedules_(props) {
     return fkDue_(x, clock, weekday) &&
       props.getProperty('SRV_' + x.time + (x.accounts || []).join()) !== day;
   });
+  if (instant.on) {
+    due.push({ instant: true, time: clock, sla: '', manifest: true, accounts: instant.accounts || [] });
+  }
+  const cache = CacheService.getScriptCache();
 
   const errors = [];
   // What each due schedule did, for the history table of the app.
   const runs = due.map(function (x) {
     return { id: 'AUTO-' + day + '-' + String(x.time || '09:00').replace(':', ''),
+      instant: x.instant === true,
       at: now.getTime(), held: 0, channels: [], orders: [], lines: [], fails: [] };
   });
   const runOf = function (x) { return runs[due.indexOf(x)]; };
@@ -657,10 +665,21 @@ function fkSchedules_(props) {
       kept.channels.push(c.account);
       const open = fkOpen_(token, ['APPROVED']);
       const ids = open
-        .filter(function (sh) { return fkSla_(sh, String(x.sla || ''), now); })
+        .filter(function (sh) {
+          // A shipment Flipkart just refused is left alone for half an hour.
+          return fkSla_(sh, String(x.sla || ''), now) &&
+            !(x.instant && cache.get('ins_' + sh.shipmentId));
+        })
         .map(function (sh) { return String(sh.shipmentId); }).slice(0, 100);
       for (let i = 0; i < ids.length; i += 25) {
-        const res = fkPack_(token, c.account, ids.slice(i, i + 25));
+        const chunk = ids.slice(i, i + 25);
+        const res = fkPack_(token, c.account, chunk);
+        if (x.instant) {
+          const made = (res.done || []).map(String);
+          chunk.forEach(function (id) {
+            if (made.indexOf(id) < 0) cache.put('ins_' + id, '1', 1800);
+          });
+        }
         if (res.ok === false) {
           notes.push(res.error);
           kept.fails.push({ o: '', a: c.account, why: String(res.error) });
@@ -679,11 +698,12 @@ function fkSchedules_(props) {
         (res.failed || []).forEach(function (f) { notes.push(f); });
       }
     });
+    const packedNow = mine.some(function (x) { return runOf(x).orders.length > 0; });
     // Saved first, so a stop half way still gets them marked ready next time.
     props.setProperty(key, JSON.stringify(waiting.slice(-200)));
 
     if (waiting.length) {
-      if (mine.length) Utilities.sleep(20000);
+      if (packedNow) Utilities.sleep(20000);
       const found = fkOpen_(token, ['PACKED']).filter(function (sh) {
         return waiting.indexOf(String(sh.shipmentId)) >= 0;
       });
@@ -723,7 +743,7 @@ function fkSchedules_(props) {
   }
   if (errors.length) throw new Error(errors.join(' | ')); // tried again next run
 
-  due.forEach(function (x) { props.setProperty('SRV_' + x.time + (x.accounts || []).join(), day); });
+  due.forEach(function (x) { if (!x.instant) props.setProperty('SRV_' + x.time + (x.accounts || []).join(), day); });
 }
 
 /** Puts the packed and refused shipments of one account into a run. */
@@ -746,7 +766,10 @@ function fkKeep_(kept, account, open, res) {
 
 /** Adds runs to settings/autoRuns, newest first; the last 30 are kept. */
 function fkRuns_(runs) {
-  const made = runs.filter(function (r) { return r.channels.length; });
+  // Order-by-order runs are kept only when something happened.
+  const made = runs.filter(function (r) {
+    return r.channels.length && (!r.instant || r.orders.length || r.fails.length);
+  });
   if (!made.length) return;
   made.forEach(function (r) { r.held = r.fails.length; });
   const name = 'projects/' + FK_PROJECT + '/databases/(default)/documents/settings/autoRuns';

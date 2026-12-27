@@ -136,7 +136,7 @@ function fkAccount_(props, n, id, secret, account, started, fast) {
   for (let i = 0; i < keys.length; i++) {
     if (Date.now() - started > 4.5 * 60000) { stopped = true; break; } // go on next run
     const x = items[keys[i]];
-    const key = 'fk4_' + x.id;
+    const key = 'fk5_' + x.id;
     const seen = x.status + (x.dispatchAfter || '') + (x.hold || '');
     if (cache.get(key) === seen) continue;
     const r = fkSave_(account, x, first);
@@ -713,8 +713,11 @@ function fkSave_(account, x, first, history) {
   const old = same[0];
   if (old && history) return 'same';
   if (old) {
-    // Orders only move forward.
-    if (FK_RANK[x.status] <= FK_RANK[old.status]) {
+    // Orders only move forward. The one way back: saved as cancelled, but
+    // Flipkart still lists it as an upcoming (held) order.
+    const back = old.status === 'Cancelled' && x.status === 'Pending' &&
+      (x.hold === 'Yes' || x.dispatchAfter > fkIst_(new Date(), 'yyyy-MM-dd HH:mm'));
+    if (!back && FK_RANK[x.status] <= FK_RANK[old.status]) {
       // Orders saved before these details were kept get them once.
       if ((!old.shipment && x.shipmentId) || old.after !== (x.dispatchAfter || old.after) ||
           old.hold !== (x.hold || '')) {

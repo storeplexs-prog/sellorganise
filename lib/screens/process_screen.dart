@@ -367,7 +367,9 @@ class _ProcessScreenState extends State<ProcessScreen> {
     }
   }
 
-  List<BulkAction<Doc>> _actions(String stage) {
+  /// [manual]: some listed order did not come from a marketplace API, so no
+  /// sync will ever move it to Dispatched.
+  List<BulkAction<Doc>> _actions(String stage, {bool manual = true}) {
     BulkAction<Doc> act(String name, IconData icon,
             Future<void> Function(List<Doc>) run) =>
         BulkAction(name, icon, (r) async {
@@ -433,7 +435,7 @@ class _ProcessScreenState extends State<ProcessScreen> {
         ],
       'Manifest' => [
           ...docs,
-          move('Mark dispatched', {'status': 'Shipped'}),
+          if (manual) move('Mark dispatched', {'status': 'Shipped'}),
           sheet,
         ],
       'Dispatched' => docs,
@@ -607,7 +609,8 @@ class _ProcessScreenState extends State<ProcessScreen> {
         if (_picked.contains(d.id)) d
     ];
     final count = orderCount([for (final d in list) d.data()]);
-    final actions = _actions(stage);
+    final actions = _actions(stage,
+        manual: list.any((d) => s(d.data()['shipmentId']).isEmpty));
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
