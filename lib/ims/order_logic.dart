@@ -7,9 +7,9 @@ import 'logic.dart';
 /// '' nothing, 'out' taken from stock, 'in' came back, 'skip' not counted.
 /// Returns 'out', 'in', 'damage' (move a restocked return to unsellable)
 /// or null.
-/// A new order takes its stock at once. An upcoming one only blocks it. A
-/// cancelled order whose label was made ([packed]) comes back through
-/// Putaway; one that was never packed comes back by itself.
+/// A new order takes its stock at once. An upcoming one only blocks it.
+/// Returns, and cancelled orders whose label was made ([packed]), come back
+/// through Putaway; a cancelled one never packed comes back by itself.
 String? stockStep(String status, String done,
     {bool damaged = false,
     bool upcoming = false,
@@ -21,7 +21,13 @@ String? stockStep(String status, String done,
   if (done == '' && takes) return 'out';
   // Came back by mistake (or cancel undone) and then left again.
   if (done == 'in' && !damaged && takes) return 'out';
-  if (done == 'out' && status == 'Cancelled' && packed && !putaway) return null;
+  // A parcel that left, or was made up, is added when its putaway is completed.
+  if (done == 'out' &&
+      comesBack.contains(status) &&
+      !putaway &&
+      (status != 'Cancelled' || packed)) {
+    return null;
+  }
   if (done == 'out' && comesBack.contains(status)) return 'in';
   if (done == 'in' && damaged) return 'damage';
   return null;
