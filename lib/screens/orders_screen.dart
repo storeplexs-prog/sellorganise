@@ -10,6 +10,7 @@ import 'ims/common.dart' show pickFrom;
 import '../trash.dart';
 import 'process_screen.dart';
 import 'report_upload_page.dart';
+import '../listing_photo.dart';
 
 List<FieldSpec> orderFields(List<String> accounts) => [
       const FieldSpec('orderId', 'Order / sub-order ID', required: true),
@@ -245,6 +246,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final date = parseDate(o['date']);
     return Card(
       child: ListTile(
+        leading: ListingPhoto(s(o['account']), s(o['sku']), size: 44),
         title: Text(s(o['orderId'])),
         subtitle: Text([
           s(o['account']),

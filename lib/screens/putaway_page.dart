@@ -7,12 +7,12 @@ import '../ims/logic.dart';
 import '../ims/order_logic.dart' show isPacked;
 import '../ims/store.dart' show myName, saveChanges;
 import '../ims/xlsx.dart';
-import '../photo.dart';
 import '../popup.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'order_table.dart' show whenText;
 import 'returns_page.dart';
+import '../listing_photo.dart';
 
 /// Where a received return stands: 'Pending' until it is back on its shelf.
 String? putawayTab(Map<String, dynamic> o) {
@@ -697,7 +697,7 @@ class _PutawayScanState extends State<PutawayScan> {
                                   DataCell(SizedBox(
                                     width: 270,
                                     child: Row(children: [
-                                      SkuPhoto(_masters[s(x['code'])]?.photo ?? ''),
+                                      ListingPhoto(s(x['account']), s(x['sku'])),
                                       const SizedBox(width: 10),
                                       Expanded(child: Text(
                                         _masters[s(x['code'])]?.name.isNotEmpty ==

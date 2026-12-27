@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data.dart';
 import '../otp.dart' show mailService;
 import '../widgets.dart';
+import '../listing_photo.dart';
 
 /// Asks first, then cancels the order on Flipkart.
 Future<void> cancelOnFlipkart(
@@ -139,7 +140,11 @@ class _PriceState extends State<_Price> {
                   decoration: const InputDecoration(labelText: 'Channel SKU')),
               if (_now != null) ...[
                 const SizedBox(height: 8),
-                Text('${_now!['title']}'),
+                Row(children: [
+                  ListingPhoto(widget.account, _sku.text.trim(), size: 72),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text('${_now!['title']}')),
+                ]),
                 _box(_mrp, 'MRP ₹', number: true),
                 _box(_price, 'Selling price ₹', number: true),
               ],

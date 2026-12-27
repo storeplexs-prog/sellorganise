@@ -18,6 +18,7 @@ import '../settings_screen.dart';
 import '../team_screen.dart';
 import 'actions.dart';
 import 'scan_tab.dart';
+import '../../listing_photo.dart';
 
 /// The phone app: the camera in the middle, and every tool one tap away.
 class MobileShell extends StatefulWidget {
@@ -298,15 +299,8 @@ class _MobileShellState extends State<MobileShell> {
                       return Card(
                         margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
                         child: ListTile(
-                          leading: CircleAvatar(
-                              backgroundColor: channelColor(s(o['account']))
-                                  .withValues(alpha: 0.14),
-                              child: Text(channelShort(s(o['account'])),
-                                  style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w800,
-                                      color:
-                                          channelColor(s(o['account']))))),
+                          leading: ListingPhoto(
+                              s(o['account']), s(o['sku']), size: 44),
                           title: Text(
                               '${s(o['sku'])} × ${n(o['qty']).toStringAsFixed(0)}'),
                           subtitle: Text(s(o['orderId'])),

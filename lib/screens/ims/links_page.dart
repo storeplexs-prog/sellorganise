@@ -10,6 +10,7 @@ import '../../ui.dart';
 import '../../widgets.dart';
 import 'common.dart';
 import '../../bulk.dart';
+import '../../listing_photo.dart';
 
 /// Channel SKUs seen in Orders and the Stock tab that have no link yet.
 Future<List<LinkRow>> findUnlinked(ImsData d) async {
@@ -229,6 +230,7 @@ class _LinksPageState extends State<LinksPage> {
                       picked: _picked,
                       onChanged: () => setState(() {}),
                       child: RowCard(
+                    leading: ListingPhoto(l.account, l.sku, size: 48),
                     title: l.sku,
                     subtitle: l.master.isNotEmpty && m == null
                         ? 'Master SKU ${l.master} is missing. Choose again'

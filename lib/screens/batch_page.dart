@@ -11,6 +11,7 @@ import 'order_table.dart';
 import 'pick_settings.dart';
 import 'return_otc.dart';
 import 'so_table.dart';
+import '../listing_photo.dart';
 
 /// Orders grouped into picklists, or into manifests (one per day and account).
 Map<String, List<T>> groupBatches<T>(Iterable<T> docs,
@@ -304,6 +305,7 @@ class _BatchPageState extends State<BatchPage> {
             for (final o in b.orders)
               ListTile(
                 dense: true,
+                leading: ListingPhoto(s(o['account']), s(o['sku']), size: 36),
                 title: Text(s(o['orderId'])),
                 subtitle: Text(
                     '${s(o['sku'])} · Qty ${n(o['qty']).toStringAsFixed(0)} · ${s(o['status'])}'),

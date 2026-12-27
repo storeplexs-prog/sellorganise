@@ -9,11 +9,11 @@ import '../label_docs.dart';
 import '../label_store.dart';
 import '../ims/logic.dart';
 import '../otp.dart' show mailService;
-import '../photo.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'flipkart_actions.dart';
 import 'ops_board.dart' show stageOf;
+import '../listing_photo.dart';
 
 /// Everything about one order: its details, label and invoice.
 /// [id] is an order ID or a tracking ID.
@@ -468,7 +468,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
               final m = _masterOf(o);
               return Row(children: [
                 SizedBox(width: 26, child: Text('${i + 1}')),
-                SkuPhoto(m?.photo ?? '', size: 56),
+                ListingPhoto(s(o['account']), s(o['sku']), size: 56),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

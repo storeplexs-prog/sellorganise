@@ -6,6 +6,7 @@ import '../sync_listing.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'flipkart_actions.dart';
+import '../listing_photo.dart';
 
 /// Flipkart listings, prices and open orders, account by account.
 class ListingsPage extends StatefulWidget {
@@ -122,7 +123,11 @@ class _ListingsPageState extends State<ListingsPage> {
       ], rows: [
         for (final r in shown)
           DataRow(cells: [
-            DataCell(Text('${r['sku']}')),
+            DataCell(Row(children: [
+              ListingPhoto(_account, '${r['sku']}'),
+              const SizedBox(width: 10),
+              Text('${r['sku']}'),
+            ])),
             DataCell(Text('₹${n(r['mrp']).toInt()}')),
             DataCell(Text('₹${n(r['price']).toInt()}')),
             DataCell(Text('${n(r['stock']).toInt()}')),
@@ -144,6 +149,7 @@ class _ListingsPageState extends State<ListingsPage> {
               padding: EdgeInsets.all(24), child: Text('No open order.')),
         for (final o in _open)
           ListTile(
+            leading: ListingPhoto(_account, s(o['sku'])),
             title: Text(s(o['orderId'])),
             subtitle: Text('${s(o['sku'])} × ${n(o['qty']).toInt()} · '
                 '${s(o['status'])}'),

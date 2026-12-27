@@ -10,7 +10,6 @@ import '../ims/files.dart';
 import '../ims/logic.dart';
 import '../label_docs.dart';
 import '../otp.dart' show mailService;
-import '../photo.dart';
 import '../ui.dart';
 import '../rtd.dart';
 import '../widgets.dart';
@@ -23,6 +22,7 @@ import 'pick_settings.dart';
 import 'putaway_page.dart';
 import 'return_otc.dart';
 import 'so_table.dart';
+import '../listing_photo.dart';
 
 /// SKU -> total pieces to pick, biggest first.
 List<(String, num, int)> pickList(Iterable<Map<String, dynamic>> orders) {
@@ -501,7 +501,7 @@ class _ProcessScreenState extends State<ProcessScreen> {
       SoColumn('SKUs', 310, (d) {
         final m = _masterOf(d.data());
         return Row(children: [
-          SkuPhoto(m?.photo ?? '', size: 44),
+          ListingPhoto(s(d.data()['account']), s(d.data()['sku']), size: 44),
           const SizedBox(width: 8),
           Expanded(
             child:

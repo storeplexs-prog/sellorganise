@@ -5,12 +5,12 @@ import 'package:flutter/material.dart';
 import '../bulk.dart';
 import '../data.dart';
 import '../ims/logic.dart';
-import '../photo.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'order_detail_page.dart';
 import 'return_otc.dart';
 import 'so_table.dart';
+import '../listing_photo.dart';
 
 const returnTabs = [
   'Open', 'Unscanned', 'Scanned', 'Overdue', 'Claim raised'
@@ -133,16 +133,6 @@ class _ReturnsPageState extends State<ReturnsPage> {
     }
     _code.dispose();
     super.dispose();
-  }
-
-  String _photo(Map<String, dynamic> o) {
-    final sku = s(o['sku']).trim();
-    final linked = _links['${s(o['account'])}|$sku'.toLowerCase()];
-    return _masters[(linked ?? '').isNotEmpty
-                ? linked
-                : findCode(sku, _masters.keys)]
-            ?.photo ??
-        '';
   }
 
   String _type(Map<String, dynamic> o) => s(o['retType']).isNotEmpty
@@ -291,7 +281,7 @@ class _ReturnsPageState extends State<ReturnsPage> {
           'Order ID',
           240,
           (d) => Row(children: [
-                SkuPhoto(_photo(d.data()), size: 44),
+                ListingPhoto(s(d.data()['account']), s(d.data()['sku']), size: 44),
                 const SizedBox(width: 8),
                 Expanded(child: text(s(d.data()['orderId']))),
               ]),

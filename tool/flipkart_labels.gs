@@ -746,7 +746,14 @@ function photoSync_(props, started) {
   });
   const links = {};
   azQuery_('listingMap').forEach(function (l) {
-    if (l.master && l.sku) links[(l.account + '|' + l.sku).toLowerCase()] = l.master;
+    if (!l.sku) return;
+    const key = (l.account + '|' + l.sku).toLowerCase();
+    if (l.master) links[key] = l.master;
+    // The listing's own picture stays on its channel SKU.
+    if (pictures[key] && l.image !== pictures[key] && Date.now() - started < 5 * 60000) {
+      fkPatch_('projects/' + FK_PROJECT + '/databases/(default)/documents/listingMap/' + l._id,
+        { image: pictures[key] });
+    }
   });
   let added = 0;
   Object.keys(pictures).forEach(function (key) {
