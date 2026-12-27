@@ -34,7 +34,9 @@ class ProcessorPage extends StatelessWidget {
           ]),
         ),
         const SizedBox(height: 12),
-        const RunHistoryCard(),
+        RunHistoryCard(
+            onReattempt: () => showDialog<void>(
+                context: context, builder: (_) => const _NowDialog())),
       ]);
 }
 

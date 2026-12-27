@@ -635,6 +635,12 @@ function fkSchedules_(props) {
   });
 
   const errors = [];
+  // What each due schedule did, for the history table of the app.
+  const runs = due.map(function (x) {
+    return { id: 'AUTO-' + day + '-' + String(x.time || '09:00').replace(':', ''),
+      at: now.getTime(), held: 0, channels: [], orders: [], lines: [], fails: [] };
+  });
+  const runOf = function (x) { return runs[due.indexOf(x)]; };
   const run = function (c) {
     if (!chanOn_(c.account, 'active')) return;
     const mine = due.filter(function (x) {
@@ -647,13 +653,20 @@ function fkSchedules_(props) {
     const notes = [];
 
     mine.forEach(function (x) {
+      const kept = runOf(x);
+      kept.channels.push(c.account);
       const open = fkOpen_(token, ['APPROVED']);
       const ids = open
         .filter(function (sh) { return fkSla_(sh, String(x.sla || ''), now); })
         .map(function (sh) { return String(sh.shipmentId); }).slice(0, 100);
       for (let i = 0; i < ids.length; i += 25) {
         const res = fkPack_(token, c.account, ids.slice(i, i + 25));
-        if (res.ok === false) { notes.push(res.error); continue; }
+        if (res.ok === false) {
+          notes.push(res.error);
+          kept.fails.push({ o: '', a: c.account, why: String(res.error) });
+          continue;
+        }
+        fkKeep_(kept, c.account, open, res);
         if (x.manifest === true) {
           (res.done || []).forEach(function (id) { waiting.push(String(id)); });
         } else {
@@ -703,9 +716,61 @@ function fkSchedules_(props) {
       errors.push(c.account + ': ' + e.message);
     }
   });
+  try {
+    fkRuns_(runs);
+  } catch (e) {
+    console.error('History: ' + e.message);
+  }
   if (errors.length) throw new Error(errors.join(' | ')); // tried again next run
 
   due.forEach(function (x) { props.setProperty('SRV_' + x.time + (x.accounts || []).join(), day); });
+}
+
+/** Puts the packed and refused shipments of one account into a run. */
+function fkKeep_(kept, account, open, res) {
+  const done = (res.done || []).map(String);
+  open.forEach(function (sh) {
+    if (done.indexOf(String(sh.shipmentId)) < 0) return;
+    (sh.orderItems || []).forEach(function (it) {
+      const order = String(it.orderId || '');
+      if (kept.orders.indexOf(order) < 0) kept.orders.push(order);
+      if (kept.lines.length < 250) {
+        kept.lines.push({ o: order, a: account, s: String(it.sku || ''), q: Number(it.quantity) || 1 });
+      }
+    });
+  });
+  (res.failed || []).forEach(function (why) {
+    if (kept.fails.length < 60) kept.fails.push({ o: '', a: account, why: String(why) });
+  });
+}
+
+/** Adds runs to settings/autoRuns, newest first; the last 30 are kept. */
+function fkRuns_(runs) {
+  const made = runs.filter(function (r) { return r.channels.length; });
+  if (!made.length) return;
+  made.forEach(function (r) { r.held = r.fails.length; });
+  const name = 'projects/' + FK_PROJECT + '/databases/(default)/documents/settings/autoRuns';
+  let old = [];
+  try {
+    old = fkDeep_((fkDb_(FK_DOCS + '/settings/autoRuns', 'get').fields || {}).list) || [];
+  } catch (e) {
+    if (String(e.message).indexOf('404') < 0 && String(e.message).indexOf('NOT_FOUND') < 0) throw e;
+  }
+  const ids = made.map(function (r) { return r.id; });
+  const list = made.concat(old.filter(function (r) { return ids.indexOf(r.id) < 0; })).slice(0, 30);
+  const value = function (v) {
+    if (Array.isArray(v)) return { arrayValue: { values: v.map(value) } };
+    if (v && typeof v === 'object') {
+      const f = {};
+      Object.keys(v).forEach(function (k) { f[k] = value(v[k]); });
+      return { mapValue: { fields: f } };
+    }
+    return fkValue_(v);
+  };
+  fkDb_(FK_DOCS + ':commit', 'post', { writes: [{
+    update: { name: name, fields: { list: value(list) } },
+    updateMask: { fieldPaths: ['list'] },
+  }] });
 }
 
 /* ---------- Product pictures from the listings ---------- */

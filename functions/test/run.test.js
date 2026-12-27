@@ -117,3 +117,23 @@ test('the quick look reads no shipped orders and no returns', async () => {
   assert.ok(!asked.includes('/returns'));
   assert.strictEqual(io.locked, false);
 });
+
+test('a due schedule with no new order is still kept in the history', async () => {
+  const hhmm = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+  const text = (v) => ({ stringValue: v });
+  const io = fake({ FK_APP_ID: 'id', FK_APP_SECRET: 'secret', FK_ACCOUNT: 'Flipkart (Test)', FK_STARTED: 'x' }, (r) => {
+    if (r.url.includes('/oauth/token')) return { body: { access_token: 'tok' } };
+    if (r.url.includes(':runQuery')) return { body: [{}] };
+    if (r.url.includes('/settings/schedules')) {
+      return { body: { fields: { list: { arrayValue: { values: [{ mapValue: { fields: {
+        time: text(hhmm), on: { booleanValue: true },
+        days: { arrayValue: { values: ['1', '2', '3', '4', '5', '6', '7'].map(text) } },
+      } } }] } } } } };
+    }
+    return { body: {} };
+  });
+  await run(io, 'flipkartFast', [], tool);
+  const saved = io.calls.map((c) => String(c.body ? Buffer.from(c.body) : '')).find((b) => b.includes('settings/autoRuns'));
+  assert.ok(saved);
+  assert.ok(saved.includes('Flipkart (Test)'));
+});

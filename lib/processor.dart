@@ -340,6 +340,7 @@ Future<AutoResult> runProcessor(AutoRules rules) async {
           'id': id,
           'at': now.millisecondsSinceEpoch,
           'held': plan.held.length,
+          'channels': rules.accounts,
           'orders': [for (final k in plan.changes.keys) s(byId[k]!['orderId'])],
           // Kept short, so the history stays within one record.
           'lines': [for (final k in plan.changes.keys.take(250)) line(k)],
