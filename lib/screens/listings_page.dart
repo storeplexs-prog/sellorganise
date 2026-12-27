@@ -17,6 +17,8 @@ class ListingsPage extends StatefulWidget {
 }
 
 class _ListingsPageState extends State<ListingsPage> {
+  /// What Flipkart said last, per account, so switching back is instant.
+  static final Map<String, List<Map>> _seen = {};
   List<String> _accounts = const [];
   String _account = '';
   String _tab = 'Listings';
@@ -56,7 +58,7 @@ class _ListingsPageState extends State<ListingsPage> {
     setState(() {
       // Reading the same account again keeps the table on screen.
       if (account != _account) {
-        _rows = const [];
+        _rows = _seen[account] ?? const [];
         _open = const [];
       }
       _account = account;
@@ -64,28 +66,31 @@ class _ListingsPageState extends State<ListingsPage> {
       _busy = true;
     });
     try {
-      final links =
-          await col('listingMap').where('account', isEqualTo: account).get();
-      final orders =
-          await col('orders').where('account', isEqualTo: account).get();
+      final both = await Future.wait([
+        col('listingMap').where('account', isEqualTo: account).get(),
+        col('orders').where('account', isEqualTo: account).get(),
+      ]);
+      final links = both[0], orders = both[1];
+      if (!mounted || account != _account) return;
+      setState(() => _open = [
+            for (final d in orders.docs)
+              if (const {'Pending', 'Ready to ship'}
+                  .contains(s(d.data()['status'])))
+                d.data()
+          ]);
       final r = await mailService({
         'action': 'api_fk_catalog',
         'account': account,
         'skus': [for (final d in links.docs) s(d.data()['sku'])],
       });
       if (!mounted || account != _account) return;
-      _open = [
-        for (final d in orders.docs)
-          if (const {'Pending', 'Ready to ship'}
-              .contains(s(d.data()['status'])))
-            d.data()
-      ];
       if (r['ok'] != true) throw '${r['error']}';
-      _rows = (r['list'] as List).cast<Map>();
+      _rows = _seen[account] = (r['list'] as List).cast<Map>();
     } catch (e) {
-      _note = '$e';
+      if (account == _account) _note = '$e';
     }
-    if (mounted) setState(() => _busy = false);
+    // An older account's answer must not stop the spinner of the new one.
+    if (mounted && account == _account) setState(() => _busy = false);
   }
 
   Future<void> _sync() async {
@@ -173,7 +178,7 @@ class _ListingsPageState extends State<ListingsPage> {
                 ChoiceChip(
                     label: Text(a),
                     selected: a == _account,
-                    onSelected: _busy ? null : (_) => _choose(a)),
+                    onSelected: (_) => _choose(a)),
               OutlinedButton.icon(
                   onPressed: _busy || _account.isEmpty ? null : _sync,
                   icon: const Icon(Icons.sync, size: 18),
