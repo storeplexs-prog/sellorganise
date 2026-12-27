@@ -1,4 +1,5 @@
 import '../../data.dart';
+import '../ops_board.dart' show isUpcoming;
 import '../returns_page.dart' show returnTab;
 
 /// What the phone's scanner does with a code.
@@ -9,7 +10,9 @@ Map<String, dynamic>? scanChange(ScanMode mode, Map<String, dynamic> o) =>
     switch (mode) {
       ScanMode.find => null,
       ScanMode.pack =>
-        s(o['status']) == 'Pending' ? {'status': 'Ready to ship'} : null,
+        s(o['status']) == 'Pending' && !isUpcoming(o, DateTime.now())
+            ? {'status': 'Ready to ship'}
+            : null,
       ScanMode.handover => s(o['status']) == 'Ready to ship'
           ? {'status': 'Shipped', 'dispatchChecked': true}
           : null,

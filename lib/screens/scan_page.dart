@@ -8,6 +8,7 @@ import '../ims/logic.dart';
 import '../popup.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'ops_board.dart' show isUpcoming;
 
 /// Scan an order ID to pack it. With [verify], the barcode of every unit is
 /// scanned too, so a wrong item cannot be sent.
@@ -130,7 +131,8 @@ class _ScanPageState extends State<ScanPage> {
     }
     final waiting = [
       for (final d in found.docs)
-        if ((s(d.data()['status']) == 'Pending' ||
+        if (((s(d.data()['status']) == 'Pending' &&
+                    !isUpcoming(d.data(), DateTime.now())) ||
                 // Already packed on the panel, not yet checked here.
                 (widget.verify &&
                     s(d.data()['status']) == 'Ready to ship' &&

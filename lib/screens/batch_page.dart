@@ -13,6 +13,7 @@ import 'pick_settings.dart';
 import 'return_otc.dart';
 import 'so_table.dart';
 import '../listing_photo.dart';
+import 'ops_board.dart' show isUpcoming;
 
 /// Orders grouped into picklists, or into manifests (one per day and account).
 Map<String, List<T>> groupBatches<T>(Iterable<T> docs,
@@ -33,7 +34,9 @@ Map<String, List<T>> groupBatches<T>(Iterable<T> docs,
 bool batchOpen(Iterable<Map<String, dynamic>> orders, bool manifests) =>
     orders.any((o) => manifests
         ? s(o['status']) == 'Ready to ship'
-        : s(o['status']) == 'Pending' && o['picked'] != true);
+        : s(o['status']) == 'Pending' &&
+            o['picked'] != true &&
+            !isUpcoming(o, DateTime.now()));
 
 /// One row of the Picklists or Manifests table.
 class _Batch {
@@ -275,7 +278,8 @@ class _BatchPageState extends State<BatchPage> {
     await writeMany([
       for (final d in b.docs)
         if (s(d.data()['status']) == (manifests ? 'Ready to ship' : 'Pending') &&
-            !(manifests && fromApi(d.data())))
+            !(manifests && fromApi(d.data())) &&
+            !(!manifests && isUpcoming(d.data(), DateTime.now())))
           d.reference
     ], manifests ? {'status': 'Shipped'} : {'picked': true});
   }

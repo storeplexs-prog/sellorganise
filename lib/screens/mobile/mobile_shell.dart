@@ -1,4 +1,6 @@
 
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
@@ -8,6 +10,7 @@ import '../../processor.dart';
 import '../../team.dart';
 import '../../ui.dart';
 import '../help.dart';
+import '../ops_board.dart' show isUpcoming;
 import '../../update_check.dart';
 import '../../widgets.dart';
 import '../labels_screen.dart';
@@ -43,10 +46,15 @@ class _MobileShellState extends State<MobileShell> {
   final _auto = AutoStock();
   final _processor = AutoProcessor();
   VoidCallback? _stopUpdates;
+  // An upcoming order opens by the clock, with nothing changing in the data.
+  Timer? _clock;
 
   @override
   void initState() {
     super.initState();
+    _clock = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted && (_tab == _home || _tab == _orders)) setState(() {});
+    });
     seedIfEmpty().then((_) {
       if (mounted) {
         _auto.start();
@@ -65,6 +73,7 @@ class _MobileShellState extends State<MobileShell> {
     _auto.stop();
     _processor.stop();
     _stopUpdates?.call();
+    _clock?.cancel();
     super.dispose();
   }
 
@@ -152,7 +161,9 @@ class _MobileShellState extends State<MobileShell> {
                 for (final d in docs)
                   if (test(d.data())) s(d.data()['orderId'])
               }.length;
-          final pack = ids((o) => s(o['status']) == 'Pending');
+          final now = DateTime.now();
+          final pack = ids(
+              (o) => s(o['status']) == 'Pending' && !isUpcoming(o, now));
           final hand = ids((o) => s(o['status']) == 'Ready to ship');
           final back = ids((o) => returnTab(o) == 'Open');
           final name =
@@ -290,7 +301,7 @@ class _MobileShellState extends State<MobileShell> {
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.all(12),
           child: Row(children: [
-            for (final st in orderStatuses)
+            for (final st in ['Pending', 'Upcoming', ...orderStatuses.skip(1)])
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: ChoiceChip(
@@ -303,11 +314,22 @@ class _MobileShellState extends State<MobileShell> {
         Expanded(
           child: QueryList(
             key: ValueKey(_status),
-            query:
-                col('orders').where('status', isEqualTo: _status).limit(200),
-            builder: (context, docs) => docs.isEmpty
-                ? const EmptyState('No orders here.')
-                : ListView.builder(
+            // Upcoming is a Pending order the marketplace does not let you
+            // pack yet. Both are split here, so all of them are read.
+            query: _status == 'Pending' || _status == 'Upcoming'
+                ? col('orders').where('status', isEqualTo: 'Pending')
+                : col('orders').where('status', isEqualTo: _status).limit(200),
+            builder: (context, all) {
+              final now = DateTime.now();
+              final docs = [
+                for (final d in all)
+                  if (_status != 'Pending' && _status != 'Upcoming' ||
+                      isUpcoming(d.data(), now) == (_status == 'Upcoming'))
+                    d
+              ];
+              return docs.isEmpty
+                  ? const EmptyState('No orders here.')
+                  : ListView.builder(
                     itemCount: docs.length,
                     itemBuilder: (context, i) {
                       final o = docs[i].data();
@@ -324,7 +346,8 @@ class _MobileShellState extends State<MobileShell> {
                               _push(OrderDetailPage(s(o['orderId']))),
                         ),
                       );
-                    }),
+                    });
+            },
           ),
         ),
       ]);

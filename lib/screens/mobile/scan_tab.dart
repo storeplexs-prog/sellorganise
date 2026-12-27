@@ -6,6 +6,7 @@ import '../../bulk.dart';
 import '../../data.dart';
 import '../../label_store.dart';
 import '../../ui.dart';
+import '../ops_board.dart' show isUpcoming;
 import '../order_detail_page.dart';
 import 'actions.dart';
 
@@ -90,6 +91,9 @@ class _ScanTabState extends State<ScanTab> {
         _say(true, '${_done[_mode]}: ${s(docs.first.data()['orderId'])}');
       } else if (docs.isEmpty) {
         _say(false, 'Not found: $code');
+      } else if (_mode == ScanMode.pack &&
+          docs.any((d) => isUpcoming(d.data(), DateTime.now()))) {
+        _say(false, 'Upcoming order, cannot be packed yet: $code');
       } else {
         _say(false,
             'Already ${s(docs.first.data()['status']).toLowerCase()}: $code');

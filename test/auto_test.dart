@@ -205,6 +205,8 @@ void main() {
     expect(scanChange(ScanMode.pack, {'status': 'Pending'}),
         {'status': 'Ready to ship'});
     expect(scanChange(ScanMode.pack, {'status': 'Shipped'}), isNull);
+    expect(scanChange(ScanMode.pack, {'status': 'Pending', 'hold': 'Yes'}),
+        isNull);
     expect(scanChange(ScanMode.handover, {'status': 'Ready to ship'})?['status'],
         'Shipped');
     expect(scanChange(ScanMode.receive, {'status': 'RTO'})?['received'],
