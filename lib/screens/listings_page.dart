@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../data.dart';
 import '../otp.dart' show mailService;
@@ -8,7 +7,7 @@ import '../ui.dart';
 import '../widgets.dart';
 import 'flipkart_actions.dart';
 
-/// Everything the Flipkart API does for listings and money, account by account.
+/// Flipkart listings, prices and open orders, account by account.
 class ListingsPage extends StatefulWidget {
   const ListingsPage({super.key});
 
@@ -156,24 +155,6 @@ class _ListingsPageState extends State<ListingsPage> {
           ),
       ]);
 
-  /// Flipkart gives settlement reports by API only to its partner companies.
-  Widget _money() => Padding(
-        padding: const EdgeInsets.all(16),
-        child:
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Flipkart gives the settlement report by API only to its '
-              'partner companies, not to a seller\'s own app. Download it from '
-              'Seller Hub → Payments.'),
-          const SizedBox(height: 12),
-          FilledButton.icon(
-              onPressed: () => launchUrl(
-                  Uri.parse('https://seller.flipkart.com/'),
-                  mode: LaunchMode.externalApplication),
-              icon: const Icon(Icons.open_in_new, size: 18),
-              label: const Text('Open Seller Hub')),
-        ]),
-      );
-
   @override
   Widget build(BuildContext context) =>
       ListView(padding: const EdgeInsets.all(16), children: [
@@ -194,7 +175,7 @@ class _ListingsPageState extends State<ListingsPage> {
             ]),
         const SizedBox(height: 10),
         Wrap(spacing: 8, children: [
-          for (final t in const ['Listings', 'Open orders', 'Settlement'])
+          for (final t in const ['Listings', 'Open orders'])
             ChoiceChip(
                 label: Text(t),
                 selected: t == _tab,
@@ -215,7 +196,5 @@ class _ListingsPageState extends State<ListingsPage> {
         ],
         if (_tab == 'Open orders')
           AppCard(padding: EdgeInsets.zero, child: _orders()),
-        if (_tab == 'Settlement')
-          AppCard(padding: EdgeInsets.zero, child: _money()),
       ]);
 }

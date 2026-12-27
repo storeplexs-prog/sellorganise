@@ -93,7 +93,7 @@ class _ChannelOptionsState extends State<ChannelOptions> {
                     onChanged: !_loaded || e.key == 'processNow'
                         ? null
                         : (v) => setState(() => _values[e.key] = v)),
-              // Flipkart syncs from Listings & Payments; Amazon only from here.
+              // Flipkart syncs from Listings; Amazon only from here.
               if (widget.account.startsWith('Amazon'))
                 OutlinedButton.icon(
                     onPressed: _syncing ? null : _sync,

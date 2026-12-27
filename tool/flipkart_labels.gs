@@ -17,8 +17,6 @@ function fkAction_(props, req) {
     if (req.action === 'api_fk_otc_tasks') return fkOtcTasks_(token);
     if (req.action === 'api_fk_listings') return fkListings_(token);
     if (req.action === 'api_fk_catalog') return fkCatalog_(token, (req.skus || []).map(String));
-    if (req.action === 'api_fk_report') return fkReportStart_(token, String(req.from || ''), String(req.to || ''));
-    if (req.action === 'api_fk_report_status') return fkReportStatus_(token, String(req.reportId || ''));
     if (req.action === 'api_fk_price') return fkPrice_(token, String(req.sku || '').trim(), req.mrp, req.price);
     if (req.action === 'api_fk_manifest') return fkManifest_(token, req);
     if (req.action === 'api_fk_cancel') return fkCancel_(token, (req.orderIds || []).map(String), String(req.reason || ''));
@@ -216,23 +214,6 @@ function fkCatalog_(token, known) {
   }
   if (!list.length && errors.length) return { ok: false, error: errors[0] };
   return { ok: true, list: list };
-}
-
-/* ---------- Settlement report ---------- */
-
-/** Asks Flipkart to make the settled payments report for these dates. */
-function fkReportStart_(token, from, to) {
-  const day = /^\d{4}-\d{2}-\d{2}$/;
-  if (!day.test(from) || !day.test(to)) return { ok: false, error: 'Choose the dates.' };
-  const res = fkCall_(token, FK_HOST + '/reports/settled_transaction_ledger',
-    { correlation_id: Utilities.getUuid(), parameters: { from_date: from, to_date: to } });
-  if (!res.report_id) return { ok: false, error: 'Flipkart did not start the report.' };
-  return { ok: true, reportId: String(res.report_id) };
-}
-
-function fkReportStatus_(token, id) {
-  const res = fkCall_(token, FK_HOST + '/reports/' + encodeURIComponent(id) + '/detail');
-  return { ok: true, status: String(res.status || ''), url: String(res.location || '') };
 }
 
 /** Shows the price of one SKU; with mrp and price it changes it. */

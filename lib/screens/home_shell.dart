@@ -57,7 +57,7 @@ const appMenu = <(String, IconData, List<String>)>[
   ('Upload', Icons.upload_outlined, ['Panel Reports', 'Stock Files', ...uploadKinds]),
   ('Reports', Icons.insert_chart_outlined,
       ['Order Reports', 'Reports Dashboard']),
-  ('Channels', Icons.hub_outlined, ['Channels', 'Listings & Payments']),
+  ('Channels', Icons.hub_outlined, ['Channels', 'Listings']),
 ];
 
 class HomeShell extends StatefulWidget {
@@ -171,7 +171,7 @@ class _HomeShellState extends State<HomeShell> {
         'Channels' => me?.isAdmin == true
             ? const ApiScreen(embedded: true)
             : const Center(child: Text('Only admins can manage channels.')),
-        'Listings & Payments' => me?.isAdmin == true
+        'Listings' => me?.isAdmin == true
             ? const ListingsPage()
             : const Center(child: Text('Only admins can manage listings.')),
         _ => ImsScreen(page: _page, onPage: _go),
