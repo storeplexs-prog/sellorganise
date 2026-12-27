@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../auto.dart';
 import '../data.dart';
@@ -72,6 +73,8 @@ class _HomeShellState extends State<HomeShell> {
   String _page = 'Dashboard';
   String _open = 'Dashboard';
   bool _over = false;
+  // Pinned: the menu stays open. Otherwise it opens only under the mouse.
+  bool _pinned = false;
   // The group whose pages are showing beside the menu, and where its row is.
   String _fly = '';
   double _flyTop = 0;
@@ -115,6 +118,11 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) setState(() => _pinned = p.getBool('menuPinned') ?? false);
+    }).catchError((Object e) {
+      debugPrint('Menu pin: $e');
+    });
     // After a refresh, open the page that was open.
     final kept = lastPage();
     for (final g in appMenu) {
@@ -260,6 +268,18 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
+  Future<void> _togglePin() async {
+    setState(() {
+      _pinned = !_pinned;
+      _over = _pinned;
+    });
+    try {
+      (await SharedPreferences.getInstance()).setBool('menuPinned', _pinned);
+    } catch (e) {
+      debugPrint('Menu pin: $e');
+    }
+  }
+
   Widget _menu({bool drawer = false, bool rail = false}) => Material(
         color: AppColors.side,
         child: SafeArea(
@@ -270,8 +290,23 @@ class _HomeShellState extends State<HomeShell> {
                 const LogoMark(size: 30),
                 if (!rail) ...const [
                   SizedBox(width: 10),
-                  Flexible(child: LogoWord(height: 20, white: true)),
+                  Expanded(
+                      child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: LogoWord(height: 20, white: true))),
                 ],
+                if (!rail && !drawer)
+                  IconButton(
+                      tooltip: _pinned
+                          ? 'Unpin: menu opens with the mouse'
+                          : 'Pin: keep the menu open',
+                      visualDensity: VisualDensity.compact,
+                      iconSize: 18,
+                      color: Colors.white,
+                      onPressed: _togglePin,
+                      icon: Icon(_pinned
+                          ? Icons.push_pin
+                          : Icons.push_pin_outlined)),
               ]),
             ),
             for (final (group, icon, pages) in appMenu)
@@ -403,10 +438,11 @@ class _HomeShellState extends State<HomeShell> {
               body: body,
             );
           }
-          // A narrow window keeps only the icons; the mouse opens the menu
-          // over the page, without moving the page.
-          final narrow = box.maxWidth < 1200;
-          final side = narrow ? 68.0 : 232.0;
+          // Unpinned keeps only the icons; the mouse opens the menu over the
+          // page, without moving the page.
+          final side = _pinned ? 232.0 : 68.0;
+          final wide = _pinned || _over || _fly.isNotEmpty;
+          final width = !wide ? 68.0 : (_pinned ? 232.0 : 248.0);
           return Scaffold(
             body: Stack(children: [
               Positioned(
@@ -459,15 +495,15 @@ class _HomeShellState extends State<HomeShell> {
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 180),
                     curve: Curves.easeOutCubic,
-                    width: narrow && (_over || _fly.isNotEmpty) ? 248 : side,
+                    width: width,
                     clipBehavior: Clip.hardEdge,
                     decoration: const BoxDecoration(color: AppColors.side),
-                    child: _menu(rail: narrow && !_over && _fly.isEmpty),
+                    child: _menu(rail: !wide),
                   ),
                 ),
               ),
               if (_fly.isNotEmpty)
-                _flyout(narrow ? 248 : side, box.maxHeight),
+                _flyout(width, box.maxHeight),
             ]),
           );
         })),

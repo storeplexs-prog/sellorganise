@@ -212,7 +212,8 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
 
   Future<void> _entered() async {
     final uid = AppLock._inside.value;
-    if (uid == null) return _show(_Stage.open);
+    // The PIN lock belongs to the app; the web page has none.
+    if (kIsWeb || uid == null) return _show(_Stage.open);
     _show(_Stage.checking);
     try {
       if (await LockStore.pin(uid) == null) return _show(_Stage.setUp);

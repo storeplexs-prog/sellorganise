@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../app_lock.dart';
@@ -100,7 +101,7 @@ class SettingsScreen extends StatelessWidget {
                     MaterialPageRoute(builder: (_) => const AccountPage())),
               ),
             ),
-            Card(
+            if (!kIsWeb) Card(
               child: ListTile(
                 leading: const Icon(Icons.pin_outlined),
                 title: const Text('App lock'),
