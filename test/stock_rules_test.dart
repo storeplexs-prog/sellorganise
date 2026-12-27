@@ -15,6 +15,9 @@ void main() {
     expect(stockStep('Cancelled', 'out', packed: true, putaway: true), 'in');
     expect(stockStep('Cancelled', ''), null);
     expect(isPacked({'labelAt': 1}), true);
+    expect(isPacked({'tDispatched': 1}), true);
+    // Ready to ship with no label ever downloaded: stock comes back by itself.
+    expect(isPacked({'status': 'Cancelled', 'packed': true, 'manifest': 'x'}), false);
     expect(isPacked({'status': 'Cancelled'}), false);
   });
 

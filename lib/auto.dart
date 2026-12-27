@@ -32,18 +32,18 @@ Future<void> runAutoStock() async {
   final orders = await col('orders')
       .where('createdAt', isGreaterThanOrEqualTo: since)
       .get();
-  // Remembered, so a later cancel still knows the parcel was made up.
+  // Remembered, so a later cancel still knows the parcel had left.
   final made = [
     for (final d in orders.docs)
-      if (d.data()['packed'] != true &&
-          const {'Ready to ship', 'Shipped', 'Delivered'}
+      if (d.data()['left'] != true &&
+          const {'Shipped', 'Delivered'}
               .contains(s(d.data()['status'])))
         d.reference
   ];
   for (var i = 0; i < made.length; i += 400) {
     final batch = db.batch();
     for (final ref in made.skip(i).take(400)) {
-      batch.update(ref, {'packed': true});
+      batch.update(ref, {'left': true});
     }
     await batch.commit();
   }

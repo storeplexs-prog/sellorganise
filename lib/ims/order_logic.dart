@@ -8,8 +8,9 @@ import 'logic.dart';
 /// Returns 'out', 'in', 'damage' (move a restocked return to unsellable)
 /// or null.
 /// A new order takes its stock at once. An upcoming one only blocks it.
-/// Returns, and cancelled orders whose label was made ([packed]), come back
-/// through Putaway; a cancelled one never packed comes back by itself.
+/// Returns, and cancelled orders whose label was downloaded or that had left
+/// ([packed]), come back through Putaway; any other cancelled one, ready to
+/// ship or not, comes back by itself.
 String? stockStep(String status, String done,
     {bool damaged = false,
     bool upcoming = false,
@@ -33,12 +34,11 @@ String? stockStep(String status, String done,
   return null;
 }
 
-/// Whether the parcel was made up: its label was taken, or it got as far as
-/// ready to ship.
+/// Whether the parcel is out of the shelf for good: its label was downloaded
+/// at least once, or it had already been shipped. Ready to ship alone is not
+/// enough: a label nobody downloaded was never stuck on a parcel.
 bool isPacked(Map<String, dynamic> o) =>
-    o['labelAt'] != null ||
-    o['packed'] == true ||
-    '${o['manifest'] ?? ''}'.isNotEmpty;
+    o['labelAt'] != null || o['left'] == true || o['tDispatched'] != null;
 
 /// Marketplace wording -> our order status. Null = leave as it is.
 String? mapStatus(String t) {

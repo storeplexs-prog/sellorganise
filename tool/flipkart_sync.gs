@@ -728,8 +728,8 @@ function fkSave_(account, x, first, history) {
     changes.status = x.status;
     changes.itemId = x.id;
     changes.hold = x.hold || '';
-    // Kept for a later cancel: this parcel was already made up.
-    if (x.status === 'Ready to ship' || x.status === 'Shipped') changes.packed = true;
+    // Kept for a later cancel: this parcel had already left.
+    if (x.status === 'Shipped') changes.left = true;
     if (FK_TIME[x.status]) changes[FK_TIME[x.status]] = Date.now();
     fkPatch_(old.name, changes);
     return 'updated';
