@@ -9,12 +9,19 @@ import 'data.dart';
 /// Sorted labels are kept gzipped for this many days, then deleted.
 const labelDays = 60;
 
+/// Amazon allows its buyers' details to be kept for a shorter time.
+const amazonLabelDays = 30;
+
+int labelDaysFor(String platform) =>
+    platform == 'Amazon' ? amazonLabelDays : labelDays;
+
 /// The search key as it is stored: capitals, no spaces.
 String labelKey(String text) => text.replaceAll(RegExp(r'\s+'), '').toUpperCase();
 
 /// Days a label saved at [at] (milliseconds) still has.
-int labelDaysLeft(int at, DateTime now) =>
-    labelDays - now.difference(DateTime.fromMillisecondsSinceEpoch(at)).inDays;
+int labelDaysLeft(int at, DateTime now, [String platform = '']) =>
+    labelDaysFor(platform) -
+    now.difference(DateTime.fromMillisecondsSinceEpoch(at)).inDays;
 
 /// The PDF back from what is stored.
 Uint8List unpackLabel(Uint8List packed) =>
@@ -83,12 +90,19 @@ Future<void> markLabelled(List<String> ids) async {
 }
 
 Future<void> pruneLabels() async {
-  final old = DateTime.now()
-      .subtract(const Duration(days: labelDays))
+  int before(int days) => DateTime.now()
+      .subtract(Duration(days: days))
       .millisecondsSinceEpoch;
   final got =
-      await col('labels').where('at', isLessThan: old).limit(100).get();
+      await col('labels').where('at', isLessThan: before(labelDays)).limit(100).get();
   for (final d in got.docs) {
     await d.reference.delete();
+  }
+  final amazon =
+      await col('labels').where('platform', isEqualTo: 'Amazon').get();
+  for (final d in amazon.docs) {
+    if (n(d.data()['at']) < before(amazonLabelDays)) {
+      await d.reference.delete();
+    }
   }
 }

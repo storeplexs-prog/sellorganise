@@ -10,6 +10,7 @@ const { GoogleAuth } = require('google-auth-library');
 const { run } = require('./lib/runner');
 const { store } = require('./lib/store');
 const { answer } = require('./lib/api');
+const { prune } = require('./lib/prune');
 
 initializeApp();
 const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/cloud-platform'] });
@@ -29,4 +30,10 @@ exports.api = onRequest(
   async (req, res) => {
     const x = io();
     res.type('application/json').send(await answer(x, req.method, req.rawBody));
+  });
+
+exports.tidy = onSchedule(
+  Object.assign({ schedule: 'every day 03:30', timeZone: 'Asia/Kolkata', maxInstances: 1 }, base),
+  async () => {
+    console.log('Old labels deleted: ' + await prune(getFirestore(), Date.now()));
   });

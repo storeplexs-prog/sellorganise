@@ -104,7 +104,7 @@ class _SavedLabelsPageState extends State<SavedLabelsPage> {
                 return EmptyState(
                     _find.isEmpty ? 'No saved label yet.' : 'No label with this ID.',
                     icon: Icons.receipt_long_outlined,
-                    hint: 'Labels are saved when you sort them, for $labelDays days.');
+                    hint: 'Labels are saved when you sort them, for $labelDays days (Amazon $amazonLabelDays).');
               }
               return ListView(padding: const EdgeInsets.only(bottom: 32), children: [
                 for (final d in docs) _row(d.data()),
@@ -125,7 +125,7 @@ class _SavedLabelsPageState extends State<SavedLabelsPage> {
           subtitle: Text([
             s(m['platform']),
             s(m['sku']),
-            '${labelDaysLeft(n(m['at']).toInt(), DateTime.now())} days left',
+            '${labelDaysLeft(n(m['at']).toInt(), DateTime.now(), s(m['platform']))} days left',
           ].where((x) => x.isNotEmpty).join(' · ')),
           trailing: OutlinedButton.icon(
               onPressed: () => _download(m),

@@ -452,7 +452,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-                'Saved label: ${labelDaysLeft(n(l['at']).toInt(), DateTime.now())} days left',
+                'Saved label: ${labelDaysLeft(n(l['at']).toInt(), DateTime.now(), s(l['platform']))} days left',
                 style: const TextStyle(fontSize: 12, color: AppColors.muted)),
           ),
       ]),

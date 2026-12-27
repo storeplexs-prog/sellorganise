@@ -43,7 +43,12 @@ class _BackupPageState extends State<BackupPage> {
       for (final name in backupLists) {
         _say('Reading $name…');
         final q = await col(name).get();
-        all[name] = {for (final d in q.docs) d.id: d.data()};
+        // Amazon labels are not copied: they must not outlive their 30 days.
+        all[name] = {
+          for (final d in q.docs)
+            if (name != 'labels' || d.data()['platform'] != 'Amazon')
+              d.id: d.data()
+        };
       }
       _say('Locking the file…');
       final file = await lockBackup(all, password);

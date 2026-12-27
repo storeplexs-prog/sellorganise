@@ -195,6 +195,10 @@ void main() {
         labelDaysLeft(
             DateTime(2026, 12, 15).millisecondsSinceEpoch, now),
         50);
+    expect(
+        labelDaysLeft(
+            DateTime(2026, 12, 15).millisecondsSinceEpoch, now, 'Amazon'),
+        20);
   });
 
   test('phone scan moves an order one step only', () {
