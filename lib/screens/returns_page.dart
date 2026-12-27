@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../bulk.dart';
 import '../data.dart';
@@ -226,6 +228,39 @@ class _ReturnsPageState extends State<ReturnsPage> {
     });
   }
 
+  /// Flipkart has no claim API, so this takes you to the panel with the
+  /// order IDs copied, then keeps the ticket here.
+  Future<void> _claimOnFlipkart(List<Doc> r) async {
+    final ids = {for (final d in r) s(d.data()['orderId'])}.join(', ');
+    await Clipboard.setData(ClipboardData(text: ids));
+    if (!mounted) return;
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Claim on Flipkart'),
+        content: SelectableText('Copied: $ids\n\n'
+            '1. Open the seller panel.\n'
+            '2. Returns > Completed > Claim SPF.\n'
+            '3. Add photos of the label and the problem, then submit.\n\n'
+            'Claim within 14 days of getting the parcel.'),
+        actions: [
+          TextButton(
+              onPressed: () => launchUrl(
+                  Uri.parse('https://seller.flipkart.com/'),
+                  mode: LaunchMode.externalApplication),
+              child: const Text('Open seller panel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('I submitted it')),
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Close')),
+        ],
+      ),
+    );
+    if (save == true) await _claim(r);
+  }
+
   Future<void> _damaged(List<Doc> r) async {
     if (!await confirm(context, 'Mark ${r.length} returns damaged?')) return;
     await writeMany(r.map((d) => d.reference),
@@ -332,6 +367,8 @@ class _ReturnsPageState extends State<ReturnsPage> {
                       await d.reference.update(stamped(scanned(d.data())));
                     case 'claim':
                       await _claim([d]);
+                    case 'fkclaim':
+                      await _claimOnFlipkart([d]);
                     case 'bad':
                       await _damaged([d]);
                     case 'order':
@@ -348,6 +385,10 @@ class _ReturnsPageState extends State<ReturnsPage> {
                   if (s(d.data()['received']).isEmpty)
                     const PopupMenuItem(
                         value: 'got', child: Text('Mark received')),
+                  if (s(d.data()['claim']).isEmpty &&
+                      s(d.data()['account']).startsWith('Flipkart'))
+                    const PopupMenuItem(
+                        value: 'fkclaim', child: Text('Claim on Flipkart')),
                   if (s(d.data()['claim']).isEmpty)
                     const PopupMenuItem(
                         value: 'claim', child: Text('Claim raised')),
@@ -464,6 +505,12 @@ class _ReturnsPageState extends State<ReturnsPage> {
                                 }
                               }),
                           child: Text('Mark received (${chosen.length})')),
+                      if (chosen.every((d) =>
+                          s(d.data()['account']).startsWith('Flipkart')))
+                        OutlinedButton(
+                            onPressed: () =>
+                                run(() => _claimOnFlipkart(chosen)),
+                            child: const Text('Claim on Flipkart')),
                       OutlinedButton(
                           onPressed: () => run(() => _claim(chosen)),
                           child: const Text('Claim raised')),

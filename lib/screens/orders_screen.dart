@@ -10,6 +10,7 @@ import 'ims/common.dart' show pickFrom;
 import '../trash.dart';
 import 'process_screen.dart';
 import 'report_upload_page.dart';
+import 'returns_page.dart' show isReturn;
 import '../listing_photo.dart';
 
 List<FieldSpec> orderFields(List<String> accounts) => [
@@ -93,8 +94,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
               }
               return true;
             }).toList();
-            final returns = (counts['RTO'] ?? 0) + (counts['Customer return'] ?? 0);
-            final finished = returns + (counts['Delivered'] ?? 0);
+            // Returns still on the way count too, as on the Returns page.
+            final returns = orderCount(lines.where(isReturn));
+            final finished = returns +
+                orderCount(lines.where(
+                    (o) => s(o['status']) == 'Delivered' && !isReturn(o)));
 
             return ListView(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 96),

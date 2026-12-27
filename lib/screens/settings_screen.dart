@@ -9,6 +9,7 @@ import 'team_screen.dart';
 import '../trash.dart';
 import 'trash_screen.dart';
 import 'api_screen.dart';
+import 'backup_page.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -107,6 +108,17 @@ class SettingsScreen extends StatelessWidget {
                     MaterialPageRoute(builder: (_) => const TrashScreen())),
               ),
             ),
+            if (me?.isAdmin == true)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.lock_outline),
+                  title: const Text('Backup & restore'),
+                  subtitle: const Text('One locked file with all your records'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const BackupPage())),
+                ),
+              ),
             if (me?.isAdmin == true)
               Card(
                 child: ListTile(
