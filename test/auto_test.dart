@@ -61,7 +61,8 @@ void main() {
     await data.col('putaways').doc('PUT-1').set(
         {'type': 'returns', 'status': 'pending', 'items': <Object>[]});
     final (added, why) = await addToPutaway('PUT-1', 'returns', ['1']);
-    expect((added, why), (1, <String>[]));
+    expect(added, 1);
+    expect(why, isEmpty);
     expect(await completePutaway('PUT-1'), isEmpty);
     await runAutoStock();
     expect(await good(), 10);
