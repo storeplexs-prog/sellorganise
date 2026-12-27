@@ -1,10 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../data.dart';
-import '../ims/files.dart';
-import '../ims/settlement.dart';
-import '../ims/store.dart';
-import '../ims/xlsx.dart';
 import '../otp.dart' show mailService;
 import '../sync_listing.dart';
 import '../ui.dart';
@@ -29,8 +25,6 @@ class _ListingsPageState extends State<ListingsPage> {
   List<Map<String, dynamic>> _open = const [];
   bool _busy = true;
   String _note = '';
-  /// SKU (lower case) -> its listingMap document.
-  var _links = <String, Doc>{};
 
   @override
   void initState() {
@@ -66,14 +60,12 @@ class _ListingsPageState extends State<ListingsPage> {
         _open = const [];
       }
       _account = account;
-      _links = {};
       _note = '';
       _busy = true;
     });
     try {
       final links =
           await col('listingMap').where('account', isEqualTo: account).get();
-      _links = {for (final d in links.docs) s(d.data()['sku']).toLowerCase(): d};
       final orders =
           await col('orders').where('account', isEqualTo: account).get();
       final r = await mailService({
@@ -109,55 +101,6 @@ class _ListingsPageState extends State<ListingsPage> {
     await _choose(_account);
   }
 
-  /// Keeps the settlement of each SKU from Flipkart's listing file.
-  Future<void> _settlementFile() async {
-    final f = await pickSheet();
-    if (f == null || !mounted) return;
-    final account = _account;
-    setState(() => _busy = true);
-    var line = '';
-    try {
-      final got = readSettlement(readSheets(f.$2));
-      if (got.isEmpty) {
-        line = 'This file has no "Bank Settlement" column. Download the '
-            'listing file from Flipkart.';
-      } else {
-        final writes = {
-          for (final e in got.entries)
-            if (_links[e.key] != null)
-              _links[e.key]!.reference: <String, dynamic>{
-                'settlement': e.value.$1,
-                'settlementFor': e.value.$2,
-              }
-        };
-        await mergeDocs(writes);
-        line = 'Settlement saved for ${writes.length} SKUs'
-            '${got.length > writes.length ? ', ${got.length - writes.length} not in the app (press Sync listing)' : ''}.';
-      }
-    } catch (e) {
-      line = 'Could not read the file: $e';
-    }
-    if (!mounted) return;
-    toast(context, line);
-    await _choose(account);
-  }
-
-  /// The settlement cell; marked when the price changed after the file.
-  Widget _settlement(Map r) {
-    final m = _links['${r['sku']}'.toLowerCase()]?.data();
-    if (m == null || m['settlement'] == null) return const Text('–');
-    final was = m['settlementFor'];
-    final old = was != null && n(was) != n(r['price']);
-    final money = '₹${n(m['settlement'])}';
-    return old
-        ? Tooltip(
-            message: 'From the file, when the price was ₹${n(was)}. '
-                'Upload a new listing file.',
-            child: Text('$money (old)',
-                style: const TextStyle(color: AppColors.muted)))
-        : Text(money, style: const TextStyle(fontWeight: FontWeight.w800));
-  }
-
   Widget _listings() {
     final shown = [
       for (final r in _rows)
@@ -174,7 +117,6 @@ class _ListingsPageState extends State<ListingsPage> {
         DataColumn(label: Text('Channel SKU')),
         DataColumn(label: Text('MRP'), numeric: true),
         DataColumn(label: Text('Live price'), numeric: true),
-        DataColumn(label: Text('Settlement'), numeric: true),
         DataColumn(label: Text('Stock'), numeric: true),
         DataColumn(label: Text('Status')),
         DataColumn(label: Text('')),
@@ -188,7 +130,6 @@ class _ListingsPageState extends State<ListingsPage> {
             ])),
             DataCell(Text('₹${n(r['mrp']).toInt()}')),
             DataCell(Text('₹${n(r['price']).toInt()}')),
-            DataCell(_settlement(r)),
             DataCell(Text('${n(r['stock']).toInt()}')),
             DataCell(Text(s(r['status']))),
             DataCell(TextButton(
@@ -237,11 +178,6 @@ class _ListingsPageState extends State<ListingsPage> {
                   onPressed: _busy || _account.isEmpty ? null : _sync,
                   icon: const Icon(Icons.sync, size: 18),
                   label: const Text('Sync listing')),
-              OutlinedButton.icon(
-                  onPressed:
-                      _busy || _account.isEmpty ? null : _settlementFile,
-                  icon: const Icon(Icons.upload_file, size: 18),
-                  label: const Text('Settlement file')),
             ]),
         const SizedBox(height: 10),
         Wrap(spacing: 8, children: [
