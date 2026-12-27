@@ -242,7 +242,10 @@ function apiAction_(user, req) {
     return { ok: true };
   }
   if (String(req.action).indexOf('api_fk_') === 0) return fkAction_(props, req); // flipkart_labels.gs
-  if (req.action === 'api_listings') return azListings_(props, req); // amazon_sync.gs
+  if (req.action === 'api_listings') {
+    CacheService.getScriptCache().remove('photoSync'); // bring the pictures too
+    return azListings_(props, req); // amazon_sync.gs
+  }
   if (req.action === 'api_remove') {
     if (String(req.key).indexOf('API_') === 0) props.deleteProperty(String(req.key));
     return { ok: true };

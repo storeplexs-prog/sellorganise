@@ -15,6 +15,9 @@ function fkAction_(props, req) {
     if (req.action === 'api_fk_otc_start') return fkOtcStart_(token);
     if (req.action === 'api_fk_otc_pickup') return fkOtcPickup_(token);
     if (req.action === 'api_fk_otc_tasks') return fkOtcTasks_(token);
+    if (req.action === 'api_fk_listings' || req.action === 'api_fk_catalog') {
+      CacheService.getScriptCache().remove('photoSync'); // bring the pictures too
+    }
     if (req.action === 'api_fk_listings') return fkListings_(token);
     if (req.action === 'api_fk_catalog') return fkCatalog_(token, (req.skus || []).map(String));
     if (req.action === 'api_fk_price') return fkPrice_(token, String(req.sku || '').trim(), req.mrp, req.price);
@@ -711,12 +714,13 @@ function fkSchedules_(props) {
 
 /**
  * Gives every master SKU without a picture the one of a linked listing. Only
- * the address of the picture is kept. Runs every six hours.
+ * the address of the picture is kept. Runs every hour, and
+ * at once after a listing sync.
  */
 function photoSync_(props, started) {
   const cache = CacheService.getScriptCache();
   if (cache.get('photoSync') || Date.now() - started > 3 * 60000) return;
-  cache.put('photoSync', '1', 21600);
+  cache.put('photoSync', '1', 3600);
   const pictures = {}; // account|sku -> address
   fkConnections_(props).forEach(function (c) {
     if (!chanOn_(c.account, 'active')) return;
