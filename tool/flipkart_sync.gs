@@ -387,6 +387,14 @@ function fkSave_(account, x, first) {
     fkPatch_(old.name, { status: x.status, itemId: x.id });
     return 'updated';
   }
+  // Orders synced before were saved under the item ID: move them, never add twice.
+  const before = x.id !== x.orderId && fkFind_(x.id);
+  if (before) {
+    const changes = { orderId: x.orderId, itemId: x.id };
+    if (FK_RANK[x.status] > FK_RANK[before.status]) changes.status = x.status;
+    fkPatch_(before.name, changes);
+    return 'updated';
+  }
   const doc = {
     orderId: x.orderId, itemId: x.id, account: account, sku: x.sku, qty: x.qty,
     amount: x.amount, date: x.date, status: x.status, notes: '', createdAt: new Date(),
