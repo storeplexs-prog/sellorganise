@@ -206,7 +206,10 @@ class _LogsPageState extends State<LogsPage> {
                   : SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
                       child: Column(children: [
-                        Card(
+                        if (MediaQuery.sizeOf(context).width < 700)
+                          for (final r in shown) _card(r)
+                        else
+                          Card(
                           margin: EdgeInsets.zero,
                           clipBehavior: Clip.antiAlias,
                           child: LayoutBuilder(
@@ -229,6 +232,51 @@ class _LogsPageState extends State<LogsPage> {
             ),
           ]);
         },
+      );
+
+  /// One stock change on a phone. A tap picks it for the Excel file.
+  Widget _card(LedgerRow r) => Card(
+        margin: const EdgeInsets.only(bottom: 8),
+        color: _picked.contains(r.id) ? AppColors.mint : null,
+        child: InkWell(
+          onTap: () => setState(() =>
+              _picked.contains(r.id) ? _picked.remove(r.id) : _picked.add(r.id)),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                    child: Text(r.sku,
+                        style: const TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.w800))),
+                Text('${r.qty > 0 ? '+' : ''}${qtyText(r.qty)}',
+                    style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: r.qty < 0 ? AppColors.red : AppColors.green)),
+              ]),
+              const SizedBox(height: 4),
+              Text(r.narration, style: const TextStyle(fontSize: 13)),
+              const SizedBox(height: 6),
+              Text(
+                  [
+                    r.category,
+                    'Stock ${qtyText(r.stock)}',
+                    if (r.bin.isNotEmpty) 'Bin ${r.bin}',
+                    if (!r.sellable) 'Unsellable',
+                  ].join(' · '),
+                  style: const TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w600)),
+              Text(
+                  [_channel(r), r.by, _date(r)]
+                      .where((x) => x.isNotEmpty)
+                      .join(' · '),
+                  style:
+                      const TextStyle(fontSize: 11.5, color: AppColors.muted)),
+            ]),
+          ),
+        ),
       );
 
   Widget _table(List<LedgerRow> list) => DataTable(
