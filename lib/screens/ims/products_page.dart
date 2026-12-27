@@ -122,7 +122,7 @@ class _ProductsPageState extends State<ProductsPage> {
                                   title: Text(m.code),
                                   subtitle: Text(m.name),
                                   onTap: () =>
-                                      openMaster(context, d, edit: m)),
+                                      openMaster(context, d, m: m, bundle: false)),
                           ],
                         ),
                   ]))
