@@ -16,7 +16,8 @@ void main() {
     final p = ReportPlan.from(
         const ReportPlan(file: 'sales', days: 30, time: '18:30', week: [1, 5])
             .toMap());
-    expect((p.file, p.days, p.time, p.week), ('sales', 30, '18:30', [1, 5]));
+    expect((p.file, p.days, p.time), ('sales', 30, '18:30'));
+    expect(p.week, [1, 5]);
     expect(p.title, 'Sales report');
     expect(p.ran('2026-12-27').lastRun, '2026-12-27');
   });
