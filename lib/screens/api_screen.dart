@@ -494,7 +494,7 @@ class _AddDialogState extends State<_AddDialog> {
                   controller: _account,
                   decoration: InputDecoration(
                       labelText: 'Account name',
-                      hintText: '${_portal.name} (STOREPLEXS)')),
+                      hintText: '${_portal.name} (your shop name)')),
               for (final f in _portal.fields)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
