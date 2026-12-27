@@ -720,7 +720,21 @@ function photoSync_(props, started) {
   if (cache.get('photoSync') || Date.now() - started > 3 * 60000) return;
   cache.put('photoSync', '1', 21600);
   const pictures = {}; // account|sku -> address
-  // Flipkart's API gives no pictures (its product search answers 404).
+  // Flipkart's API gives no pictures, only the address of the listing's page.
+  const rows = azQuery_('listingMap');
+  let more = false;
+  fkConnections_(props).forEach(function (c) {
+    if (!chanOn_(c.account, 'active')) return;
+    try {
+      const skus = rows.filter(function (l) {
+        return l.account === c.account && l.sku && !l.image;
+      }).map(function (l) { return String(l.sku); });
+      if (fkPictures_(fkToken_(c.n, c.id, c.secret), c.account, skus, pictures, started)) more = true;
+    } catch (e) {
+      console.error(c.account + ' pictures: ' + e.message);
+    }
+  });
+  if (more) cache.put('photoSync', '1', 600); // the rest soon
   apiAll_(props).forEach(function (c) {
     if (c.portal !== 'Amazon' || !chanOn_(c.account, 'active')) return;
     try {
@@ -736,7 +750,7 @@ function photoSync_(props, started) {
     lower[m._id.toLowerCase()] = m._id;
   });
   const links = {};
-  azQuery_('listingMap').forEach(function (l) {
+  rows.forEach(function (l) {
     if (!l.sku) {
       // A blank row an earlier version of this code made: only a picture.
       if (l.image && !l.account && !l.master) fkDb_('https://firestore.googleapis.com/v1/' +
@@ -760,6 +774,46 @@ function photoSync_(props, started) {
     added++;
   });
   console.log('pictures: ' + Object.keys(pictures).length + ' listings, ' + added + ' added');
+}
+
+/**
+ * The picture on each listing's own page, a few pages a run. A page that
+ * refuses us ends it until the next round. True when some are still to do.
+ */
+function fkPictures_(token, account, skus, out, started) {
+  const cache = CacheService.getScriptCache();
+  const todo = skus.filter(function (sku) { return !cache.get('nopic_' + account + sku); });
+  const pages = {}; // product -> picture
+  let fetched = 0;
+  for (let i = 0; i < todo.length; i += 10) {
+    const part = todo.slice(i, i + 10);
+    const got = fkCall_(token, FK_HOST + '/sellers/listings/v3/' +
+      part.map(encodeURIComponent).join(',')).available || {};
+    for (let k = 0; k < part.length; k++) {
+      const x = got[part[k]] || {};
+      const address = String(x.product_url || '');
+      if (address.indexOf('https://www.flipkart.com/') !== 0) {
+        cache.put('nopic_' + account + part[k], '1', 21600);
+        continue;
+      }
+      const product = String(x.product_id || address);
+      if (pages[product] === undefined) {
+        if (fetched >= 40 || Date.now() - started > 4 * 60000) return true;
+        fetched++;
+        const r = UrlFetchApp.fetch(address, { muteHttpExceptions: true });
+        if (r.getResponseCode() !== 200) {
+          if (r.getResponseCode() === 404) { pages[product] = ''; }
+          else throw new Error('Flipkart page answered ' + r.getResponseCode());
+        } else {
+          const found = r.getContentText().match(/property="og:image"[^>]*content="(https:[^"]+)"/i);
+          pages[product] = found ? found[1].replace('/image/300/300/', '/image/160/160/') : '';
+        }
+      }
+      if (pages[product]) out[(account + '|' + part[k]).toLowerCase()] = pages[product];
+      else cache.put('nopic_' + account + part[k], '1', 21600);
+    }
+  }
+  return false;
 }
 
 function azPictures_(c, out, started) {
