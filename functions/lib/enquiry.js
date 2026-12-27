@@ -3,7 +3,7 @@
 'use strict';
 const TO = 'storeplexs@gmail.com';
 const PER_DAY = 40; // so a robot cannot fill the database or the mail quota
-const FIELDS = { name: 80, company: 100, phone: 15, email: 120, orders: 20, channel: 30, message: 1000 };
+const FIELDS = { name: 80, company: 100, city: 60, product: 40, phone: 15, email: 120, orders: 20, channel: 30, message: 1000 };
 
 /** The cleaned enquiry, or a text saying what is wrong. Null = a robot. */
 function check(body) {
