@@ -94,7 +94,8 @@ jobs:
       - name: Build web app
         run: |
           flutter build web --release --base-href / --dart-define=BUILD=${{ github.run_number }}
-          python3 tool/version_json.py ${{ github.run_number }} > build/web/version.json
+          curl -fsS --max-time 20 -o old-version.json "https://app.sellorganise.online/version.json?b=$GITHUB_RUN_NUMBER" || true
+          python3 tool/version_json.py "$GITHUB_RUN_NUMBER" old-version.json > build/web/version.json
         env:
           COMMITS: ${{ toJSON(github.event.commits) }}
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
