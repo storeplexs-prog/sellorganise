@@ -35,9 +35,12 @@ const _ledgerHeader = <Object?>[
 
 String _channel(LedgerRow r) {
   final account = r.account.isNotEmpty ? r.account : _accountOf[r.orderId] ?? '';
-  return [portalOfOrder(r.orderId), account]
-      .where((x) => x.isNotEmpty)
-      .join(' · ');
+  final portal = portalOfOrder(r.orderId);
+  // Account names usually start with the marketplace already.
+  if (account.toLowerCase().startsWith(portal.toLowerCase())) {
+    return account.isEmpty ? portal : account;
+  }
+  return [portal, account].where((x) => x.isNotEmpty).join(' · ');
 }
 
 String _date(LedgerRow r) => r.at == null ? 'Just now' : _when.format(r.at!);
