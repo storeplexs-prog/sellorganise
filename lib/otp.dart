@@ -13,6 +13,14 @@ import 'ui.dart';
 const mailServiceUrl =
     'https://script.google.com/macros/s/AKfycby9JsKbf-Nmtc3QyAOhu8rddNAMwbgUV-jWKF9ruu4uIU2DhYNor-WZDvn0D0_PLPnX/exec';
 
+/// Marketplace actions (api_*) run on Cloud Functions; codes and emails stay
+/// on the mail service above.
+const marketServiceUrl =
+    'https://asia-south1-sellorganise-6878f.cloudfunctions.net/api';
+
+String serviceUrlFor(Object? action) =>
+    '$action'.startsWith('api_') ? marketServiceUrl : mailServiceUrl;
+
 /// Calls the mail service. Returns {ok: bool, error?: String}.
 Future<Map<String, dynamic>> mailService(Map<String, dynamic> body,
     {bool withToken = true}) async {
@@ -20,7 +28,7 @@ Future<Map<String, dynamic>> mailService(Map<String, dynamic> body,
     if (withToken) {
       body['idToken'] = await FirebaseAuth.instance.currentUser?.getIdToken();
     }
-    var r = await http.post(Uri.parse(mailServiceUrl),
+    var r = await http.post(Uri.parse(serviceUrlFor(body['action'])),
         headers: {'Content-Type': 'text/plain;charset=utf-8'},
         body: jsonEncode(body));
     // Apps Script answers POST with a redirect to the result.
