@@ -72,6 +72,10 @@ class _HomeShellState extends State<HomeShell> {
   String _page = 'Dashboard';
   String _open = 'Dashboard';
   bool _over = false;
+  // The group whose pages are showing beside the menu, and where its row is.
+  String _fly = '';
+  double _flyTop = 0;
+  Timer? _flyClose;
   final _auto = AutoStock();
   final _processor = AutoProcessor();
   VoidCallback? _stopUpdates;
@@ -103,6 +107,7 @@ class _HomeShellState extends State<HomeShell> {
     _auto.stop();
     _processor.stop();
     _sync?.cancel();
+    _flyClose?.cancel();
     _stopUpdates?.call();
     super.dispose();
   }
@@ -180,6 +185,81 @@ class _HomeShellState extends State<HomeShell> {
         _ => ImsScreen(page: _page, onPage: _go),
       };
 
+  void _showFly(String group, BuildContext row) {
+    _flyClose?.cancel();
+    final box = row.findRenderObject() as RenderBox?;
+    setState(() {
+      _fly = group;
+      _flyTop = box?.localToGlobal(Offset.zero).dy ?? 0;
+    });
+  }
+
+  /// A moment's grace, so the mouse can cross from the row to its pages.
+  void _leaveFly() {
+    _flyClose?.cancel();
+    _flyClose = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) setState(() => _fly = '');
+    });
+  }
+
+  /// The pages of one group, beside the menu. Long groups take two columns,
+  /// so nothing needs scrolling.
+  Widget _flyout(double left, double height) {
+    final pages = appMenu.firstWhere((g) => g.$1 == _fly).$3;
+    final two = pages.length > 7;
+    final rows = two ? (pages.length + 1) ~/ 2 : pages.length;
+    final tall = rows * 40.0 + 52;
+    final top = _flyTop.clamp(8.0, (height - tall - 8).clamp(8.0, height));
+    return Positioned(
+      left: left + 6,
+      top: top,
+      child: MouseRegion(
+        onEnter: (_) => _flyClose?.cancel(),
+        onExit: (_) => _leaveFly(),
+        child: Material(
+          color: AppColors.side,
+          elevation: 12,
+          borderRadius: BorderRadius.circular(14),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: height - 16),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(10),
+              child: SizedBox(
+                width: two ? 420 : 220,
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
+                        child: Text(_fly,
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800)),
+                      ),
+                      Wrap(children: [
+                        for (final p in pages)
+                          SizedBox(
+                            width: two ? 210 : 220,
+                            child: _MenuTile(
+                                label: p,
+                                indent: 12,
+                                selected: _page == p,
+                                onTap: () {
+                                  _fly = '';
+                                  _go(p);
+                                }),
+                          ),
+                      ]),
+                    ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _menu({bool drawer = false, bool rail = false}) => Material(
         color: AppColors.side,
         child: SafeArea(
@@ -196,28 +276,49 @@ class _HomeShellState extends State<HomeShell> {
             ),
             for (final (group, icon, pages) in appMenu)
               if (canSee(group)) ...[
-              _MenuTile(
-                label: group,
-                icon: icon,
-                rail: rail,
-                selected: pages.length == 1
-                    ? _page == pages.first
-                    : rail && pages.contains(_page),
-                open: pages.length == 1 ? null : _open == group,
-                onTap: () {
-                  if (pages.length == 1) {
-                    _go(pages.first);
-                    if (drawer) Navigator.pop(context);
-                  } else {
-                    setState(() => _open = _open == group ? '' : group);
-                  }
-                },
-              ),
+              Builder(builder: (row) {
+                final single = pages.length == 1;
+                final tile = _MenuTile(
+                  label: group,
+                  icon: icon,
+                  rail: rail,
+                  selected: single
+                      ? _page == pages.first
+                      : (rail || !drawer) && pages.contains(_page),
+                  open: single
+                      ? null
+                      : drawer
+                          ? _open == group
+                          : _fly == group,
+                  onTap: () {
+                    if (single) {
+                      _fly = '';
+                      _go(pages.first);
+                      if (drawer) Navigator.pop(context);
+                    } else if (drawer) {
+                      setState(() => _open = _open == group ? '' : group);
+                    } else {
+                      _showFly(group, row);
+                    }
+                  },
+                );
+                if (drawer) return tile;
+                // On PC the pages open beside the menu as the mouse arrives.
+                return MouseRegion(
+                  onEnter: (_) {
+                    if (!single) return _showFly(group, row);
+                    _flyClose?.cancel();
+                    setState(() => _fly = '');
+                  },
+                  onExit: (_) => _leaveFly(),
+                  child: tile,
+                );
+              }),
               AnimatedSize(
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
                 alignment: Alignment.topCenter,
-                child: !rail && pages.length > 1 && _open == group
+                child: drawer && pages.length > 1 && _open == group
                     ? Column(children: [
                         for (final p in pages)
                           _MenuTile(
@@ -225,7 +326,7 @@ class _HomeShellState extends State<HomeShell> {
                               selected: _page == p,
                               onTap: () {
                                 _go(p);
-                                if (drawer) Navigator.pop(context);
+                                Navigator.pop(context);
                               }),
                       ])
                     : const SizedBox(width: double.infinity),
@@ -358,13 +459,15 @@ class _HomeShellState extends State<HomeShell> {
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 180),
                     curve: Curves.easeOutCubic,
-                    width: narrow && _over ? 248 : side,
+                    width: narrow && (_over || _fly.isNotEmpty) ? 248 : side,
                     clipBehavior: Clip.hardEdge,
                     decoration: const BoxDecoration(color: AppColors.side),
-                    child: _menu(rail: narrow && !_over),
+                    child: _menu(rail: narrow && !_over && _fly.isEmpty),
                   ),
                 ),
               ),
+              if (_fly.isNotEmpty)
+                _flyout(narrow ? 248 : side, box.maxHeight),
             ]),
           );
         })),
@@ -382,7 +485,8 @@ class _MenuTile extends StatelessWidget {
       required this.onTap,
       this.icon,
       this.open,
-      this.rail = false});
+      this.rail = false,
+      this.indent = 38});
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -391,6 +495,9 @@ class _MenuTile extends StatelessWidget {
 
   /// Icon only.
   final bool rail;
+
+  /// Space before a label that has no icon.
+  final double indent;
 
   @override
   Widget build(BuildContext context) {
@@ -419,7 +526,7 @@ class _MenuTile extends StatelessWidget {
             },
             child: Padding(
               padding: EdgeInsets.fromLTRB(
-                  icon == null ? 38 : (rail ? 14 : 10), 9, rail ? 0 : 8, 9),
+                  icon == null ? indent : (rail ? 14 : 10), 9, rail ? 0 : 8, 9),
               child: Row(children: [
                 if (icon != null)
                   Icon(icon,
