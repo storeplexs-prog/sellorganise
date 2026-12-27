@@ -27,12 +27,6 @@ class _ListingsPageState extends State<ListingsPage> {
   bool _busy = true;
   String _note = '';
 
-  /// The settlement report being made, and its download link when ready.
-  String _report = '', _link = '';
-  late DateTimeRange _range = DateTimeRange(
-      start: DateTime.now().subtract(const Duration(days: 30)),
-      end: DateTime.now());
-
   @override
   void initState() {
     super.initState();
@@ -61,10 +55,13 @@ class _ListingsPageState extends State<ListingsPage> {
 
   Future<void> _choose(String account) async {
     setState(() {
+      // Reading the same account again keeps the table on screen.
+      if (account != _account) {
+        _rows = const [];
+        _open = const [];
+      }
       _account = account;
-      _rows = const [];
-      _open = const [];
-      _report = _link = _note = '';
+      _note = '';
       _busy = true;
     });
     try {
@@ -103,60 +100,6 @@ class _ListingsPageState extends State<ListingsPage> {
     if (!mounted) return;
     toast(context, line);
     await _choose(_account);
-  }
-
-  String _day(DateTime d) => d.toIso8601String().substring(0, 10);
-
-  Future<void> _dates() async {
-    final got = await showDateRangePicker(
-        context: context,
-        firstDate: DateTime(2020),
-        lastDate: DateTime.now(),
-        initialDateRange: _range);
-    if (got != null && mounted) {
-      setState(() {
-        _range = got;
-        _report = _link = '';
-      });
-    }
-  }
-
-  /// Starts the report, or asks whether the started one is ready.
-  Future<void> _settlement() async {
-    setState(() {
-      _busy = true;
-      _note = '';
-    });
-    try {
-      if (_report.isEmpty) {
-        final r = await mailService({
-          'action': 'api_fk_report',
-          'account': _account,
-          'from': _day(_range.start),
-          'to': _day(_range.end),
-        });
-        if (r['ok'] != true) throw '${r['error']}';
-        _report = '${r['reportId']}';
-      }
-      for (var i = 0; i < 6 && _link.isEmpty && mounted; i++) {
-        await Future<void>.delayed(const Duration(seconds: 5));
-        final r = await mailService({
-          'action': 'api_fk_report_status',
-          'account': _account,
-          'reportId': _report,
-        });
-        if (r['ok'] != true) throw '${r['error']}';
-        if (s(r['status']) == 'FAILED' || s(r['status']) == 'EXPIRED') {
-          _report = '';
-          throw 'Flipkart could not make this report. Try other dates.';
-        }
-        _link = s(r['url']);
-      }
-      if (_link.isEmpty) _note = 'Flipkart is still making it. Check again.';
-    } catch (e) {
-      _note = '$e';
-    }
-    if (mounted) setState(() => _busy = false);
   }
 
   Widget _listings() {
@@ -214,27 +157,21 @@ class _ListingsPageState extends State<ListingsPage> {
           ),
       ]);
 
+  /// Flipkart gives settlement reports by API only to its partner companies.
   Widget _money() => Padding(
         padding: const EdgeInsets.all(16),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Flipkart\'s own report of the payments it has settled.'),
+          const Text('Flipkart gives the settlement report by API only to its '
+              'partner companies, not to a seller\'s own app. Download it from '
+              'Seller Hub → Payments.'),
           const SizedBox(height: 12),
-          Wrap(spacing: 10, runSpacing: 8, children: [
-            OutlinedButton.icon(
-                onPressed: _busy ? null : _dates,
-                icon: const Icon(Icons.date_range, size: 18),
-                label: Text('${_day(_range.start)} to ${_day(_range.end)}')),
-            FilledButton(
-                onPressed: _busy ? null : _settlement,
-                child: Text(_report.isEmpty ? 'Get settlement' : 'Check again')),
-            if (_link.isNotEmpty)
-              FilledButton.icon(
-                  onPressed: () => launchUrl(Uri.parse(_link),
-                      mode: LaunchMode.externalApplication),
-                  icon: const Icon(Icons.download, size: 18),
-                  label: const Text('Download report')),
-          ]),
+          FilledButton.icon(
+              onPressed: () => launchUrl(
+                  Uri.parse('https://seller.flipkart.com/'),
+                  mode: LaunchMode.externalApplication),
+              icon: const Icon(Icons.open_in_new, size: 18),
+              label: const Text('Open Seller Hub')),
         ]),
       );
 
