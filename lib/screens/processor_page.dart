@@ -136,6 +136,7 @@ class _NowDialog extends StatefulWidget {
 class _NowDialogState extends State<_NowDialog> {
   List<String> _accounts = [];
   String _sla = '';
+  int _limit = 0;
   bool _pack = false, _manifest = false, _busy = false;
   final _emails = TextEditingController();
 
@@ -149,6 +150,7 @@ class _NowDialogState extends State<_NowDialog> {
       on: true,
       accounts: _accounts,
       sla: _sla,
+      limit: _limit,
       pack: _pack || _manifest,
       manifest: _manifest,
       label: true);
@@ -200,6 +202,12 @@ class _NowDialogState extends State<_NowDialog> {
                             _pack = (c['pack'] as bool?) ?? _pack;
                             _manifest = (c['manifest'] as bool?) ?? _manifest;
                           })),
+                  TextField(
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                          labelText: 'Picklist size limit (empty = all)'),
+                      onChanged: (v) => setState(
+                          () => _limit = int.tryParse(v.trim()) ?? 0)),
                   TextField(
                       controller: _emails,
                       decoration: const InputDecoration(

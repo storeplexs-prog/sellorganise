@@ -92,7 +92,7 @@ class _DispatchPageState extends State<DispatchPage> {
   final _picked = <String>{};
   final _filters = <String, String>{};
   String _tab = 'Unscanned';
-  DateTime _day = DateTime.now();
+  DateTime _from = DateTime.now(), _to = DateTime.now();
   (bool, String)? _said;
 
   @override
@@ -216,6 +216,21 @@ class _DispatchPageState extends State<DispatchPage> {
     await _handOver(bySku[sku]!);
   }
 
+  /// The ticked parcels, handed over without scanning each one.
+  Future<void> _markPicked(List<Doc> rows) async {
+    final hit = [
+      for (final d in rows)
+        if (_picked.contains(d.id)) d
+    ];
+    if (hit.isEmpty ||
+        !await confirm(
+            context, 'Mark ${hit.length} ticked lines as handed over?')) {
+      return;
+    }
+    await _handOver(hit);
+    if (mounted) setState(_picked.clear);
+  }
+
   String _sub(Doc d, List<Doc> all) {
     var i = 0;
     for (final x in all) {
@@ -262,17 +277,20 @@ class _DispatchPageState extends State<DispatchPage> {
         query: col('orders').where('status',
             whereIn: ['Ready to ship', 'Shipped', 'Cancelled']),
         builder: (context, all) {
-          final day = ymd(_day);
+          final from = ymd(_from), to = ymd(_to);
+          final day = from == to ? to : '$from to $to';
+          bool within(String d) =>
+              d.compareTo(from) >= 0 && d.compareTo(to) <= 0;
           bool inTab(Map<String, dynamic> o, String tab) {
             final by = s(o['shipBy']);
             return switch (tab) {
               'Unscanned' => s(o['status']) == 'Ready to ship' &&
-                  (by.isEmpty || by.compareTo(day) <= 0),
+                  (by.isEmpty || by.compareTo(to) <= 0),
               'Scanned' => s(o['status']) == 'Shipped' &&
                   o['dispatchChecked'] == true &&
-                  dayOfTime(o['tDispatched']) == day,
+                  within(dayOfTime(o['tDispatched'])),
               _ => s(o['status']) == 'Cancelled' &&
-                  (by == day || dayOfTime(o['tCancelled']) == day),
+                  (within(by) || within(dayOfTime(o['tCancelled']))),
             };
           }
 
@@ -303,12 +321,19 @@ class _DispatchPageState extends State<DispatchPage> {
                       PageHead('Dispatch Verification', actions: [
                         OutlinedButton.icon(
                             onPressed: () async {
-                              final d = await showDatePicker(
+                              final r = await showDateRangePicker(
                                   context: context,
-                                  initialDate: _day,
+                                  initialDateRange:
+                                      DateTimeRange(start: _from, end: _to),
                                   firstDate: DateTime(2024),
                                   lastDate: DateTime(2035));
-                              if (d != null) setState(() => _day = d);
+                              if (r != null) {
+                                setState(() {
+                                  _from = r.start;
+                                  _to = r.end;
+                                  _picked.clear();
+                                });
+                              }
                             },
                             icon: const Icon(Icons.calendar_today, size: 16),
                             label: Text(day)),
@@ -377,6 +402,11 @@ class _DispatchPageState extends State<DispatchPage> {
                                   icon: const Icon(Icons.add_box_outlined,
                                       size: 18),
                                   label: const Text('SKU wise')),
+                              if (_tab == 'Unscanned' && _picked.isNotEmpty)
+                                FilledButton.icon(
+                                    onPressed: () => _markPicked(rows),
+                                    icon: const Icon(Icons.done_all, size: 18),
+                                    label: const Text('Mark as scanned')),
                               for (final t in _tabs)
                                 ChoiceChip(
                                     label: Text('$t (${count(t)})'),

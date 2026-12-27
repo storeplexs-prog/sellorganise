@@ -21,7 +21,11 @@ class AutoRules {
       this.accounts = const [],
       this.manifest = false,
       this.label = false,
-      this.sla = ''});
+      this.sla = '',
+      this.limit = 0});
+
+  /// At most this many orders in one run; 0 means all.
+  final int limit;
 
   /// Also add to today's manifest.
   final bool manifest;
@@ -217,6 +221,7 @@ AutoResult planAuto(
   ]..sort((a, b) => s(a.value['date']).compareTo(s(b.value['date'])));
 
   for (final e in waiting) {
+    if (rules.limit > 0 && out.changes.length >= rules.limit) break;
     final m = find(e.value);
     if (m == null) {
       out.held[e.key] = 'SKU not linked';

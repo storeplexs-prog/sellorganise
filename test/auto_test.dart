@@ -139,6 +139,18 @@ void main() {
     final packed = planAuto(
         orders, masters, {}, const AutoRules(on: true, pack: true), 'P');
     expect(packed.changes['1']!['status'], 'Ready to ship');
+    final two = <String, Map<String, dynamic>>{
+      for (final k in ['1', '2'])
+        k: {'sku': 'B', 'status': 'Pending', 'date': k, 'qty': 1},
+    };
+    final many = {
+      'B': Msku.fromMap('B', {'inv': {'Main': {'good': 9, 'bad': 0}}, 'counted': true})
+    };
+    expect(
+        planAuto(two, many, {}, const AutoRules(on: true, limit: 1), 'P')
+            .changes
+            .keys,
+        ['1']);
   });
 
   test('channel status says when sync is not working', () {
