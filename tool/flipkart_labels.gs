@@ -224,14 +224,14 @@ function fkCatalog_(token, known) {
 function fkReportStart_(token, from, to) {
   const day = /^\d{4}-\d{2}-\d{2}$/;
   if (!day.test(from) || !day.test(to)) return { ok: false, error: 'Choose the dates.' };
-  const res = fkCall_(token, FK_HOST + '/sellers/reports/settled_transaction_ledger',
+  const res = fkCall_(token, FK_HOST + '/reports/settled_transaction_ledger',
     { correlation_id: Utilities.getUuid(), parameters: { from_date: from, to_date: to } });
   if (!res.report_id) return { ok: false, error: 'Flipkart did not start the report.' };
   return { ok: true, reportId: String(res.report_id) };
 }
 
 function fkReportStatus_(token, id) {
-  const res = fkCall_(token, FK_HOST + '/sellers/reports/' + encodeURIComponent(id) + '/detail');
+  const res = fkCall_(token, FK_HOST + '/reports/' + encodeURIComponent(id) + '/detail');
   return { ok: true, status: String(res.status || ''), url: String(res.location || '') };
 }
 
