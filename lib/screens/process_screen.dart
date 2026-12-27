@@ -12,6 +12,7 @@ import '../label_docs.dart';
 import '../otp.dart' show mailService;
 import '../photo.dart';
 import '../ui.dart';
+import '../rtd.dart';
 import '../widgets.dart';
 import 'dispatch_page.dart';
 import 'ims/products_page.dart' show productBarcodes;
@@ -326,53 +327,22 @@ class _ProcessScreenState extends State<ProcessScreen> {
     return true;
   }
 
-  /// Tells Flipkart these packed orders are ready for pickup.
-  Future<bool> _ready(List<Doc> r) async {
-    final list = await mailService({'action': 'api_list'});
-    if (!mounted) return false;
-    if (list['ok'] != true) {
-      await _say('${list['error']}');
-      return false;
-    }
-    final byAccount = <String, List<String>>{};
-    for (final a in list['list'] as List) {
-      if ((a as Map)['portal'] != 'Flipkart') continue;
-      final ids = {
-        for (final d in r)
-          if (s(d.data()['account']) == '${a['account']}')
-            s(d.data()['orderId'])
-      };
-      if (ids.isNotEmpty) byAccount['${a['account']}'] = ids.toList();
-    }
-    if (byAccount.isEmpty) {
-      await _say('This works for Flipkart orders only.');
-      return false;
-    }
-    final count = byAccount.values.fold(0, (sum, ids) => sum + ids.length);
+  /// Marks the orders ready on the panel, then puts them on today's manifest.
+  Future<bool> _manifest(List<Doc> r) async {
     if (!await confirm(
-        context, 'Mark $count orders ready to dispatch on Flipkart?')) {
+        context,
+        'Make the manifest for ${r.length} order lines? Flipkart orders are '
+        'marked ready to dispatch on the panel.')) {
       return false;
     }
-    final said = <String>[];
-    for (final e in byAccount.entries) {
-      for (var i = 0; i < e.value.length; i += 50) {
-        final res = await mailService({
-          'action': 'api_fk_dispatch',
-          'account': e.key,
-          'orderIds': e.value.skip(i).take(50).toList(),
-        });
-        if (res['ok'] != true) {
-          said.add('${e.key}: ${res['error']}');
-          continue;
-        }
-        said.add(
-            '${e.key}: ${(res['done'] as List).length} shipments marked ready');
-        for (final f in (res['failed'] as List?) ?? const []) {
-          said.add('$f');
-        }
-      }
-    }
-    if (mounted) await _say(said.join('\n'));
+    final rtd = await readyOnPanel([for (final d in r) d.data()]);
+    await writeMany([
+      for (final d in r)
+        if (rtd.ready.contains(s(d.data()['orderId']))) d.reference
+    ], {
+      'manifest': today()
+    });
+    if (mounted) await _say(rtd.said.join('\n'));
     return true;
   }
 
@@ -489,9 +459,8 @@ class _ProcessScreenState extends State<ProcessScreen> {
             };
             await productBarcodes(context, items.values.toList());
           }),
-          BulkAction<Doc>(
-              'Ready to dispatch on Flipkart', Icons.local_shipping, _ready),
-          move('Add to manifest', {'manifest': today()}),
+          BulkAction<Doc>('Manifest (ready to dispatch)',
+              Icons.local_shipping, _manifest),
           sheet,
           pick,
         ],
@@ -705,10 +674,13 @@ class _ProcessScreenState extends State<ProcessScreen> {
                           onPressed: chosen.isEmpty
                               ? null
                               : () async {
-                                  await writeMany(
-                                      chosen.map((d) => d.reference),
-                                      {'manifest': today()});
-                                  setState(_picked.clear);
+                                  try {
+                                    if (await _manifest(chosen) && mounted) {
+                                      setState(_picked.clear);
+                                    }
+                                  } catch (e) {
+                                    if (mounted) toast(context, 'Not done: $e');
+                                  }
                                 },
                           child: const Text('Perform handover')),
                     if (stage == 'Manifest')

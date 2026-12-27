@@ -8,9 +8,11 @@ import 'data.dart';
 import 'screens/ops_board.dart' show isUpcoming;
 import 'otp.dart' show mailService;
 import 'ims/logic.dart';
+import 'rtd.dart';
 
 /// Auto processor: moves new orders forward by itself while the app is open.
-/// It changes the app only, never the marketplace.
+/// With "manifest" ticked, Flipkart orders are also packed and marked ready to
+/// dispatch on Flipkart.
 class AutoRules {
   const AutoRules(
       {this.on = false,
@@ -272,6 +274,21 @@ Future<AutoResult> runProcessor(AutoRules rules) async {
   final (got, plan, id) = await previewProcessor(rules);
   final now = DateTime.now();
   final refs = {for (final d in got) d.id: d.reference};
+  if (rules.pack && rules.manifest && plan.changes.isNotEmpty) {
+    final byId = {for (final d in got) d.id: d.data()};
+    final rtd =
+        await readyOnPanel([for (final k in plan.changes.keys) byId[k]!], pack: true);
+    for (final k in plan.changes.keys.toList()) {
+      final order = s(byId[k]!['orderId']);
+      if (rtd.ready.contains(order)) continue;
+      if (rtd.packed.contains(order)) {
+        plan.changes[k]!.remove('manifest');
+      } else {
+        plan.changes.remove(k);
+        plan.held[k] = rtd.why[order] ?? 'Not marked ready';
+      }
+    }
+  }
   for (final e in plan.changes.entries) {
     await writeMany([refs[e.key]!], e.value);
   }

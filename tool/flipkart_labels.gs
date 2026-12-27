@@ -44,7 +44,15 @@ function fkAction_(props, req) {
       res.orderIds = orders;
       return res;
     }
-    if (req.action === 'api_fk_dispatch') return fkDispatch_(token, ids);
+    if (req.action === 'api_fk_dispatch') {
+      const res = fkDispatch_(token, ids);
+      if (res.ok) {
+        const done = res.done.map(String);
+        const bad = orders.filter(function (o, i) { return done.indexOf(String(ids[i])) < 0; });
+        res.orderIds = orders.filter(function (o) { return bad.indexOf(o) < 0; });
+      }
+      return res;
+    }
     return { ok: false, error: 'Unknown action' };
   } catch (e) {
     return { ok: false, error: e.message };
@@ -459,12 +467,16 @@ function fkLabels_(token, ids) {
 }
 
 function fkDispatch_(token, ids) {
-  const byPlace = {};
+  const byPlace = {}, waiting = [];
   fkOpen_(token, ['PACKED']).forEach(function (sh) {
     if (ids.indexOf(String(sh.shipmentId)) < 0) return;
+    waiting.push(String(sh.shipmentId));
     (byPlace[sh.locationId] = byPlace[sh.locationId] || []).push(String(sh.shipmentId));
   });
-  const done = [], failed = [];
+  // Ones marked ready earlier count as done.
+  const ready = fkOpen_(token, ['READY_TO_DISPATCH']).map(function (sh) { return String(sh.shipmentId); });
+  const done = ids.filter(function (id) { return waiting.indexOf(id) < 0 && ready.indexOf(id) >= 0; });
+  const failed = [];
   Object.keys(byPlace).forEach(function (place) {
     for (let i = 0; i < byPlace[place].length; i += 25) {
       const r = fkResults_(fkCall_(token, FK_HOST + '/sellers/v3/shipments/dispatch',

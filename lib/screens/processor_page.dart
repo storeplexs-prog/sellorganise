@@ -97,7 +97,8 @@ class _Choices extends StatelessWidget {
             dense: true,
             contentPadding: EdgeInsets.zero,
             value: manifest,
-            title: const Text('Generate manifest'),
+            title: const Text('Manifest: ready to dispatch on Flipkart'),
+            subtitle: const Text('Packs and marks the orders on the panel'),
             onChanged: (v) => onChanged({'manifest': v == true})),
       ]);
 }

@@ -4,6 +4,7 @@ import '../bulk.dart';
 import '../data.dart';
 import '../ims/files.dart';
 import '../label_docs.dart';
+import '../rtd.dart';
 import '../widgets.dart';
 import 'dispatch_page.dart' show quickDispatch;
 import 'order_table.dart';
@@ -198,9 +199,23 @@ class _BatchPageState extends State<BatchPage> {
               return;
             }
             done.addAll([for (final d in hit) d.id]);
-            await writeMany(
-                [for (final d in hit) d.reference], {'manifest': b.id});
-            if (context.mounted) set(() => log.insert(0, '$raw: added'));
+            var line = '$raw: added';
+            try {
+              final rtd = await readyOnPanel([for (final d in hit) d.data()]);
+              final ok = [
+                for (final d in hit)
+                  if (rtd.ready.contains(s(d.data()['orderId']))) d.reference
+              ];
+              await writeMany(ok, {'manifest': b.id});
+              if (ok.length < hit.length) {
+                done.removeAll([for (final d in hit) d.id]);
+                line = '$raw: not added. ${rtd.why.values.join(', ')}';
+              }
+            } catch (e) {
+              done.removeAll([for (final d in hit) d.id]);
+              line = '$raw: not added. $e';
+            }
+            if (context.mounted) set(() => log.insert(0, line));
           }
 
           return AlertDialog(
