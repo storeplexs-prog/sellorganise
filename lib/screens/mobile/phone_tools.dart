@@ -30,8 +30,6 @@ const phoneTools = <(String, List<(String, IconData, Color)>)>[
     ('Saved Labels', Icons.print_outlined, AppColors.violet),
     ('Scan & Pack', Icons.qr_code_scanner, AppColors.primary),
     ('Pack Verification', Icons.verified_outlined, AppColors.green),
-    ('Batch Processing', Icons.layers_outlined, AppColors.blue),
-    ('Label Generation', Icons.label_outline, AppColors.amber),
   ]),
   ('Stock', [
     ('Inventory', Icons.warehouse_outlined, AppColors.primary),
@@ -39,14 +37,12 @@ const phoneTools = <(String, List<(String, IconData, Color)>)>[
     ('Update Inventory', Icons.edit_note_outlined, AppColors.green),
     ('Low Stock', Icons.warning_amber_outlined, AppColors.red),
     ('Inventory Adjustment Logs', Icons.history, AppColors.blue),
-    ('Shelf Mapping', Icons.grid_view_outlined, AppColors.violet),
     ('Kit Production', Icons.handyman_outlined, AppColors.amber),
   ]),
   ('Products', [
     ('Products', Icons.sell_outlined, AppColors.primary),
     ('Bundles', Icons.all_inbox_outlined, AppColors.violet),
     ('Link Channel SKUs', Icons.link, AppColors.green),
-    ('Product Category', Icons.category_outlined, AppColors.amber),
   ]),
   ('Returns and reports', [
     ('Channel Returns', Icons.assignment_return_outlined, AppColors.red),
@@ -82,14 +78,14 @@ bool canSeeTool(String tool) => canSee(partOf(tool));
 
 /// The tools on the phone's first screen.
 const phoneShortcuts = [
-  'Panel Reports',
   'Inventory',
   'Update Inventory',
   'Low Stock',
-  'Link Channel SKUs',
   'All Orders',
   'Channel Returns',
-  'Reports Dashboard',
+  'Auto Processor',
+  'Saved Labels',
+  'Link Channel SKUs',
 ];
 
 Widget phonePage(BuildContext context, String name) => switch (name) {

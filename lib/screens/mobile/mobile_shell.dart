@@ -11,6 +11,7 @@ import '../help.dart';
 import '../../update_check.dart';
 import '../../widgets.dart';
 import '../labels_screen.dart';
+import 'auto_labels.dart';
 import 'flipkart_hub.dart';
 import 'phone_tools.dart';
 import '../order_detail_page.dart';
@@ -213,6 +214,13 @@ class _MobileShellState extends State<MobileShell> {
                   label: Text('Scan and pack  ($pack)',
                       style: const TextStyle(fontSize: 17))),
             ),
+            if (canSee('Orders')) ...[
+              const SizedBox(height: 12),
+              AutoLabelsBanner(ids((o) =>
+                  s(o['status']) == 'Ready to ship' &&
+                  isAutoOrder(o) &&
+                  !isPrinted(o))),
+            ],
             const SizedBox(height: 12),
             const FlipkartHub(),
             const SizedBox(height: 12),
@@ -235,8 +243,6 @@ class _MobileShellState extends State<MobileShell> {
                 AppColors.blue, () => _startScan(ScanMode.handover), 2),
             _job('Receive returns', back, Icons.assignment_return_outlined,
                 AppColors.red, () => _startScan(ScanMode.receive), 3),
-            _job('Sort labels', null, Icons.print_outlined, AppColors.violet,
-                () => _go(_labels), 4),
           ]);
         },
       );
