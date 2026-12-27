@@ -91,3 +91,15 @@ test('script lines are printed by the main thread, as plain text', async (t) => 
   assert.strictEqual(summary.length, 1);
 });
 
+test('after the move, the script only sends what is in the outbox', async () => {
+  const sent = [];
+  const io = fake({ CLOUD: '1' }, (r) => (r.url.includes('/outbox?')
+    ? { body: { documents: [{ name: 'projects/p/databases/(default)/documents/_server/state/outbox/1',
+      fields: { to: { stringValue: 'a@b.c' }, subject: { stringValue: 'S' }, body: { stringValue: 'B' } } }] } }
+    : { body: {} }));
+  io.mail = async (m) => sent.push(m);
+  await run(io, 'flipkartSync', [], tool);
+  assert.deepStrictEqual(sent, [{ to: 'a@b.c', subject: 'S', body: 'B' }]);
+  assert.deepStrictEqual(io.calls.map((c) => c.method), ['GET', 'DELETE']);
+});
+

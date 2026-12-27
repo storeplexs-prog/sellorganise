@@ -27,7 +27,10 @@ const FK_RANK = { 'Pending': 1, 'Ready to ship': 2, 'Shipped': 3, 'Delivered': 4
 
 function flipkartSync() {
   // Moved to Cloud Functions: two syncs must never run side by side.
-  if (PropertiesService.getScriptProperties().getProperty('CLOUD') === '1') return;
+  if (PropertiesService.getScriptProperties().getProperty('CLOUD') === '1') {
+    sendOutbox_(); // the cloud sync cannot send email itself
+    return;
+  }
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return; // the last run is still going
   const started = Date.now();
@@ -729,6 +732,24 @@ function fkSave_(account, x, first, history) {
 }
 
 /* ---------- Moving to Cloud Functions ---------- */
+
+/** Sends the summary emails the cloud sync left, each one once. */
+function sendOutbox_() {
+  const res = fkDb_(FK_DOCS + '/_server/state/outbox?pageSize=10', 'get');
+  (res.documents || []).forEach(function (d) {
+    const f = d.fields || {};
+    const get = function (k) { return f[k] ? String(f[k].stringValue || '') : ''; };
+    const url = 'https://firestore.googleapis.com/v1/' + d.name;
+    try {
+      MailApp.sendEmail(get('to'), get('subject'), get('body'));
+    } catch (e) {
+      console.error('Summary email: ' + e.message);
+      // A wrong address is dropped; a full daily limit is tried again later.
+      if (MailApp.getRemainingDailyQuota() < 1) return;
+    }
+    fkDb_(url, 'delete');
+  });
+}
 
 /**
  * Run once from the Apps Script editor when moving to Cloud Functions: copies

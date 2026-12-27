@@ -91,9 +91,11 @@ const notHere = () => { throw new Error('Login emails are still sent by Apps Scr
 const say = (level) => (...parts) => ask('log', { level, text: parts.map(String).join(' ').slice(0, 2000) });
 const out = { log: say('log'), warn: say('warn'), error: say('error') };
 
-// The Auto Processor's summary email cannot be sent from here yet: note it and
-// carry on, so the schedule itself is not broken by it.
-const noMail = () => out.warn('Summary email not sent from the cloud sync.');
+// The Auto Processor's summary email cannot be sent from here: it is put in an
+// outbox in the database, and the Apps Script timer sends it (sendOutbox_).
+const queueMail = (to, subject, body) => ask('mail', {
+  to: String(to), subject: String(subject), body: String(body),
+});
 
 const context = vm.createContext({
   console: out, URL, URLSearchParams,
@@ -126,7 +128,7 @@ const context = vm.createContext({
     createTextOutput: (text) => ({ text, setMimeType() { return this; } }),
   },
   GmailApp: { getAliases: notHere, sendEmail: notHere },
-  MailApp: { sendEmail: noMail, getRemainingDailyQuota: notHere },
+  MailApp: { sendEmail: queueMail, getRemainingDailyQuota: notHere },
 });
 
 for (const file of files) {

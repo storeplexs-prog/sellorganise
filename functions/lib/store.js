@@ -64,6 +64,11 @@ function store(db, FieldValue) {
       });
     },
 
+    /** For Apps Script to send; the same private place as the rest. */
+    async mail(message) {
+      await db.collection(ROOT + '/outbox').add(message);
+    },
+
     /** Off until the keys have been moved over and Apps Script is stopped. */
     async on() {
       const d = (await db.doc(ROOT + '/private/switch').get()).data();

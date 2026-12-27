@@ -16,7 +16,7 @@ async function realFetch({ url, method, headers, body }) {
 
 /**
  * Calls one script function. `io` has load(), save(changed), token(),
- * lock(ms), unlock() and optionally fetch(request).
+ * lock(ms), unlock(), mail(message) and optionally fetch(request).
  */
 async function run(io, call, args = [], gas = path.join(__dirname, '..', 'gas')) {
   const state = await io.load();
@@ -36,6 +36,7 @@ async function run(io, call, args = [], gas = path.join(__dirname, '..', 'gas'))
     },
     unlock: async () => {},
     log: async ({ level, text }) => console[level](text),
+    mail: (m) => io.mail(m),
   };
   port1.on('message', async ({ op, data }) => {
     let reply;
