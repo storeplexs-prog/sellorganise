@@ -130,7 +130,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           .snapshots()
           .listen((q) {
         if (!mounted) return;
-        setState(() => _orders = [for (final d in q.docs) d.data()]);
+        setState(() => _orders = [
+              for (final d in q.docs)
+                if (!isGhost(d.data())) d.data()
+            ]);
         _askLive();
       }, onError: fail));
     } catch (e) {

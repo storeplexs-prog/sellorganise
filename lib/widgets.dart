@@ -46,7 +46,10 @@ class QueryList extends StatelessWidget {
         if (!snap.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
-        return builder(context, snap.data!.docs);
+        return builder(context, [
+          for (final d in snap.data!.docs)
+            if (d.reference.parent.id != 'orders' || !isGhost(d.data())) d
+        ]);
       },
     );
   }

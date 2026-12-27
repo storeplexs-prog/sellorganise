@@ -73,7 +73,7 @@ function fkAccount_(props, n, id, secret, account, started) {
   for (let i = 0; i < keys.length; i++) {
     if (Date.now() - started > 4.5 * 60000) { stopped = true; break; } // go on next run
     const x = items[keys[i]];
-    const key = 'fk2_' + x.id;
+    const key = 'fk3_' + x.id;
     const seen = x.status + (x.dispatchAfter || '');
     if (cache.get(key) === seen) continue;
     const r = fkSave_(account, x, first);
@@ -86,7 +86,7 @@ function fkAccount_(props, n, id, secret, account, started) {
   ['courier_return', 'customer_return'].forEach(function (source) {
     fkReturns_(token, source, from).forEach(function (ret) {
       if (Date.now() - started > 5 * 60000) return;
-      const key = 'fkr2_' + ret.id;
+      const key = 'fkr3_' + ret.id;
       if (cache.get(key) === ret.state) return;
       const found = fkFind_(ret.id, 'itemId') || fkFind_(ret.id);
       if (!found) return;
@@ -366,14 +366,20 @@ function fkDb_(url, method, body) {
   return JSON.parse(r.getContentText());
 }
 
+/** False for the half copies an earlier fault left: no account, SKU or saved date. */
+function fkReal_(doc) {
+  const f = doc && doc.fields;
+  return Boolean(f && (f.account || f.sku || f.createdAt));
+}
+
 /** The order with this id, however it was added (sync or file upload). */
 function fkFind_(orderId, field) {
   const res = fkDb_(FK_DOCS + ':runQuery', 'post', { structuredQuery: {
     from: [{ collectionId: 'orders' }],
     where: { fieldFilter: { field: { fieldPath: field || 'orderId' }, op: 'EQUAL', value: { stringValue: orderId } } },
-    limit: 1,
+    limit: 10,
   } });
-  const doc = res[0] && res[0].document;
+  const doc = res.map(function (r) { return r.document; }).filter(fkReal_)[0];
   if (!doc) return null;
   const status = doc.fields.status ? doc.fields.status.stringValue : 'Pending';
   return { name: doc.name, status: status };
@@ -421,7 +427,7 @@ function fkSave_(account, x, first) {
     from: [{ collectionId: 'orders' }],
     where: { fieldFilter: { field: { fieldPath: 'orderId' }, op: 'EQUAL', value: { stringValue: x.orderId } } },
     limit: 20,
-  } }).filter(function (r) { return r.document; }).map(function (r) {
+  } }).filter(function (r) { return fkReal_(r.document); }).map(function (r) {
     const f = r.document.fields || {};
     return { name: r.document.name, status: (f.status || {}).stringValue || 'Pending',
       sku: (f.sku || {}).stringValue || '', shipment: (f.shipmentId || {}).stringValue || '',
@@ -447,7 +453,9 @@ function fkSave_(account, x, first) {
   // Orders synced before were saved under the item ID: move them, never add twice.
   const before = x.id !== x.orderId && fkFind_(x.id);
   if (before) {
-    const changes = { orderId: x.orderId, itemId: x.id };
+    const changes = fkExtra_(x);
+    changes.orderId = x.orderId;
+    changes.itemId = x.id;
     if (FK_RANK[x.status] > FK_RANK[before.status]) changes.status = x.status;
     fkPatch_(before.name, changes);
     return 'updated';

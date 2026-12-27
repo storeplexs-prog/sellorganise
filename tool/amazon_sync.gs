@@ -113,7 +113,7 @@ function azFind_(orderId) {
     where: { fieldFilter: { field: { fieldPath: 'orderId' }, op: 'EQUAL', value: { stringValue: orderId } } },
     limit: 50,
   } });
-  return res.filter(function (x) { return x.document; }).map(function (x) {
+  return res.filter(function (x) { return fkReal_(x.document); }).map(function (x) {
     const f = x.document.fields;
     return { name: x.document.name,
       sku: f.sku ? String(f.sku.stringValue || '') : '',
@@ -164,7 +164,7 @@ function azAccount_(props, c, started) {
     for (let j = 0; j < orders.length; j++) {
       if (Date.now() - started > 4.5 * 60000) return; // go on next run
       azLines_(orders[j]).forEach(function (x) {
-        const key = 'az2_' + x.id + '|' + x.sku;
+        const key = 'az3_' + x.id + '|' + x.sku;
         const seen = x.status + JSON.stringify(x.extra);
         if (cache.get(key) === seen.slice(0, 1000)) return;
         const r = azSave_(c.account, x, first);

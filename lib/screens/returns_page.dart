@@ -372,7 +372,8 @@ class _ReturnsPageState extends State<ReturnsPage> {
       return const Center(child: CircularProgressIndicator());
     }
     final docs = {
-      for (final d in [..._arrived!, ..._coming!]) d.id: d
+      for (final d in [..._arrived!, ..._coming!])
+        if (!isGhost(d.data())) d.id: d
     }.values.toList();
     return DefaultTabController(
       length: returnTabs.length,

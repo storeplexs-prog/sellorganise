@@ -49,6 +49,13 @@ num n(dynamic v) {
   return num.tryParse('${v ?? ''}') ?? 0;
 }
 
+/// A half copy of an order left by an earlier sync fault: only marketplace
+/// details, with no account, SKU or saved date.
+bool isGhost(Map<String, dynamic> o) =>
+    !o.containsKey('account') &&
+    !o.containsKey('sku') &&
+    !o.containsKey('createdAt');
+
 /// Reads text from a Firestore value (or '').
 String s(dynamic v) => v == null ? '' : '$v';
 

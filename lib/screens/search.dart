@@ -17,7 +17,7 @@ Future<void> openGlobalSearch(
     for (final d in results[0].docs)
       ('Products', Icons.inventory_2_outlined,
           '${d.id}  ${s(d.data()['name'])}', 'Master SKU'),
-    for (final d in results[1].docs)
+    for (final d in results[1].docs.where((d) => !isGhost(d.data())))
       ('All Orders', Icons.local_shipping_outlined, s(d.data()['orderId']),
           'Order · ${s(d.data()['account'])} · ${s(d.data()['status'])}'),
   ];
