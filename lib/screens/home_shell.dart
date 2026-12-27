@@ -36,6 +36,7 @@ import 'settings_screen.dart';
 import 'listings_page.dart';
 import 'team_screen.dart';
 import '../team.dart' show canSee, seesOrders;
+import 'account_page.dart';
 
 /// The menu: groups and their pages.
 const appMenu = <(String, IconData, List<String>)>[
@@ -239,9 +240,13 @@ class _HomeShellState extends State<HomeShell> {
     final email = FirebaseAuth.instance.currentUser?.email;
     return PopupMenuButton<String>(
       tooltip: email ?? 'Account',
-      onSelected: (v) => _push(
-          v == 'team' ? const TeamScreen() : const SettingsScreen()),
+      onSelected: (v) => _push(switch (v) {
+        'team' => const TeamScreen(),
+        'account' => const AccountPage(),
+        _ => const SettingsScreen(),
+      }),
       itemBuilder: (_) => [
+        const PopupMenuItem(value: 'account', child: Text('My Account')),
         if (me?.isAdmin == true)
           const PopupMenuItem(value: 'team', child: Text('Team & logins')),
         const PopupMenuItem(value: 'settings', child: Text('Settings')),

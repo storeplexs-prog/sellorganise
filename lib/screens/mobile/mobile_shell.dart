@@ -19,6 +19,7 @@ import '../team_screen.dart';
 import 'actions.dart';
 import 'scan_tab.dart';
 import '../../listing_photo.dart';
+import '../account_page.dart';
 
 /// The phone app: the camera in the middle, and every tool one tap away.
 class MobileShell extends StatefulWidget {
@@ -333,6 +334,11 @@ class _MobileShellState extends State<MobileShell> {
                 title: const Text('Team & logins'),
                 onTap: () => _push(const TeamScreen()),
               ),
+            ListTile(
+              leading: const Icon(Icons.person_outline),
+              title: const Text('My Account'),
+              onTap: () => _push(const AccountPage()),
+            ),
             ListTile(
               leading: const Icon(Icons.settings_outlined),
               title: const Text('Settings'),

@@ -35,7 +35,11 @@ Future<bool> passwordExpired() async {
 }
 
 class NewPasswordScreen extends StatefulWidget {
-  const NewPasswordScreen({super.key, required this.onDone});
+  const NewPasswordScreen(
+      {super.key, required this.onDone, this.asked = false});
+
+  /// The person opened this to change it, rather than being made to.
+  final bool asked;
   final VoidCallback onDone;
 
   @override
@@ -79,6 +83,9 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
           email: u.email!, password: _old.text));
       await u.updatePassword(_new.text);
       await _ageRef(u.uid).set({'at': FieldValue.serverTimestamp()});
+      _old.clear();
+      _new.clear();
+      _again.clear();
       widget.onDone();
     } on FirebaseAuthException catch (e) {
       if (mounted) {
@@ -122,12 +129,16 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text('Choose a new password',
-                        style: TextStyle(
+                    Text(
+                        widget.asked
+                            ? 'Change password'
+                            : 'Choose a new password',
+                        style: const TextStyle(
                             fontSize: 22, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 6),
-                    const Text('Your password is more than a year old.',
-                        style: TextStyle(color: AppColors.muted)),
+                    if (!widget.asked)
+                      const Text('Your password is more than a year old.',
+                          style: TextStyle(color: AppColors.muted)),
                     _field(_old, 'Old password'),
                     _field(_new, 'New password (12+, capital, number, symbol)'),
                     _field(_again, 'New password again'),
@@ -140,9 +151,10 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                     FilledButton(
                         onPressed: _busy ? null : _save,
                         child: const Text('Save new password')),
-                    TextButton(
-                        onPressed: () => FirebaseAuth.instance.signOut(),
-                        child: const Text('Sign out')),
+                    if (!widget.asked)
+                      TextButton(
+                          onPressed: () => FirebaseAuth.instance.signOut(),
+                          child: const Text('Sign out')),
                   ],
                 ),
               ),

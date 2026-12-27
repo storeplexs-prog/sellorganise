@@ -10,7 +10,7 @@ import '../trash.dart';
 import 'trash_screen.dart';
 import 'api_screen.dart';
 import 'backup_page.dart';
-import 'business_page.dart';
+import 'account_page.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -91,11 +91,12 @@ class SettingsScreen extends StatelessWidget {
             Card(
               child: ListTile(
                 leading: const Icon(Icons.storefront_outlined),
-                title: const Text('Business details'),
-                subtitle: const Text('Name, GSTIN and address'),
+                title: const Text('My Account'),
+                subtitle:
+                    const Text('Profile, business details, password, plan'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const BusinessPage())),
+                    MaterialPageRoute(builder: (_) => const AccountPage())),
               ),
             ),
             if (me?.isAdmin == true)

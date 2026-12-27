@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import '../data.dart';
@@ -7,6 +9,7 @@ import '../widgets.dart';
 const _fields = [
   ('name', 'Business name'),
   ('legal', 'Legal name'),
+  ('authorizer', 'Authorizer name'),
   ('gstin', 'GSTIN'),
   ('address', 'Address'),
   ('city', 'City'),
@@ -27,14 +30,16 @@ String? gstinError(String v) {
 }
 
 /// Who the business is: name, GSTIN and address. Admins can change it.
-class BusinessPage extends StatefulWidget {
-  const BusinessPage({super.key});
+class BusinessForm extends StatefulWidget {
+  const BusinessForm({super.key});
 
   @override
-  State<BusinessPage> createState() => _BusinessPageState();
+  State<BusinessForm> createState() => _BusinessFormState();
 }
 
-class _BusinessPageState extends State<BusinessPage> {
+class _BusinessFormState extends State<BusinessForm> {
+  Blob? _sign;
+
   final _c = {for (final (k, _) in _fields) k: TextEditingController()};
   bool _loaded = false;
 
@@ -47,6 +52,8 @@ class _BusinessPageState extends State<BusinessPage> {
         for (final e in _c.entries) {
           e.value.text = '${d.data()?[e.key] ?? ''}';
         }
+        final sign = d.data()?['signature'];
+        if (sign is Blob) _sign = sign;
         _loaded = true;
       });
     }).catchError((Object e) {
@@ -62,6 +69,19 @@ class _BusinessPageState extends State<BusinessPage> {
     super.dispose();
   }
 
+  Future<void> _pickSign() async {
+    final f = await openFile(acceptedTypeGroups: const [
+      XTypeGroup(label: 'Image', extensions: ['png', 'jpg', 'jpeg'])
+    ]);
+    if (f == null) return;
+    final bytes = await f.readAsBytes();
+    if (!mounted) return;
+    if (bytes.length > 300 * 1024) {
+      return toast(context, 'Choose an image under 300 KB');
+    }
+    setState(() => _sign = Blob(bytes));
+  }
+
   Future<void> _save() async {
     final bad = gstinError(_c['gstin']!.text);
     if (bad != null) return toast(context, bad);
@@ -70,7 +90,8 @@ class _BusinessPageState extends State<BusinessPage> {
         for (final e in _c.entries)
           e.key: e.key == 'gstin'
               ? e.value.text.trim().toUpperCase()
-              : e.value.text.trim()
+              : e.value.text.trim(),
+        if (_sign != null) 'signature': _sign,
       });
       if (mounted) toast(context, 'Saved');
     } catch (e) {
@@ -81,23 +102,34 @@ class _BusinessPageState extends State<BusinessPage> {
   @override
   Widget build(BuildContext context) {
     final edit = me?.isAdmin == true;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Business details')),
-      body: !_loaded
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(padding: const EdgeInsets.all(16), children: [
-              for (final (k, label) in _fields)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: TextField(
-                      controller: _c[k],
-                      readOnly: !edit,
-                      maxLines: k == 'address' ? 3 : 1,
-                      decoration: InputDecoration(labelText: label)),
-                ),
-              if (edit)
-                FilledButton(onPressed: _save, child: const Text('Save')),
-            ]),
-    );
+    if (!_loaded) return const Center(child: CircularProgressIndicator());
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      for (final (k, label) in _fields)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: TextField(
+              controller: _c[k],
+              readOnly: !edit,
+              maxLines: k == 'address' ? 3 : 1,
+              decoration: InputDecoration(labelText: label)),
+        ),
+      const Text('Authorised signatory image'),
+      const SizedBox(height: 8),
+      if (_sign != null)
+        Align(
+            alignment: Alignment.centerLeft,
+            child: Image.memory(_sign!.bytes, height: 80)),
+      if (edit) ...[
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+              onPressed: _pickSign,
+              icon: const Icon(Icons.upload_file, size: 18),
+              label: const Text('Choose file')),
+        ),
+        const SizedBox(height: 12),
+        FilledButton(onPressed: _save, child: const Text('Save')),
+      ],
+    ]);
   }
 }
