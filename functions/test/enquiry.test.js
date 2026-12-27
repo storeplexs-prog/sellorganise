@@ -31,7 +31,7 @@ test('a good enquiry is saved and one email queued to us only', async () => {
 test('bad input is refused and a robot saves nothing', async () => {
   assert.strictEqual(typeof check({ name: 'a', phone: '12', email: 'a@b.co' }), 'string');
   const db = fakeDb();
-  assert.deepStrictEqual(await enquire(db, Object.assign({ website: 'spam' }, good), 0), { ok: true });
+  assert.deepStrictEqual(await enquire(db, Object.assign({ so_trap: 'spam' }, good), 0), { ok: true });
   assert.deepStrictEqual(db.added, {});
 });
 

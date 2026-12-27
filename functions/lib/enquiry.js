@@ -8,7 +8,8 @@ const FIELDS = { name: 80, company: 100, city: 60, product: 40, phone: 15, email
 /** The cleaned enquiry, or a text saying what is wrong. Null = a robot. */
 function check(body) {
   if (!body || typeof body !== 'object') return 'Please fill the form again.';
-  if (body.website) return null; // hidden box people never see
+  // Hidden box people never see. Its name means nothing to autofill.
+  if (body.so_trap) return null;
   const q = {};
   for (const [k, max] of Object.entries(FIELDS)) {
     let v = String(body[k] || '').trim().slice(0, max);
