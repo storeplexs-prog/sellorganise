@@ -20,7 +20,8 @@ const FK_PROJECT = 'sellorganise-6878f';
 const FK_DOCS = 'https://firestore.googleapis.com/v1/projects/' + FK_PROJECT +
   '/databases/(default)/documents';
 const FK_DAYS = 10;
-const FK_RETURN_DAYS = 75;
+const FK_RETURN_DAYS = 90;
+const FK_HISTORY_DAYS = 90; // older orders are brought in once, to search
 const FK_RANK = { 'Pending': 1, 'Ready to ship': 2, 'Shipped': 3, 'Delivered': 4,
   'Cancelled': 5, 'RTO': 5, 'Customer return': 5 };
 
@@ -47,6 +48,8 @@ function flipkartSync() {
       errors.push('Schedules: ' + e.message);
     }
     amazonSync(); // amazon_sync.gs, on the same timer
+    fkHistory_(props, started);
+    azHistory_(props, started); // amazon_sync.gs
     // Not thrown: the app shows it, and a timer would mail every failure.
     if (errors.length) console.error(errors.join(' | '));
   } finally {
@@ -437,6 +440,11 @@ function fkSyncReturns_(account, token, started) {
     } else if (found) {
       const changes = ret.fields;
       changes.retType = ret.type;
+      // An old order whose parcel is still coming: count it when it arrives.
+      if (!ret.arrived && found.history) {
+        changes.createdAt = new Date();
+        changes.history = false;
+      }
       // Stock comes back only when the parcel has reached you.
       if (ret.arrived && FK_RANK[found.status] < 5) {
         changes.status = ret.type === 'Courier Return' ? 'RTO' : 'Customer return';
@@ -523,7 +531,8 @@ function fkFind_(orderId, field) {
   if (!doc) return null;
   const status = doc.fields.status ? doc.fields.status.stringValue : 'Pending';
   const received = (doc.fields.received || {}).stringValue || '';
-  return { name: doc.name, status: status, received: received };
+  const history = (doc.fields.history || {}).booleanValue === true;
+  return { name: doc.name, status: status, received: received, history: history };
 }
 
 function fkValue_(v) {
@@ -562,7 +571,50 @@ function fkEnsureAccount_(name) {
   fkDb_(FK_DOCS + '/accounts', 'post', { fields: fkFields_({ name: name, order: 100 }) });
 }
 
-function fkSave_(account, x, first) {
+/**
+ * Brings the last 3 months of finished Flipkart orders in, ten days at a run,
+ * so old orders and returns can be searched. They never touch stock.
+ */
+function fkHistory_(props, started) {
+  fkConnections_(props).forEach(function (c) {
+    if (Date.now() - started > 3 * 60000) return; // next run
+    if (!chanOn_(c.account, 'active') || !chanOn_(c.account, 'orderSync')) return;
+    const key = 'FK_HIST' + c.n;
+    const done = Number(props.getProperty(key)) || FK_DAYS;
+    if (done >= FK_HISTORY_DAYS) return;
+    try {
+      const token = fkToken_(c.n, c.id, c.secret);
+      const next = Math.min(done + 10, FK_HISTORY_DAYS);
+      // One day of overlap, so nothing falls between two runs.
+      const range = { from: new Date(Date.now() - next * 864e5).toISOString(),
+        to: new Date(Date.now() - (done - 1) * 864e5).toISOString() };
+      const list = fkShipments_(token, { type: 'postDispatch', orderDate: range,
+        states: ['SHIPPED', 'PICKUP_COMPLETE', 'DELIVERED'] })
+        .concat(fkShipments_(token, { type: 'cancelled', cancellationDate: range, states: ['CANCELLED'] }));
+      const cache = CacheService.getScriptCache();
+      let added = 0;
+      for (let i = 0; i < list.length; i++) {
+        if (Date.now() - started > 4 * 60000) return; // the same days again next run
+        if (cache.get('fkh_' + list[i].id)) continue;
+        if (fkSave_(c.account, list[i], false, true) === 'added') added++;
+        cache.put('fkh_' + list[i].id, '1', 21600);
+      }
+      props.setProperty(key, String(next));
+      console.log(c.account + ' history: ' + next + ' days, ' + added + ' added');
+    } catch (e) {
+      console.error(c.account + ' history: ' + e.message);
+    }
+  });
+}
+
+/** When an old order was placed; the app counts stock only for newer ones. */
+function fkOld_(date) {
+  const d = new Date(date + 'T00:00:00+05:30');
+  return isNaN(d) ? new Date(0) : d;
+}
+
+/** [history]: only adds an order the app does not have; nothing is changed. */
+function fkSave_(account, x, first, history) {
   // The order ID and sku a report upload uses, so nothing is counted twice.
   const same = fkDb_(FK_DOCS + ':runQuery', 'post', { structuredQuery: {
     from: [{ collectionId: 'orders' }],
@@ -575,6 +627,7 @@ function fkSave_(account, x, first) {
       after: (f.dispatchAfter || {}).stringValue || '' };
   }).filter(function (o) { return !o.sku || o.sku.toLowerCase() === x.sku.toLowerCase(); });
   const old = same[0];
+  if (old && history) return 'same';
   if (old) {
     // Orders only move forward.
     if (FK_RANK[x.status] <= FK_RANK[old.status]) {
@@ -595,6 +648,7 @@ function fkSave_(account, x, first) {
   }
   // Orders synced before were saved under the item ID: move them, never add twice.
   const before = x.id !== x.orderId && fkFind_(x.id);
+  if (before && history) return 'same';
   if (before) {
     const changes = fkExtra_(x);
     changes.orderId = x.orderId;
@@ -611,6 +665,11 @@ function fkSave_(account, x, first) {
   // On the very first run, parcels that already left must not be taken from stock again.
   if (first && (x.status === 'Shipped' || x.status === 'Delivered')) doc.stockMove = 'out';
   if (x.status === 'Cancelled') doc.stockMove = 'skip';
+  if (history) {
+    doc.history = true;
+    doc.createdAt = fkOld_(x.date);
+    if (x.status !== 'Cancelled') doc.stockMove = 'out';
+  }
   const docId = encodeURIComponent(account + '|' + (x.orderId + '|' + x.sku).toLowerCase());
   fkDb_(FK_DOCS + '/orders?documentId=' + encodeURIComponent(docId), 'post', { fields: fkFields_(doc) });
   return 'added';

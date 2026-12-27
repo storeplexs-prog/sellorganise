@@ -19,7 +19,13 @@ Future<void> openGlobalSearch(
           '${d.id}  ${s(d.data()['name'])}', 'Master SKU'),
     for (final d in results[1].docs.where((d) => !isGhost(d.data())))
       ('All Orders', Icons.local_shipping_outlined, s(d.data()['orderId']),
-          'Order · ${s(d.data()['account'])} · ${s(d.data()['status'])}'),
+          [
+            'Order',
+            s(d.data()['account']),
+            s(d.data()['status']),
+            s(d.data()['tracking']),
+            s(d.data()['retTracking']),
+          ].where((x) => x.isNotEmpty).join(' · ')),
   ];
 
   await showDialog<void>(

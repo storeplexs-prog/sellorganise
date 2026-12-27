@@ -121,10 +121,11 @@ function azFind_(orderId) {
   });
 }
 
-function azSave_(account, x, first) {
+function azSave_(account, x, first, history) {
   const old = azFind_(x.id).filter(function (o) {
     return !o.sku || o.sku.toLowerCase() === x.sku.toLowerCase();
   })[0];
+  if (old && history) return 'same';
   if (old) {
     const changes = {};
     Object.keys(x.extra).forEach(function (k) {
@@ -146,6 +147,11 @@ function azSave_(account, x, first) {
   // First run: parcels that already left must not be taken from stock again.
   if (first && x.status === 'Shipped') doc.stockMove = 'out';
   if (x.status === 'Cancelled') doc.stockMove = 'skip';
+  if (history) {
+    doc.history = true;
+    doc.createdAt = fkOld_(x.date);
+    if (x.status !== 'Cancelled') doc.stockMove = 'out';
+  }
   // The same id a report upload uses, so nothing is counted twice.
   const docId = encodeURIComponent(account + '|' + (x.id + '|' + x.sku).toLowerCase());
   fkDb_(FK_DOCS + '/orders?documentId=' + encodeURIComponent(docId), 'post', { fields: fkFields_(doc) });
@@ -180,6 +186,42 @@ function azAccount_(props, c, started) {
   }
   if (first) props.setProperty(flag, new Date().toISOString());
   console.log(c.account + ': ' + added + ' new, ' + updated + ' updated');
+}
+
+/** The last 3 months of finished Amazon orders, once; a few pages at a run. */
+function azHistory_(props, started) {
+  apiAll_(props).forEach(function (c) {
+    if (c.portal !== 'Amazon' || Date.now() - started > 3 * 60000) return;
+    if (!chanOn_(c.account, 'active') || !chanOn_(c.account, 'orderSync')) return;
+    const key = 'AZ_HIST_' + c.key;
+    const saved = JSON.parse(props.getProperty(key) || '{}');
+    if (saved.done) return;
+    try {
+      const token = azToken_(c);
+      const from = saved.from || new Date(Date.now() - FK_HISTORY_DAYS * 864e5).toISOString();
+      const cache = CacheService.getScriptCache();
+      let page = saved.page || null, added = 0;
+      while (Date.now() - started < 4 * 60000) {
+        const res = azOrders_(token, from, page);
+        const orders = res.orders || [];
+        for (let j = 0; j < orders.length; j++) {
+          if (Date.now() - started > 4.5 * 60000) return; // this page again next run
+          azLines_(orders[j]).forEach(function (x) {
+            if (x.status === 'Pending' || cache.get('azh_' + x.id + x.sku)) return;
+            if (azSave_(c.account, x, false, true) === 'added') added++;
+            cache.put('azh_' + x.id + x.sku, '1', 21600);
+          });
+        }
+        page = (res.pagination || {}).nextToken || null;
+        props.setProperty(key, JSON.stringify(page ? { from: from, page: page } : { done: true }));
+        if (!page) break;
+      }
+      console.log(c.account + ' history: ' + added + ' added');
+    } catch (e) {
+      console.error(c.account + ' history: ' + e.message);
+      props.deleteProperty(key); // a page mark that expired: from the start
+    }
+  });
 }
 
 // ---------- Stock: app -> Amazon ----------
