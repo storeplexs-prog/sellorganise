@@ -10,9 +10,14 @@ Future<void> showReturnOtc(BuildContext context, {required bool end}) =>
     showDialog<void>(
         context: context, builder: (_) => _OtcDialog(end: end));
 
+/// The code to give the courier who picks up new orders.
+Future<void> showPickupOtc(BuildContext context) => showDialog<void>(
+    context: context,
+    builder: (_) => const _OtcDialog(end: false, pickup: true));
+
 class _OtcDialog extends StatefulWidget {
-  const _OtcDialog({required this.end});
-  final bool end;
+  const _OtcDialog({required this.end, this.pickup = false});
+  final bool end, pickup;
 
   @override
   State<_OtcDialog> createState() => _OtcDialogState();
@@ -48,14 +53,17 @@ class _OtcDialogState extends State<_OtcDialog> {
       if (accounts.isEmpty) _notes.add('Add your Flipkart API in Channels.');
       for (final a in accounts) {
         final r = await mailService({
-          'action': widget.end ? 'api_fk_otc_tasks' : 'api_fk_otc_start',
+          'action': widget.pickup
+              ? 'api_fk_otc_pickup'
+              : widget.end
+                  ? 'api_fk_otc_tasks'
+                  : 'api_fk_otc_start',
           'account': a,
         });
         if (r['ok'] != true) {
           _notes.add('$a: ${r['error']}');
         } else if ((r['list'] as List).isEmpty) {
-          _notes.add('$a: no delivery executive is waiting on the '
-              '${widget.end ? 'return handover' : 'Start OTC'} page now.');
+          _notes.add('$a: no delivery boy waiting');
         } else {
           _rows[a] = (r['list'] as List).cast<Map>();
         }
@@ -114,7 +122,11 @@ class _OtcDialogState extends State<_OtcDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: Text(widget.end ? 'Returns OTP' : 'Start OTC'),
+        title: Text(widget.pickup
+            ? 'Pickup OTP'
+            : widget.end
+                ? 'Returns OTP'
+                : 'Start OTC'),
         content: SizedBox(
           width: 440,
           child: SingleChildScrollView(
@@ -124,19 +136,26 @@ class _OtcDialogState extends State<_OtcDialog> {
                 for (final fe in e.value)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text('${fe['name']} · ${fe['partner']}'),
+                    title: Text(widget.pickup
+                        ? '${fe['name']}'
+                        : '${fe['name']} · ${fe['partner']}'),
                     subtitle: Text(widget.end
                         ? '${e.key} · ${fe['status']}'
                             '${_codes['${fe['feId']}'] == null ? '' : '\n${_codes['${fe['feId']}']}'}'
-                        : '${e.key}${_until(fe['expiry'])}'),
+                        : widget.pickup
+                            ? '${e.key} · ${fe['count']} parcels'
+                            : '${e.key}${_until(fe['expiry'])}'),
                     trailing: widget.end
                         ? OutlinedButton(
                             onPressed:
                                 _busy ? null : () => _end(e.key, fe),
                             child: const Text('End OTP'))
-                        : SelectableText('${fe['otc']}',
-                            style: const TextStyle(
-                                fontSize: 26,
+                        : SelectableText(
+                            '${fe['otc']}'.isEmpty
+                                ? 'No OTP yet'
+                                : '${fe['otc']}',
+                            style: TextStyle(
+                                fontSize: '${fe['otc']}'.isEmpty ? 14 : 26,
                                 fontWeight: FontWeight.w800,
                                 color: AppColors.primary)),
                   ),

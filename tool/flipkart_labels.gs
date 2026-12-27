@@ -13,6 +13,7 @@ function fkAction_(props, req) {
     let ids = (req.shipmentIds || []).map(String).filter(String).slice(0, 100);
     if (req.action === 'api_fk_ready') return fkReady_(token, c.account);
     if (req.action === 'api_fk_otc_start') return fkOtcStart_(token);
+    if (req.action === 'api_fk_otc_pickup') return fkOtcPickup_(token);
     if (req.action === 'api_fk_otc_tasks') return fkOtcTasks_(token);
     if (req.action === 'api_fk_otc_end') return fkOtcEnd_(token, String(req.feId || ''), String(req.taskId || ''));
     let orders = [];
@@ -95,6 +96,42 @@ function fkOtcStart_(token) {
   });
   if (!list.length && errors.length) return { ok: false, error: errors[0] };
   return { ok: true, list: list };
+}
+
+/** The code for the courier who comes to pick up new orders. */
+function fkOtcPickup_(token) {
+  const places = {};
+  fkOpen_(token, ['APPROVED', 'PACKED', 'READY_TO_DISPATCH']).forEach(function (sh) {
+    if (sh.locationId) places[sh.locationId] = true;
+  });
+  try {
+    fkLocations_(token).forEach(function (id) { places[id] = true; });
+  } catch (e) {
+    console.error('Pickup locations: ' + e.message);
+  }
+  const list = [], errors = [];
+  Object.keys(places).slice(0, 5).forEach(function (loc) {
+    try {
+      fkVendors_(fkCall_(token, FK_HOST + '/sellers/v3/shipments/handover/counts?locationId=' +
+        encodeURIComponent(loc)), list);
+    } catch (e) {
+      if (!/OTC_UNAVAILABLE|OTC_NOT_GENERATED/.test(e.message)) errors.push(e.message);
+    }
+  });
+  if (!list.length && errors.length) return { ok: false, error: errors[0] };
+  return { ok: true, list: list };
+}
+
+/** Flipkart's courier entries, wherever they sit in the answer. */
+function fkVendors_(x, list) {
+  if (!x || typeof x !== 'object') return;
+  if (x.vendorGroupCode) {
+    const code = String((x.otc && x.otc.code) || '');
+    const count = Number(x.count) || 0;
+    if (code || count) list.push({ name: String(x.vendorGroupCode), otc: code, count: count });
+    return;
+  }
+  Object.keys(x).forEach(function (k) { fkVendors_(x[k], list); });
 }
 
 /** Delivery executives who are at your place now. */

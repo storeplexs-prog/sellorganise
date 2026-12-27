@@ -457,6 +457,9 @@ class _ReturnsPageState extends State<ReturnsPage> {
                         icon: const Icon(Icons.qr_code_scanner, size: 18),
                         label: const Text('Scan & receive')),
                     OutlinedButton(
+                        onPressed: () => showPickupOtc(context),
+                        child: const Text('Pickup OTP')),
+                    OutlinedButton(
                         onPressed: () => showReturnOtc(context, end: false),
                         child: const Text('Generate start OTC')),
                     OutlinedButton(

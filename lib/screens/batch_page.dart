@@ -8,6 +8,7 @@ import '../widgets.dart';
 import 'dispatch_page.dart' show quickDispatch;
 import 'order_table.dart';
 import 'pick_settings.dart';
+import 'return_otc.dart';
 import 'so_table.dart';
 
 /// Orders grouped into picklists, or into manifests (one per day and account).
@@ -433,6 +434,10 @@ class _BatchPageState extends State<BatchPage> {
                             ? null
                             : () => editPickSettings(context),
                         actions: [
+                          if (manifests)
+                            OutlinedButton(
+                                onPressed: () => showPickupOtc(context),
+                                child: const Text('Pickup OTP')),
                           if (manifests)
                             OutlinedButton(
                                 onPressed: () => quickDispatch(context, [
