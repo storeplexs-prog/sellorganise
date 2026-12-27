@@ -623,7 +623,8 @@ function fkSchedules_(props) {
       props.getProperty('SRV_' + x.time + (x.accounts || []).join()) !== day;
   });
 
-  fkConnections_(props).forEach(function (c) {
+  const errors = [];
+  const run = function (c) {
     if (!chanOn_(c.account, 'active')) return;
     const mine = due.filter(function (x) {
       return !(x.accounts || []).length || x.accounts.indexOf(c.account) >= 0;
@@ -677,7 +678,16 @@ function fkSchedules_(props) {
         notes.join('\n') || 'No new order to process.');
     }
     if (notes.length) console.log(c.account + ': ' + notes.join(' | '));
+  };
+  // One account's trouble must not hold back the others.
+  fkConnections_(props).forEach(function (c) {
+    try {
+      run(c);
+    } catch (e) {
+      errors.push(c.account + ': ' + e.message);
+    }
   });
+  if (errors.length) throw new Error(errors.join(' | ')); // tried again next run
 
   due.forEach(function (x) { props.setProperty('SRV_' + x.time + (x.accounts || []).join(), day); });
 }
