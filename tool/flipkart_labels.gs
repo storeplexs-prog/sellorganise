@@ -16,6 +16,9 @@ function fkAction_(props, req) {
     if (req.action === 'api_fk_otc_pickup') return fkOtcPickup_(token);
     if (req.action === 'api_fk_otc_tasks') return fkOtcTasks_(token);
     if (req.action === 'api_fk_listings') return fkListings_(token);
+    if (req.action === 'api_fk_catalog') return fkCatalog_(token, (req.skus || []).map(String));
+    if (req.action === 'api_fk_report') return fkReportStart_(token, String(req.from || ''), String(req.to || ''));
+    if (req.action === 'api_fk_report_status') return fkReportStatus_(token, String(req.reportId || ''));
     if (req.action === 'api_fk_price') return fkPrice_(token, String(req.sku || '').trim(), req.mrp, req.price);
     if (req.action === 'api_fk_manifest') return fkManifest_(token, req);
     if (req.action === 'api_fk_cancel') return fkCancel_(token, (req.orderIds || []).map(String), String(req.reason || ''));
@@ -181,6 +184,55 @@ function fkListings_(token) {
   });
   if (!list.length && errors.length) return { ok: false, error: errors[0] };
   return { ok: true, list: list };
+}
+
+/** Price and stock of every listing; [known] are SKUs the app already has. */
+function fkCatalog_(token, known) {
+  const found = fkListings_(token);
+  const skus = [], seen = {};
+  (found.list || []).map(function (x) { return x.sku; }).concat(known).forEach(function (sku) {
+    const k = sku.trim();
+    if (k && !seen[k.toLowerCase()]) { seen[k.toLowerCase()] = true; skus.push(k); }
+  });
+  const list = [], errors = found.ok ? [] : [found.error];
+  const started = Date.now();
+  for (let i = 0; i < skus.length && Date.now() - started < 90000; i += 10) {
+    const part = skus.slice(i, i + 10);
+    try {
+      const got = fkCall_(token, FK_HOST + '/sellers/listings/v3/' +
+        part.map(encodeURIComponent).join(',')).available || {};
+      part.forEach(function (sku) {
+        const x = got[sku];
+        if (!x) return;
+        const price = x.price || {};
+        list.push({ sku: sku, title: String(x.product_name || x.product_id || ''),
+          mrp: Number(price.mrp) || 0, price: Number(price.selling_price || price.sellingPrice) || 0,
+          stock: (x.locations || []).reduce(function (a, l) { return a + (Number(l.inventory) || 0); }, 0),
+          status: String(x.listing_status || '') });
+      });
+    } catch (e) {
+      errors.push(e.message);
+    }
+  }
+  if (!list.length && errors.length) return { ok: false, error: errors[0] };
+  return { ok: true, list: list };
+}
+
+/* ---------- Settlement report ---------- */
+
+/** Asks Flipkart to make the settled payments report for these dates. */
+function fkReportStart_(token, from, to) {
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  if (!day.test(from) || !day.test(to)) return { ok: false, error: 'Choose the dates.' };
+  const res = fkCall_(token, FK_HOST + '/sellers/reports/settled_transaction_ledger',
+    { correlation_id: Utilities.getUuid(), parameters: { from_date: from, to_date: to } });
+  if (!res.report_id) return { ok: false, error: 'Flipkart did not start the report.' };
+  return { ok: true, reportId: String(res.report_id) };
+}
+
+function fkReportStatus_(token, id) {
+  const res = fkCall_(token, FK_HOST + '/sellers/reports/' + encodeURIComponent(id) + '/detail');
+  return { ok: true, status: String(res.status || ''), url: String(res.location || '') };
 }
 
 /** Shows the price of one SKU; with mrp and price it changes it. */

@@ -47,19 +47,21 @@ Future<void> cancelOnFlipkart(
 }
 
 /// Shows one SKU's price on Flipkart and changes it.
-Future<void> showPriceDialog(BuildContext context, String account) =>
-    showDialog<void>(context: context, builder: (_) => _Price(account));
+Future<void> showPriceDialog(
+        BuildContext context, String account, String sku) =>
+    showDialog<void>(
+        context: context, builder: (_) => _Price(account, sku));
 
 class _Price extends StatefulWidget {
-  const _Price(this.account);
-  final String account;
+  const _Price(this.account, this.sku);
+  final String account, sku;
 
   @override
   State<_Price> createState() => _PriceState();
 }
 
 class _PriceState extends State<_Price> {
-  final _sku = TextEditingController();
+  late final _sku = TextEditingController(text: widget.sku);
   final _mrp = TextEditingController();
   final _price = TextEditingController();
 
@@ -67,6 +69,12 @@ class _PriceState extends State<_Price> {
   Map? _now;
   bool _busy = false;
   String _note = '';
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.sku.isNotEmpty) _ask(const {});
+  }
 
   Future<void> _ask(Map<String, Object?> more) async {
     setState(() {
