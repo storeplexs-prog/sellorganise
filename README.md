@@ -131,7 +131,7 @@ Passwords are never stored by the app; you log in inside the panel page yourself
 ## 5. Login, email codes and emails
 
 - Firebase Authentication, **email + password**. No public sign-up: admins add people in Team.
-- After the password, every login needs a **6-digit email code** (valid 12 hours).
+- After the password, every login needs a **6-digit email code** (valid 7 days). A login ends after 7 days; a 4-digit PIN (or fingerprint on Android) locks the app in between.
 - Emails (login code, welcome with set-password + app download links, password reset) are sent by a
   **Google Apps Script web app** running as sellorganise@gmail.com, sending **from
   support@sellorganise.online** (Gmail "Send mail as" alias via smtp.hostinger.com).

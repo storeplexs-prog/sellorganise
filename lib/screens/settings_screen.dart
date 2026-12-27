@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../app_lock.dart';
 import '../data.dart';
 import '../team.dart';
 import '../ui.dart';
@@ -97,6 +98,15 @@ class SettingsScreen extends StatelessWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.push(context,
                     MaterialPageRoute(builder: (_) => const AccountPage())),
+              ),
+            ),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.pin_outlined),
+                title: const Text('App lock'),
+                subtitle: const Text('Change the PIN or fingerprint unlock'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: AppLock.changePin,
               ),
             ),
             if (me?.isAdmin == true)

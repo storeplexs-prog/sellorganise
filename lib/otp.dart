@@ -46,7 +46,7 @@ Future<Map<String, dynamic>> mailService(Map<String, dynamic> body,
   }
 }
 
-/// True if this login already passed the email code in the last 12 hours.
+/// True if this login already passed the email code in the last 7 days.
 Future<bool> otpStillValid() async {
   final uid = FirebaseAuth.instance.currentUser?.uid;
   if (uid == null) return false;

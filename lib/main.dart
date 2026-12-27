@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import 'app_lock.dart';
 import 'firebase_options.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
@@ -26,6 +27,8 @@ class SellOrganiseApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'SellOrganise',
+      navigatorKey: appNavigator,
+      builder: (context, child) => AppLock(child: child!),
       debugShowCheckedModeBanner: false,
       theme: appTheme(),
       // On the PC, lists can also be dragged with the mouse or touchpad.
@@ -65,7 +68,8 @@ class _FreshTokenState extends State<_FreshToken> {
   bool _oldPassword = false;
 
   Future<void> _refresh() async {
-    // Every login needs the emailed code (valid 12 hours).
+    if (await endOldLogin()) return;
+    // Every login needs the emailed code (valid 7 days, like the login).
     _needCode = !await otpStillValid();
     if (_needCode) return;
     try {
@@ -100,10 +104,13 @@ class _FreshTokenState extends State<_FreshToken> {
               onDone: () => setState(() => _ready = _refresh()));
         }
         // Phones (the Android app, or a phone's browser) get the phone app.
-        return defaultTargetPlatform == TargetPlatform.android ||
-                defaultTargetPlatform == TargetPlatform.iOS
-            ? const MobileShell()
-            : const HomeShell();
+        return Opened(
+          uid: FirebaseAuth.instance.currentUser?.uid ?? '',
+          child: defaultTargetPlatform == TargetPlatform.android ||
+                  defaultTargetPlatform == TargetPlatform.iOS
+              ? const MobileShell()
+              : const HomeShell(),
+        );
       },
     );
   }

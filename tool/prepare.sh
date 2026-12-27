@@ -3,7 +3,7 @@
 set -e
 flutter create --platforms=android,windows,web --org com.sellorganise --project-name sellorganise .
 rm -f test/widget_test.dart
-flutter pub add firebase_core cloud_firestore firebase_auth intl flutter_inappwebview http url_launcher open_filex path_provider file_selector archive cryptography xml barcode mobile_scanner dev:flutter_lints
+flutter pub add firebase_core cloud_firestore firebase_auth intl flutter_inappwebview http url_launcher open_filex path_provider file_selector archive cryptography xml barcode mobile_scanner dev:flutter_lints local_auth shared_preferences
 # For the tests in test/ (not part of the built app).
 flutter pub add 'dev:flutter_test:{"sdk":"flutter"}' dev:fake_cloud_firestore
 flutter pub get
@@ -45,6 +45,25 @@ if ! grep -q 'android.permission.CAMERA' "$m"; then
   sed -i.bak 's#<application#<uses-permission android:name="android.permission.CAMERA"/>\n    <uses-feature android:name="android.hardware.camera" android:required="false"/>\n    <application#' "$m"
   rm -f "$m.bak"
 fi
+
+# Fingerprint unlock: Android needs its permission, a "fragment" activity and
+# an AppCompat theme (older phones crash without it).
+if ! grep -q 'USE_BIOMETRIC' "$m"; then
+  sed -i.bak 's#<application#<uses-permission android:name="android.permission.USE_BIOMETRIC"/>\n    <application#' "$m"
+  rm -f "$m.bak"
+fi
+find android/app/src/main -name MainActivity.kt | while read -r k; do
+  sed -i.bak 's/FlutterActivity/FlutterFragmentActivity/g' "$k" && rm -f "$k.bak"
+done
+for st in android/app/src/main/res/values*/styles.xml; do
+  sed -i.bak 's#@android:style/Theme.Light.NoTitleBar#Theme.AppCompat.Light.NoActionBar#g; s#@android:style/Theme.Black.NoTitleBar#Theme.AppCompat.NoActionBar#g' "$st"
+  rm -f "$st.bak"
+done
+for f in android/app/build.gradle.kts android/app/build.gradle; do
+  if [ -f "$f" ] && ! grep -q 'androidx.appcompat' "$f"; then
+    printf '\ndependencies {\n    implementation("androidx.appcompat:appcompat:1.7.0")\n}\n' >> "$f"
+  fi
+done
 
 # Window title on PC
 w=windows/runner/main.cpp

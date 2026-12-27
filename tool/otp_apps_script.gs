@@ -5,12 +5,12 @@
  * go out from this account.
  * - action "send":   emails a 6-digit code to the signed-in user.
  * - action "verify": checks the code, marks the email verified in Firebase,
- *                    and opens access for 12 hours (otp/{uid}.until).
+ *                    and opens access for 7 days (otp/{uid}.until).
  * The app sends the user's Firebase ID token, so only real signed-in users
  * can ask for a code, and only for their own email.
  */
 const PROJECT = 'sellorganise-6878f';
-const HOURS_OPEN = 12;
+const HOURS_OPEN = 168; // 7 days, as long as a login lasts
 
 function doPost(e) {
   try {
