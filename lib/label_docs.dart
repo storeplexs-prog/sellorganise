@@ -204,34 +204,49 @@ Future<OrderDocs> collectDocs(
     records.addAll([for (final d in got.docs) d.data()]);
   }
   final found = matchLabels(one.keys, records);
+  bool has(String id) {
+    final l = found[id];
+    return [
+      if (kind != DocKind.invoice) l?['data'],
+      if (kind != DocKind.label) l?['invoice'],
+    ].whereType<Blob>().isNotEmpty;
+  }
+
+  // A Flipkart parcel still waiting for pickup gets its label made again, so
+  // the print time and the line under it are as of now. The saved one is used
+  // only when Flipkart gives none.
+  final ask = [
+    for (final id in one.keys)
+      if (!has(id) ||
+          (s(one[id]!['status']) == 'Ready to ship' &&
+              s(one[id]!['account']).startsWith('Flipkart')))
+        one[id]!
+  ];
+  final (more, got, why) = await _flipkart(ask);
   final pdfs = <Uint8List>[];
   final missing = <String>[];
   final used = <Map<String, dynamic>>{};
   for (final id in one.keys) {
+    if (got.contains(id)) continue;
     final l = found[id];
-    final parts = [
-      if (kind != DocKind.invoice) l?['data'],
-      if (kind != DocKind.label) l?['invoice'],
-    ].whereType<Blob>().toList();
-    if (parts.isEmpty) {
+    if (!has(id)) {
       missing.add(id);
     } else if (used.add(l!)) {
-      pdfs.addAll([for (final p in parts) unpackLabel(p.bytes)]);
+      pdfs.addAll([
+        for (final p in [
+          if (kind != DocKind.invoice) l['data'],
+          if (kind != DocKind.label) l['invoice'],
+        ].whereType<Blob>())
+          unpackLabel(p.bytes)
+      ]);
     }
   }
-  var why = <String, String>{};
   var raw = false;
-  if (missing.isNotEmpty) {
-    final (more, got, errors) =
-        await _flipkart([for (final id in missing) one[id]!]);
-    if (more.isNotEmpty) {
-      final (label, invoice, ok) = await croppedLabels(more);
-      raw = !ok;
-      if (kind != DocKind.invoice || !ok) pdfs.add(label);
-      if (kind != DocKind.label && invoice != null) pdfs.add(invoice);
-    }
-    missing.removeWhere(got.contains);
-    why = errors;
+  if (more.isNotEmpty) {
+    final (label, invoice, ok) = await croppedLabels(more);
+    raw = !ok;
+    if (kind != DocKind.invoice || !ok) pdfs.add(label);
+    if (kind != DocKind.label && invoice != null) pdfs.add(invoice);
   }
   return OrderDocs(
       pdfs.isEmpty ? null : await mergePdfs(pdfs),
