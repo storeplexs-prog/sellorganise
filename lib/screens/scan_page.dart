@@ -92,7 +92,8 @@ class _ScanPageState extends State<ScanPage> {
   Future<void> _scan(String raw) async {
     final code = raw.trim();
     _code.clear();
-    _focus.requestFocus();
+    // On the phone the camera scans; the keyboard stays away.
+    if (!hasCamera) _focus.requestFocus();
     if (code.isEmpty) return;
     if (_order.isNotEmpty) {
       final key = normKey(code);
@@ -182,20 +183,13 @@ class _ScanPageState extends State<ScanPage> {
           ),
           const SizedBox(height: 12),
         ],
+        inlineCamera(_scan),
         TextField(
           controller: _code,
           focusNode: _focus,
-          autofocus: true,
+          autofocus: !hasCamera,
           onSubmitted: _scan,
           decoration: InputDecoration(
-              suffixIcon: cameraButton(context, _scan, status: () {
-                final last = _log.isEmpty ? '' : _log.first.$2;
-                if (_order.isEmpty) return last;
-                final need = _order.fold<int>(0, (a, d) => a + _need(d));
-                final got =
-                    _scanned.values.fold<int>(0, (a, v) => a + v);
-                return 'Now scan the items: $got of $need';
-              }),
               prefixIcon: const Icon(Icons.qr_code_scanner),
               hintText: _order.isEmpty
                   ? 'Scan or type the tracking ID or order ID, then press Enter'

@@ -118,7 +118,7 @@ class _DispatchPageState extends State<DispatchPage> {
   Future<void> _scan(List<Doc> docs, String raw) async {
     final code = raw.trim();
     _code.clear();
-    _focus.requestFocus();
+    if (!hasCamera) _focus.requestFocus();
     if (code.isEmpty) return;
     final hit = [
       for (final d in docs)
@@ -384,17 +384,16 @@ class _DispatchPageState extends State<DispatchPage> {
                             runSpacing: 8,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
+                              inlineCamera((v) => _scan(all, v)),
                               SizedBox(
                                 width: 300,
                                 child: TextField(
                                   controller: _code,
                                   focusNode: _focus,
-                                  autofocus: true,
+                                  autofocus: !hasCamera,
                                   onSubmitted: (v) => _scan(all, v),
                                   decoration: InputDecoration(
                                       isDense: true,
-                                      suffixIcon: cameraButton(
-                                          context, (v) => _scan(all, v)),
                                       prefixIcon:
                                           const Icon(Icons.qr_code_scanner),
                                       hintText: 'Scan tracking ID'),

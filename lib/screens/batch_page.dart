@@ -229,19 +229,18 @@ class _BatchPageState extends State<BatchPage> {
             content: SizedBox(
               width: 460,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
+                inlineCamera(scan),
                 TextField(
                     controller: code,
                     focusNode: focus,
-                    autofocus: true,
+                    autofocus: !hasCamera,
                     onSubmitted: scan,
                     decoration: InputDecoration(
-                        suffixIcon: cameraButton(context, scan,
-                            status: () => log.isEmpty ? '' : log.first),
                         prefixIcon: const Icon(Icons.qr_code_scanner),
                         hintText: 'Scan tracking ID or order ID')),
                 const SizedBox(height: 8),
                 SizedBox(
-                  height: 220,
+                  height: hasCamera ? 90 : 220,
                   child: ListView(children: [
                     for (final line in log)
                       Text(line, style: const TextStyle(fontSize: 12.5))

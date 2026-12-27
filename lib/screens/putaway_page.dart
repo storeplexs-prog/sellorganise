@@ -522,7 +522,7 @@ class _PutawayScanState extends State<PutawayScan> {
   Future<void> _scan(String type) async {
     final code = _code.text.trim();
     _code.clear();
-    _focus.requestFocus();
+    if (!hasCamera) _focus.requestFocus();
     if (code.isEmpty || _busy) return;
     setState(() => _busy = true);
     try {
@@ -535,7 +535,7 @@ class _PutawayScanState extends State<PutawayScan> {
       if (mounted) toast(context, 'Could not add: $e');
     }
     if (mounted) setState(() => _busy = false);
-    _focus.requestFocus();
+    if (!hasCamera) _focus.requestFocus();
   }
 
   /// Sets [key] on the ticked lines, or on all when none is ticked.
@@ -628,20 +628,19 @@ class _PutawayScanState extends State<PutawayScan> {
                     runSpacing: 10,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
+                      if (open)
+                        inlineCamera((v) {
+                          _code.text = v;
+                          return _scan(type);
+                        }),
                       SizedBox(
                         width: 320,
                         child: TextField(
                           controller: _code,
                           focusNode: _focus,
-                          autofocus: true,
+                          autofocus: !hasCamera,
                           enabled: open,
                           decoration: InputDecoration(
-                              suffixIcon: !open
-                                  ? null
-                                  : cameraButton(context, (v) {
-                                      _code.text = v;
-                                      return _scan(type);
-                                    }),
                               prefixIcon: const Icon(Icons.qr_code_scanner),
                               hintText: 'Tracking ID / Order ID'),
                           onSubmitted: (_) => _scan(type),

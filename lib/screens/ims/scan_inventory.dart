@@ -55,7 +55,7 @@ class _ScanInventoryState extends State<ScanInventory> {
       }
     });
     _code.clear();
-    _focus.requestFocus();
+    if (!hasCamera) _focus.requestFocus();
   }
 
   Future<void> _save() async {
@@ -90,20 +90,17 @@ class _ScanInventoryState extends State<ScanInventory> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               TextField(
                   controller: _shelf,
-                  autofocus: true,
+                  autofocus: !hasCamera,
                   onSubmitted: (_) => _focus.requestFocus(),
                   decoration: const InputDecoration(
                       labelText: 'Shelf (empty = each SKU\'s own shelf)')),
               const SizedBox(height: 10),
+              inlineCamera(_scan),
               TextField(
                   controller: _code,
                   focusNode: _focus,
                   onSubmitted: _scan,
                   decoration: InputDecoration(
-                      suffixIcon: cameraButton(context, _scan,
-                          status: () => _note.isEmpty
-                              ? '${_counts.length} SKUs scanned'
-                              : _note),
                       labelText: 'Scan product barcode, then Enter')),
               if (_note.isNotEmpty)
                 Padding(

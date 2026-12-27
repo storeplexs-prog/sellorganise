@@ -178,12 +178,13 @@ class _ReturnsPageState extends State<ReturnsPage> {
         title: const Text('Scan & receive'),
         content: SizedBox(
           width: 420,
-          child: TextField(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            inlineCamera((v) => _receive(docs, v)),
+            TextField(
             controller: code,
             focusNode: focus,
-            autofocus: true,
+            autofocus: !hasCamera,
             decoration: InputDecoration(
-                suffixIcon: cameraButton(context, (v) => _receive(docs, v)),
                 prefixIcon: const Icon(Icons.qr_code_scanner),
                 hintText: 'Scan order ID or tracking ID'),
             onSubmitted: (v) async {
@@ -192,6 +193,7 @@ class _ReturnsPageState extends State<ReturnsPage> {
               await _receive(docs, v);
             },
           ),
+          ]),
         ),
         actions: [
           FilledButton(

@@ -31,6 +31,80 @@ Widget? cameraButton(
   );
 }
 
+/// The camera that is already on when a scan page opens. Empty on PC and web.
+Widget inlineCamera(FutureOr<void> Function(String code) onCode) => !hasCamera
+    ? const SizedBox.shrink()
+    : Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: SizedBox(
+          height: 210,
+          width: double.infinity,
+          child: ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: _ScanCamera(onCode: onCode)),
+        ),
+      );
+
+/// The live camera with its torch button.
+class _ScanCamera extends StatefulWidget {
+  const _ScanCamera({required this.onCode});
+  final FutureOr<void> Function(String code) onCode;
+
+  @override
+  State<_ScanCamera> createState() => _ScanCameraState();
+}
+
+class _ScanCameraState extends State<_ScanCamera> {
+  final _camera = MobileScannerController();
+  String _last = '';
+  DateTime _seen = DateTime(2000);
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _camera.dispose();
+    super.dispose();
+  }
+
+  Future<void> _found(String raw) async {
+    final code = raw.trim();
+    if (code.isEmpty || _busy) return;
+    // The same barcode counts again only after it has left the camera, so
+    // one unit held in front is not counted twice.
+    final now = DateTime.now();
+    final still =
+        code == _last && now.difference(_seen).inMilliseconds < 1500;
+    _last = code;
+    _seen = now;
+    if (still) return;
+    HapticFeedback.mediumImpact();
+    _busy = true;
+    try {
+      await widget.onCode(code);
+    } finally {
+      _busy = false;
+      _seen = DateTime.now();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
+        MobileScanner(
+          controller: _camera,
+          onDetect: (c) => _found(c.barcodes.firstOrNull?.rawValue ?? ''),
+        ),
+        Positioned(
+          right: 8,
+          top: 8,
+          child: IconButton.filledTonal(
+              tooltip: 'Torch',
+              onPressed: _camera.toggleTorch,
+              icon: const Icon(Icons.flashlight_on_outlined)),
+        ),
+      ]);
+}
+
+/// Full screen, for a box that wants one code (search) or a few (a list).
 class _CameraScanPage extends StatefulWidget {
   const _CameraScanPage({this.onCode, this.status});
 
@@ -43,41 +117,18 @@ class _CameraScanPage extends StatefulWidget {
 }
 
 class _CameraScanPageState extends State<_CameraScanPage> {
-  final _camera = MobileScannerController();
   String _last = '';
-  DateTime _seen = DateTime(2000);
-  bool _busy = false, _closed = false;
+  bool _closed = false;
 
-  @override
-  void dispose() {
-    _camera.dispose();
-    super.dispose();
-  }
-
-  Future<void> _found(String raw) async {
-    final code = raw.trim();
-    if (code.isEmpty || _busy || _closed) return;
-    // The same barcode counts again only after it has left the camera, so
-    // one unit held in front is not counted twice.
-    final now = DateTime.now();
-    final still =
-        code == _last && now.difference(_seen).inMilliseconds < 1500;
-    _last = code;
-    _seen = now;
-    if (still) return;
-    HapticFeedback.mediumImpact();
+  Future<void> _found(String code) async {
+    if (_closed) return;
     if (widget.onCode == null) {
       _closed = true;
       return Navigator.pop(context, code);
     }
-    _busy = true;
-    try {
-      await widget.onCode!(code);
-    } finally {
-      _busy = false;
-      _seen = DateTime.now();
-      if (mounted) setState(() {});
-    }
+    _last = code;
+    await widget.onCode!(code);
+    if (mounted) setState(() {});
   }
 
   @override
@@ -85,19 +136,9 @@ class _CameraScanPageState extends State<_CameraScanPage> {
     final text = widget.status?.call() ??
         (_last.isEmpty ? 'Point at the barcode' : 'Scanned $_last');
     return Scaffold(
-      appBar: AppBar(title: const Text('Scan'), actions: [
-        IconButton(
-            tooltip: 'Torch',
-            onPressed: _camera.toggleTorch,
-            icon: const Icon(Icons.flashlight_on_outlined)),
-      ]),
+      appBar: AppBar(title: const Text('Scan')),
       body: Column(children: [
-        Expanded(
-          child: MobileScanner(
-            controller: _camera,
-            onDetect: (c) => _found(c.barcodes.firstOrNull?.rawValue ?? ''),
-          ),
-        ),
+        Expanded(child: _ScanCamera(onCode: _found)),
         SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(16),
