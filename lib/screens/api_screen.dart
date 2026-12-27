@@ -8,6 +8,7 @@ import '../otp.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'channel_options.dart';
+import 'flipkart_labels.dart';
 
 class _Portal {
   const _Portal(this.name, this.hint, this.fields, {this.syncs = false});
@@ -208,7 +209,9 @@ class _ApiScreenState extends State<ApiScreen> {
     final (label, color, detail) =
         channelState(portal, sync[account], DateTime.now());
     final key = '${c['key'] ?? ''}';
-    final note = portal == 'Amazon' ? s(sync[account]?['stockNote']) : '';
+    final note = portal == 'Amazon' || portal == 'Flipkart'
+        ? s(sync[account]?['stockNote'])
+        : '';
     final lines = [detail, note].where((x) => x.isNotEmpty).join('\n');
     return Card(
       child: ListTile(
@@ -233,13 +236,21 @@ class _ApiScreenState extends State<ApiScreen> {
                 onPressed: () => _add(account),
                 child: const Text('Add details')),
           ],
-          if (portal == 'Amazon')
+          if (portal == 'Flipkart')
+            IconButton(
+                tooltip: 'Labels',
+                icon: const Icon(Icons.receipt_long_outlined),
+                onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                        builder: (_) => const FlipkartLabelsPage()))),
+          if (portal == 'Amazon' || portal == 'Flipkart')
             IconButton(
                 tooltip: 'Stock update',
                 icon: const Icon(Icons.inventory_2_outlined),
                 onPressed: () => showDialog<void>(
                     context: context,
-                    builder: (_) => _StockDialog(account))),
+                    builder: (_) => _StockDialog(account, portal!))),
           IconButton(
               tooltip: 'Channel options',
               icon: const Icon(Icons.tune),
@@ -268,8 +279,8 @@ class _ApiScreenState extends State<ApiScreen> {
 
 /// The switch for sending our stock to one Amazon account.
 class _StockDialog extends StatefulWidget {
-  const _StockDialog(this.account);
-  final String account;
+  const _StockDialog(this.account, this.portal);
+  final String account, portal;
 
   @override
   State<_StockDialog> createState() => _StockDialogState();
@@ -337,7 +348,7 @@ class _StockDialogState extends State<_StockDialog> {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                const Text('Amazon stock update',
+                Text('${widget.portal} stock update',
                     style:
                         TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                 Text(widget.account,
@@ -357,7 +368,7 @@ class _StockDialogState extends State<_StockDialog> {
                       AppColors.muted,
                       SwitchListTile(
                           contentPadding: EdgeInsets.zero,
-                          title: const Text('Send my stock to Amazon'),
+                          title: Text('Send my stock to ${widget.portal}'),
                           subtitle: const Text(
                               'Updates the quantity on your live listings.'),
                           value: _on,
@@ -380,15 +391,15 @@ class _StockDialogState extends State<_StockDialog> {
                     if (_all)
                       _box(
                           AppColors.red,
-                          const Text(
-                              'Every linked SKU with stock added will change on Amazon. Check your stock first.'))
+                          Text(
+                              'Every linked SKU with stock added will change on ${widget.portal}. Check your stock first.'))
                     else
                       TextField(
                           controller: _skus,
                           minLines: 3,
                           maxLines: 5,
-                          decoration: const InputDecoration(
-                              labelText: 'Amazon SKUs to test',
+                          decoration: InputDecoration(
+                              labelText: '${widget.portal} SKUs to test',
                               alignLabelWithHint: true,
                               helperText: 'One SKU on each line. Start with 2 or 3.')),
                   ],

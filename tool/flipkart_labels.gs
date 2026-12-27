@@ -1,0 +1,258 @@
+/**
+ * SellOrganise - Flipkart labels and stock (Google Apps Script).
+ * A script file in the same project as flipkart_sync.gs and amazon_sync.gs.
+ */
+const FK_LABEL_DAYS = 30;
+
+/** Buttons of the app. Only admins reach this (see apiAction_). */
+function fkAction_(props, req) {
+  const c = fkConnections_(props).filter(function (x) { return x.account === req.account; })[0];
+  if (!c) return { ok: false, error: 'No Flipkart API is added for ' + req.account + '.' };
+  try {
+    const token = fkToken_(c.n, c.id, c.secret);
+    const ids = (req.shipmentIds || []).map(String).filter(String).slice(0, 100);
+    if (req.action === 'api_fk_ready') return fkReady_(token, c.account);
+    if (!ids.length) return { ok: false, error: 'No shipment chosen.' };
+    if (req.action === 'api_fk_pack') return fkPack_(token, c.account, ids);
+    if (req.action === 'api_fk_labels') return fkLabels_(token, ids);
+    if (req.action === 'api_fk_dispatch') return fkDispatch_(token, ids);
+    return { ok: false, error: 'Unknown action' };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
+/** Shipments Flipkart still waits for, as it sends them. */
+function fkOpen_(token, states) {
+  const out = [];
+  const now = new Date();
+  let res = fkCall_(token, FK_HOST + '/sellers/v3/shipments/filter/', {
+    filter: { type: 'preDispatch', states: states,
+      orderDate: { from: new Date(now.getTime() - FK_LABEL_DAYS * 864e5).toISOString(), to: now.toISOString() } },
+    pagination: { pageSize: 20 },
+  });
+  for (let page = 0; page < 50; page++) {
+    out.push.apply(out, res.shipments || []);
+    if (!res.hasMore || !res.nextPageUrl) break;
+    res = fkCall_(token, fkUrl_(res.nextPageUrl));
+  }
+  return out;
+}
+
+/** Size and tax of each listing sku, only from what the app holds. */
+function fkProducts_(account) {
+  const links = {}, masters = {}, lower = {}, gst = {};
+  azQuery_('listingMap').forEach(function (l) {
+    if (l.master && l.account === account) links[String(l.sku).toLowerCase()] = l.master;
+  });
+  azQuery_('categories').forEach(function (x) { gst[String(x.name || x._id)] = x.gst; });
+  azQuery_('masterSkus').forEach(function (m) {
+    const code = String(m.code || m._id);
+    masters[code] = m;
+    lower[code.toLowerCase()] = code;
+  });
+  return function (sku) {
+    const k = String(sku || '').trim().toLowerCase();
+    const m = masters[links[k] || lower[k]];
+    if (!m) return { problem: 'SKU ' + sku + ' is not linked to a master SKU' };
+    const info = m.info || {};
+    const size = {};
+    const missing = ['length', 'breadth', 'height', 'weight'].filter(function (f) {
+      size[f] = Number(info[f]);
+      return !(size[f] > 0);
+    });
+    if (missing.length) return { problem: 'Add ' + missing.join(', ') + ' for ' + (m.code || m._id) };
+    const tax = gst[String(m.category || '')];
+    if (tax === null || tax === undefined || tax === '' || isNaN(Number(tax))) {
+      return { problem: 'Add the GST % of the category of ' + (m.code || m._id) };
+    }
+    return { size: size, tax: Number(tax) };
+  };
+}
+
+/** The request to pack one shipment, or why it can't be packed from here. */
+function fkPlan_(sh, product) {
+  const items = sh.orderItems || [];
+  const row = {
+    shipmentId: String(sh.shipmentId),
+    orderId: String((items[0] || {}).orderId || ''),
+    sku: items.map(function (i) { return i.sku; }).join(', '),
+    qty: items.reduce(function (a, i) { return a + (Number(i.quantity) || 1); }, 0),
+    by: String(sh.dispatchByDate || '').slice(0, 10),
+  };
+  const subs = sh.subShipments || [];
+  if (sh.hold) row.problem = 'On hold at Flipkart';
+  else if (items.length !== 1 || row.qty !== 1 || subs.length > 1) {
+    row.problem = 'More than one piece: pack it on the Flipkart panel';
+  }
+  if (row.problem) return { row: row };
+  const p = product(items[0].sku);
+  if (p.problem) {
+    row.problem = p.problem;
+    return { row: row };
+  }
+  return { row: row, body: {
+    shipmentId: row.shipmentId,
+    locationId: sh.locationId,
+    taxItems: [{ orderItemId: String(items[0].orderItemId), taxRate: p.tax, quantity: 1 }],
+    subShipments: [{ subShipmentId: subs.length ? subs[0].subShipmentId : 'SS-1', dimensions: p.size }],
+    invoices: [{ orderId: row.orderId, invoiceDate: Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd') }],
+  } };
+}
+
+/** What can be packed now, and what already has a label. */
+function fkReady_(token, account) {
+  const product = fkProducts_(account);
+  const toPack = fkOpen_(token, ['APPROVED']).map(function (sh) { return fkPlan_(sh, product).row; });
+  const packed = fkOpen_(token, ['PACKED', 'READY_TO_DISPATCH']).map(function (sh) {
+    const items = sh.orderItems || [];
+    return {
+      shipmentId: String(sh.shipmentId),
+      orderId: String((items[0] || {}).orderId || ''),
+      sku: items.map(function (i) { return i.sku; }).join(', '),
+      ready: String((items[0] || {}).status || '') === 'READY_TO_DISPATCH',
+    };
+  });
+  return { ok: true, toPack: toPack, packed: packed };
+}
+
+/** Flipkart answers one line per shipment, also on success of the call. */
+function fkResults_(res) {
+  const done = [], failed = [];
+  (res.shipments || []).forEach(function (s) {
+    if (String(s.status || s.processingStatus).toUpperCase() === 'SUCCESS') done.push(s.shipmentId);
+    else failed.push(s.shipmentId + ': ' + (s.errorMessage || s.errorCode || 'refused'));
+  });
+  return { done: done, failed: failed };
+}
+
+function fkPack_(token, account, ids) {
+  const product = fkProducts_(account);
+  // Built again here, so only what Flipkart and the app say now is sent.
+  const bodies = fkOpen_(token, ['APPROVED']).filter(function (sh) {
+    return ids.indexOf(String(sh.shipmentId)) >= 0;
+  }).map(function (sh) { return fkPlan_(sh, product).body; }).filter(Boolean);
+  if (!bodies.length) return { ok: false, error: 'None of these can be packed now. Refresh the list.' };
+  const done = [], failed = [];
+  for (let i = 0; i < bodies.length; i += 25) {
+    const r = fkResults_(fkCall_(token, FK_HOST + '/sellers/v3/shipments/labels',
+      { shipments: bodies.slice(i, i + 25) }));
+    done.push.apply(done, r.done);
+    failed.push.apply(failed, r.failed);
+  }
+  return { ok: true, done: done, failed: failed };
+}
+
+/** The labels (and invoices) of packed shipments as one PDF. */
+function fkLabels_(token, ids) {
+  const r = UrlFetchApp.fetch(FK_HOST + '/sellers/v3/shipments/' +
+    ids.map(encodeURIComponent).join(',') + '/labels', {
+    headers: { Authorization: 'Bearer ' + token, Accept: 'application/pdf' },
+    muteHttpExceptions: true,
+  });
+  if (r.getResponseCode() !== 200) {
+    return { ok: false, error: 'Flipkart ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 300) +
+      ' (a new label can take a minute)' };
+  }
+  return { ok: true, pdf: Utilities.base64Encode(r.getContent()) };
+}
+
+function fkDispatch_(token, ids) {
+  const byPlace = {};
+  fkOpen_(token, ['PACKED']).forEach(function (sh) {
+    if (ids.indexOf(String(sh.shipmentId)) < 0) return;
+    (byPlace[sh.locationId] = byPlace[sh.locationId] || []).push(String(sh.shipmentId));
+  });
+  const done = [], failed = [];
+  Object.keys(byPlace).forEach(function (place) {
+    for (let i = 0; i < byPlace[place].length; i += 25) {
+      const r = fkResults_(fkCall_(token, FK_HOST + '/sellers/v3/shipments/dispatch',
+        { shipmentIds: byPlace[place].slice(i, i + 25), locationId: place }));
+      done.push.apply(done, r.done);
+      failed.push.apply(failed, r.failed);
+    }
+  });
+  if (!done.length && !failed.length) return { ok: false, error: 'These are not waiting to be marked ready.' };
+  return { ok: true, done: done, failed: failed };
+}
+
+// ---------- Stock: app -> Flipkart ----------
+
+/** Runs after the orders, when this account's stock switch is on. */
+function fkStockAccount_(account, token, started) {
+  const cache = CacheService.getScriptCache();
+  const stampKey = 'fkStamp' + account;
+  try {
+    const set = azStockSetting_(account);
+    if (!set) return;
+    const first = azQuery_('settings').filter(function (d) { return d._id === 'priority'; })[0];
+    const stamp = [JSON.stringify(first || {}), set.skus || '', azNewest_('stockMoves', 'at'),
+      azNewest_('orders', 'createdAt')].join('|');
+    if (cache.get(stampKey) === stamp) return;
+    const wanted = String(set.skus || '').split(/[\n,]+/).map(function (x) {
+      return x.trim().toLowerCase();
+    }).filter(String);
+    const links = {}, mine = [];
+    azQuery_('listingMap').forEach(function (l) {
+      if (!l.master || !l.sku) return;
+      links[(l.account + '|' + l.sku).toLowerCase()] = l.master;
+      if (l.account === account &&
+          (!wanted.length || wanted.indexOf(String(l.sku).toLowerCase()) >= 0)) mine.push(l);
+    });
+    const sellable = azSellable_(azQuery_('masterSkus'),
+      azQuery_('kitJobs', ['status', 'EQUAL', 'Open']),
+      azQuery_('orders', ['createdAt', 'GREATER_THAN', new Date(Date.now() - 30 * 864e5)]),
+      links);
+    let updated = 0, noStock = 0, skipped = 0, failed = 0, why = '', done = true;
+    for (let i = 0; i < mine.length; i += 10) {
+      if (Date.now() - started > 5 * 60000) { done = false; break; }
+      const want = {};
+      mine.slice(i, i + 10).forEach(function (l) {
+        let qty = sellable(l.master);
+        if (qty === null) { noStock++; return; }
+        // Stock priority: little stock goes only to the chosen accounts.
+        if (first && first.on && (first.accounts || []).length &&
+            qty <= Number(first.below || 0) && first.accounts.indexOf(account) < 0) qty = 0;
+        if (cache.get('fkq_' + account + l.sku) !== String(qty)) want[String(l.sku)] = qty;
+      });
+      const skus = Object.keys(want);
+      if (!skus.length) continue;
+      const found = fkCall_(token, FK_HOST + '/sellers/listings/v3/' +
+        skus.map(encodeURIComponent).join(',')).available || {};
+      const body = {};
+      skus.forEach(function (sku) {
+        const d = found[sku];
+        const places = (d && d.locations) || [];
+        // Only your own single location: FBF stock is Flipkart's to count,
+        // and writing one number to several places would sell it twice.
+        if (!d || d.fulfillment_profile !== 'NON_FBF' || places.length !== 1) { skipped++; return; }
+        if (Number(places[0].inventory) === want[sku]) {
+          cache.put('fkq_' + account + sku, String(want[sku]), 3600);
+          return;
+        }
+        body[sku] = { product_id: d.product_id, locations: [{ id: places[0].id, inventory: want[sku] }] };
+      });
+      if (!Object.keys(body).length) continue;
+      const res = fkCall_(token, FK_HOST + '/sellers/listings/v3/update/inventory', body);
+      Object.keys(body).forEach(function (sku) {
+        const x = res[sku] || {};
+        if (String(x.status).toLowerCase() === 'failure' || !x.status) {
+          failed++;
+          why = sku + ': ' + (((x.errors || [])[0] || {}).description || 'refused');
+        } else {
+          updated++;
+          cache.put('fkq_' + account + sku, String(want[sku]), 3600);
+        }
+      });
+    }
+    let note = 'Stock: ' + mine.length + ' SKUs, ' + updated + ' updated';
+    if (noStock) note += ', ' + noStock + ' without stock';
+    if (skipped) note += ', ' + skipped + ' skipped (FBF, many locations or not found)';
+    if (failed) note += ', ' + failed + ' failed (' + why + ')';
+    azStockNote_(account, note);
+    if (done && !failed) cache.put(stampKey, stamp, 3600);
+  } catch (e) {
+    console.error(account + ' stock: ' + e.message);
+    azStockNote_(account, 'Stock update failed: ' + e.message);
+  }
+}

@@ -10,7 +10,9 @@
  *   FK_APP_ID_2, FK_APP_SECRET_2, FK_ACCOUNT_2   optional second account
  * Then run flipkartSync once, and add a time trigger: every 5 minutes.
  *
- * It only reads from Flipkart. It never packs, cancels or changes an order.
+ * The timer reads orders and, when the stock switch of an account is on,
+ * sends its stock. An order is packed or marked ready only when an admin
+ * presses that button in the app. Nothing is ever cancelled.
  */
 const FK_HOST = 'https://api.flipkart.net';
 const FK_PROJECT = 'sellorganise-6878f';
@@ -86,7 +88,7 @@ function fkAccount_(props, n, id, secret, account, started) {
       const key = 'fkr_' + ret.id;
       if (cache.get(key)) return;
       // Stock comes back only when the parcel has reached you.
-      const found = fkFind_(ret.id);
+      const found = fkFind_(ret.id, 'itemId') || fkFind_(ret.id);
       if (found && FK_RANK[found.status] < 5) {
         fkPatch_(found.name, { status: source === 'courier_return' ? 'RTO' : 'Customer return' });
         returned++;
@@ -96,6 +98,7 @@ function fkAccount_(props, n, id, secret, account, started) {
   });
 
   if (first && !stopped) props.setProperty('FK_STARTED' + n, now.toISOString());
+  if (!stopped) fkStockAccount_(account, token, started); // flipkart_labels.gs
   console.log(account + ': ' + keys.length + ' order items seen, ' + added + ' new, ' +
     updated + ' updated, ' + returned + ' returns' + (stopped ? ' (more on next run)' : ''));
 }
@@ -170,6 +173,7 @@ function apiAction_(user, req) {
     flipkartSync();
     return { ok: true };
   }
+  if (String(req.action).indexOf('api_fk_') === 0) return fkAction_(props, req); // flipkart_labels.gs
   if (req.action === 'api_remove') {
     if (String(req.key).indexOf('API_') === 0) props.deleteProperty(String(req.key));
     return { ok: true };
@@ -268,6 +272,7 @@ function fkShipments_(token, filter) {
         if (!id) return;
         out.push({
           id: id,
+          orderId: String(it.orderId || id),
           sku: String(it.sku || ''),
           qty: Number(it.quantity) || 1,
           amount: Number(price.sellingPrice || price.totalPrice) || null,
@@ -322,10 +327,10 @@ function fkDb_(url, method, body) {
 }
 
 /** The order with this id, however it was added (sync or file upload). */
-function fkFind_(orderId) {
+function fkFind_(orderId, field) {
   const res = fkDb_(FK_DOCS + ':runQuery', 'post', { structuredQuery: {
     from: [{ collectionId: 'orders' }],
-    where: { fieldFilter: { field: { fieldPath: 'orderId' }, op: 'EQUAL', value: { stringValue: orderId } } },
+    where: { fieldFilter: { field: { fieldPath: field || 'orderId' }, op: 'EQUAL', value: { stringValue: orderId } } },
     limit: 1,
   } });
   const doc = res[0] && res[0].document;
@@ -365,21 +370,31 @@ function fkEnsureAccount_(name) {
 }
 
 function fkSave_(account, x, first) {
-  const old = fkFind_(x.id);
+  // The order ID and sku a report upload uses, so nothing is counted twice.
+  const same = fkDb_(FK_DOCS + ':runQuery', 'post', { structuredQuery: {
+    from: [{ collectionId: 'orders' }],
+    where: { fieldFilter: { field: { fieldPath: 'orderId' }, op: 'EQUAL', value: { stringValue: x.orderId } } },
+    limit: 20,
+  } }).filter(function (r) { return r.document; }).map(function (r) {
+    const f = r.document.fields || {};
+    return { name: r.document.name, status: (f.status || {}).stringValue || 'Pending',
+      sku: (f.sku || {}).stringValue || '' };
+  }).filter(function (o) { return !o.sku || o.sku.toLowerCase() === x.sku.toLowerCase(); });
+  const old = same[0];
   if (old) {
     // Orders only move forward.
     if (FK_RANK[x.status] <= FK_RANK[old.status]) return 'same';
-    fkPatch_(old.name, { status: x.status });
+    fkPatch_(old.name, { status: x.status, itemId: x.id });
     return 'updated';
   }
   const doc = {
-    orderId: x.id, account: account, sku: x.sku, qty: x.qty, amount: x.amount,
-    date: x.date, status: x.status, notes: '', createdAt: new Date(),
+    orderId: x.orderId, itemId: x.id, account: account, sku: x.sku, qty: x.qty,
+    amount: x.amount, date: x.date, status: x.status, notes: '', createdAt: new Date(),
   };
   // On the very first run, parcels that already left must not be taken from stock again.
   if (first && (x.status === 'Shipped' || x.status === 'Delivered')) doc.stockMove = 'out';
-  if (first && x.status === 'Cancelled') doc.stockMove = 'skip';
-  const docId = encodeURIComponent(account + '|' + (x.id + '|' + x.sku).toLowerCase());
+  if (x.status === 'Cancelled') doc.stockMove = 'skip';
+  const docId = encodeURIComponent(account + '|' + (x.orderId + '|' + x.sku).toLowerCase());
   fkDb_(FK_DOCS + '/orders?documentId=' + encodeURIComponent(docId), 'post', { fields: fkFields_(doc) });
   return 'added';
 }

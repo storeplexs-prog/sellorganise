@@ -6,6 +6,7 @@ import '../ims/files.dart';
 import '../ims/logic.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'flipkart_labels.dart';
 import 'invi_extras.dart';
 import 'ops_board.dart';
 import 'putaway_page.dart' show putawayTab;
@@ -271,10 +272,12 @@ class _ProcessScreenState extends State<ProcessScreen> {
                         ),
                       ),
                       OutlinedButton.icon(
-                          onPressed: () => needsApi(
-                              context, 'Generate label and invoice'),
+                          onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                  builder: (_) => const FlipkartLabelsPage())),
                           icon: const Icon(Icons.receipt_long, size: 18),
-                          label: const Text('Label & invoice')),
+                          label: const Text('Flipkart labels')),
                       _choice(_qty, qtyFilters, (v) => _qty = v),
                       _choice(_date, dateFilters, (v) => _date = v),
                       _choice(_category, categories, (v) => _category = v),
