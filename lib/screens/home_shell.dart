@@ -150,7 +150,9 @@ class _HomeShellState extends State<HomeShell> {
         'Dispatch Verification' => const DispatchPage(),
         'Batch Processing' => const BatchProcessingPage(),
         'Label Generation' => const LabelGenerationPage(),
-        'Labels' => const LabelsScreen(),
+        'Labels' => LabelsScreen(
+            onStockFile:
+                canSee('Upload') ? () => _go('Stock Files') : null),
         'Saved Labels' => const SavedLabelsPage(),
         'Channel Returns' => const ReturnsPage(),
         'Putaway' => const PutawayPage(),

@@ -141,7 +141,9 @@ class _ReportUploadPageState extends State<ReportUploadPage> {
       AppCard(
         title: 'Upload panel reports',
         subtitle: 'Choose order and return reports of all your accounts '
-            'together. The same order ID is never added twice.',
+            'together. The same order ID is never added twice. Flipkart '
+            'orders and returns and Amazon orders already come by API: '
+            'upload only Meesho reports, Amazon returns or old history.',
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           FilledButton.icon(
               onPressed: _busy ? null : _pick,

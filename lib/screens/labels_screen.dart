@@ -19,12 +19,28 @@ const labelSorterUrl =
     'https://app.sellorganise.online/labels.html?embed=1';
 
 class LabelsScreen extends StatelessWidget {
-  const LabelsScreen({super.key});
+  const LabelsScreen({super.key, this.onStockFile});
+
+  /// Opens the Meesho inventory file, to update stock there after labels.
+  final VoidCallback? onStockFile;
 
   @override
   Widget build(BuildContext context) {
-    if (kIsWeb) return const _WebLabels();
-    return const _AppLabels();
+    final sorter = kIsWeb ? const _WebLabels() : const _AppLabels();
+    if (onStockFile == null) return sorter;
+    return Column(children: [
+      Align(
+        alignment: Alignment.centerRight,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+          child: OutlinedButton.icon(
+              onPressed: onStockFile,
+              icon: const Icon(Icons.inventory_2_outlined, size: 18),
+              label: const Text('Meesho inventory file')),
+        ),
+      ),
+      Expanded(child: sorter),
+    ]);
   }
 }
 
