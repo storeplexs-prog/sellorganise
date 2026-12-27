@@ -160,29 +160,20 @@ function fkManifest_(token, req) {
 
 /* ---------- Listings and price ---------- */
 
-const FK_STATES = ['ACTIVE', 'INACTIVE', 'READY_FOR_ACTIVATION'];
-
-/** Listings of one state, 20 at a time. */
-function fkSearch_(token, state, text, batch) {
-  const body = { internalState: state, batchNo: batch };
-  if (text) body.searchText = text;
-  return fkCall_(token, FK_HOST + '/sellers/listings/v3/product/search', body);
-}
-
-/** Every SKU of the account, with its title. */
+/** Every SKU of the account. */
 function fkListings_(token) {
   const list = [], errors = [], started = Date.now();
-  FK_STATES.forEach(function (state) {
+  ['ACTIVE', 'INACTIVE'].forEach(function (state) {
     try {
-      let seen = 0;
-      for (let batch = 0; batch < 100 && Date.now() - started < 60000; batch++) {
-        const res = fkSearch_(token, state, '', batch);
-        const rows = res.listingData || [];
-        rows.forEach(function (x) {
-          if (x.sku) list.push({ sku: String(x.sku), title: String(x.product_name || '') });
+      let page = null;
+      for (let i = 0; i < 100 && Date.now() - started < 60000; i++) {
+        const res = fkCall_(token, FK_HOST + '/sellers/listings/v3/search',
+          { filters: { listing_status: state }, page_id: page });
+        (res.listings || []).forEach(function (x) {
+          if (x.sku_id) list.push({ sku: String(x.sku_id), title: '' });
         });
-        seen += rows.length;
-        if (!rows.length || seen >= Number(res.totalListingsCount || 0)) break;
+        page = res.next_page_id;
+        if (!res.has_more || !page) break;
       }
     } catch (e) {
       errors.push(e.message);
@@ -192,32 +183,21 @@ function fkListings_(token) {
   return { ok: true, list: list };
 }
 
-/** The listing with exactly this SKU. */
-function fkListing_(token, sku) {
-  for (let i = 0; i < FK_STATES.length; i++) {
-    const hit = (fkSearch_(token, FK_STATES[i], sku, 0).listingData || []).filter(function (x) {
-      return String(x.sku).toLowerCase() === sku.toLowerCase();
-    })[0];
-    if (hit) return hit;
-  }
-  return null;
-}
-
 /** Shows the price of one SKU; with mrp and price it changes it. */
 function fkPrice_(token, sku, mrp, price) {
   if (!sku) return { ok: false, error: 'Type the SKU.' };
-  const x = fkListing_(token, sku);
-  if (!x) return { ok: false, error: 'Flipkart has no listing with SKU ' + sku + '.' };
-  const d = x.product_description || {};
-  const now = { ok: true, sku: String(x.sku), title: String(x.product_name || ''),
-    mrp: Number(d.mrp) || 0, price: Number(d.ssp) || 0 };
+  const x = (fkCall_(token, FK_HOST + '/sellers/listings/v3/' + encodeURIComponent(sku)).available || {})[sku];
+  if (!x) return { ok: false, error: 'Flipkart has no listing with SKU ' + sku + '. Type it exactly, capitals too.' };
+  const d = x.price || {};
+  const now = { ok: true, sku: sku, title: String(x.product_name || x.product_id || ''),
+    mrp: Number(d.mrp) || 0, price: Number(d.selling_price || d.sellingPrice) || 0 };
   if (mrp === undefined || price === undefined) return now;
   const m = Number(mrp), p = Number(price);
   if (!(m > 0 && p > 0 && p <= m && m % 1 === 0 && p % 1 === 0)) {
     return { ok: false, error: 'Use whole rupees, with the price not above the MRP.' };
   }
   const body = {};
-  body[now.sku] = { product_id: String(x.productId), price: { mrp: m, selling_price: p, currency: 'INR' } };
+  body[now.sku] = { product_id: String(x.product_id), price: { mrp: m, selling_price: p, currency: 'INR' } };
   const res = (fkCall_(token, FK_HOST + '/sellers/listings/v3/update/price', body) || {})[now.sku] || {};
   if (String(res.status).toLowerCase() === 'failure' || !res.status) {
     return { ok: false, error: 'Flipkart refused: ' + JSON.stringify(res.errors || res.attribute_errors || res).slice(0, 300) };

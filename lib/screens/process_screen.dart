@@ -21,6 +21,7 @@ import 'ops_board.dart';
 import 'order_detail_page.dart';
 import 'pick_settings.dart';
 import 'putaway_page.dart';
+import 'return_otc.dart';
 import 'so_table.dart';
 
 /// SKU -> total pieces to pick, biggest first.
@@ -644,6 +645,10 @@ class _ProcessScreenState extends State<ProcessScreen> {
                       Pill(
                           'Last sync: ${DateFormat('h:mm a').format(DateTime.fromMillisecondsSinceEpoch(_sync))}',
                           AppColors.primary),
+                    if (stage == 'Ready to ship')
+                      OutlinedButton(
+                          onPressed: () => showPickupOtc(context),
+                          child: const Text('Pickup OTP')),
                     if (stage == 'Ready to ship')
                       OutlinedButton(
                           onPressed: chosen.isEmpty
