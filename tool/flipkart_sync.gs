@@ -81,6 +81,13 @@ function fkAccount_(props, n, id, secret, account, started) {
   if (orders) {
   add(fkShipments_(token, { type: 'preDispatch', orderDate: range,
     states: ['APPROVED', 'PACKING_IN_PROGRESS', 'PACKED', 'FORM_FAILED', 'READY_TO_DISPATCH'] }));
+  try {
+    // Orders Flipkart is holding to verify: the panel counts them as upcoming.
+    add(fkShipments_(token, { type: 'preDispatch', orderDate: range, hold: true,
+      states: ['APPROVED'] }));
+  } catch (e) {
+    console.error(account + ' on hold: ' + e.message);
+  }
   add(fkShipments_(token, { type: 'postDispatch', orderDate: range,
     states: ['SHIPPED', 'PICKUP_COMPLETE', 'DELIVERED'] }));
   add(fkShipments_(token, { type: 'cancelled', cancellationDate: range, states: ['CANCELLED'] }));
@@ -92,8 +99,8 @@ function fkAccount_(props, n, id, secret, account, started) {
   for (let i = 0; i < keys.length; i++) {
     if (Date.now() - started > 4.5 * 60000) { stopped = true; break; } // go on next run
     const x = items[keys[i]];
-    const key = 'fk3_' + x.id;
-    const seen = x.status + (x.dispatchAfter || '');
+    const key = 'fk4_' + x.id;
+    const seen = x.status + (x.dispatchAfter || '') + (x.hold || '');
     if (cache.get(key) === seen) continue;
     const r = fkSave_(account, x, first);
     if (r === 'added') added++;
@@ -109,8 +116,8 @@ function fkAccount_(props, n, id, secret, account, started) {
   if (!stopped && chanOn_(account, 'inventorySync')) fkStockAccount_(account, token, started); // flipkart_labels.gs
   console.log(account + ': ' + keys.length + ' order items seen, ' + added + ' new, ' +
     updated + ' updated, ' + keys.filter(function (k) {
-      return items[k].status === 'Pending' &&
-        items[k].dispatchAfter > fkIst_(new Date(), 'yyyy-MM-dd HH:mm');
+      return items[k].status === 'Pending' && (items[k].hold === 'Yes' ||
+        items[k].dispatchAfter > fkIst_(new Date(), 'yyyy-MM-dd HH:mm'));
     }).length + ' upcoming, ' + returned + ' returns' + (stopped ? ' (more on next run)' : ''));
 }
 
@@ -357,6 +364,7 @@ function fkShipments_(token, filter) {
           title: String(it.title || ''),
           dispatchAfter: fkIst_(sh.dispatchAfterDate, 'yyyy-MM-dd HH:mm'),
           replacement: it.isReplacement ? 'Yes' : '',
+          hold: sh.hold ? 'Yes' : '',
         });
       });
     });
@@ -373,7 +381,7 @@ function fkIst_(value, pattern) {
 /** What Flipkart says about the shipment, without the empty values. */
 function fkExtra_(x) {
   const out = {};
-  ['shipmentId', 'shipBy', 'shipByAt', 'payment', 'title', 'dispatchAfter', 'replacement'].forEach(function (k) {
+  ['shipmentId', 'shipBy', 'shipByAt', 'payment', 'title', 'dispatchAfter', 'replacement', 'hold'].forEach(function (k) {
     if (x[k]) out[k] = x[k];
   });
   return out;
@@ -651,7 +659,8 @@ function fkSave_(account, x, first, history) {
     const f = r.document.fields || {};
     return { name: r.document.name, status: (f.status || {}).stringValue || 'Pending',
       sku: (f.sku || {}).stringValue || '', shipment: (f.shipmentId || {}).stringValue || '',
-      after: (f.dispatchAfter || {}).stringValue || '' };
+      after: (f.dispatchAfter || {}).stringValue || '',
+      hold: (f.hold || {}).stringValue || '' };
   }).filter(function (o) { return !o.sku || o.sku.toLowerCase() === x.sku.toLowerCase(); });
   const old = same[0];
   if (old && history) return 'same';
@@ -659,14 +668,18 @@ function fkSave_(account, x, first, history) {
     // Orders only move forward.
     if (FK_RANK[x.status] <= FK_RANK[old.status]) {
       // Orders saved before these details were kept get them once.
-      if ((!old.shipment && x.shipmentId) || old.after !== (x.dispatchAfter || old.after)) {
-        fkPatch_(old.name, fkExtra_(x));
+      if ((!old.shipment && x.shipmentId) || old.after !== (x.dispatchAfter || old.after) ||
+          old.hold !== (x.hold || '')) {
+        const extra = fkExtra_(x);
+        extra.hold = x.hold || ''; // cleared once Flipkart releases it
+        fkPatch_(old.name, extra);
       }
       return 'same';
     }
     const changes = fkExtra_(x);
     changes.status = x.status;
     changes.itemId = x.id;
+    changes.hold = x.hold || '';
     // Kept for a later cancel: this parcel was already made up.
     if (x.status === 'Ready to ship' || x.status === 'Shipped') changes.packed = true;
     if (FK_TIME[x.status]) changes[FK_TIME[x.status]] = Date.now();

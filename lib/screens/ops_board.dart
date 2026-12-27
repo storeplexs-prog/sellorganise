@@ -24,6 +24,8 @@ String? stageOf(Map<String, dynamic> o) {
 /// pack yet. The sync saves the time packing opens.
 bool isUpcoming(Map<String, dynamic> o, DateTime now) {
   if (stageOf(o) != 'New') return false;
+  // Held by the marketplace: it cannot be packed yet.
+  if (s(o['hold']) == 'Yes') return true;
   String two(int v) => '$v'.padLeft(2, '0');
   final at = '${ymd(now)} ${two(now.hour)}:${two(now.minute)}';
   return s(o['dispatchAfter']).compareTo(at) > 0;

@@ -596,7 +596,7 @@ function fkDue_(x, clock, weekday) {
 
 /** Whether an accepted order must leave soon enough for the chosen SLA. */
 function fkSla_(sh, sla, now) {
-  if (sh.dispatchAfterDate && new Date(sh.dispatchAfterDate) > now) return false; // upcoming
+  if (sh.hold || (sh.dispatchAfterDate && new Date(sh.dispatchAfterDate) > now)) return false; // upcoming
   if (!sla) return true;
   if (!sh.dispatchByDate) return false;
   const by = new Date(sh.dispatchByDate);
