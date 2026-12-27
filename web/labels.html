@@ -227,6 +227,7 @@ function groupKey(p) {
 }
 function safeName(s) { return (s.replace(/[^A-Za-z0-9 ._-]+/g, "_").replace(/^[ ._]+|[ ._]+$/g, "") || "NA").slice(0, 80); }
 
+function b64(bytes){let s="";const c=0x8000;for(let i=0;i<bytes.length;i+=c)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+c));return btoa(s)}
 const MASTER_OF={};
 const MASTERS={};
 // The order and tracking numbers on a label, to find it again later.
@@ -366,6 +367,61 @@ async function buildGroupPdf(PDFLib, pages, size) {
   return out.save();
 }
 
+// Every label of these PDFs, with its SKUs, courier and crop box.
+async function readAll(list,step){
+  const docs=[],pages=[];let total=0,done=0,invoices=0;
+  for(const b of list){
+    const pd=await pdfjsLib.getDocument({data:b.slice()}).promise;const src=await PDFLib.PDFDocument.load(b,{ignoreEncryption:true});
+    docs.push({pd,src});total+=pd.numPages}
+  for(const {pd,src} of docs){
+    for(let i=1;i<=pd.numPages;i++){
+      const pg=await pd.getPage(i),tc=await pg.getTextContent();
+      const platform=detect(tc.items);
+      const r=platform==="meesho"?readPage(tc.items,pg.view):await readOther(platform,pg,tc.items);
+      done++;if(step)step(done,total);
+      if(r.invoice){invoices++;
+        // Amazon prints the SKU on the invoice that follows its label.
+        const last=pages[pages.length-1];
+        if(last&&last.doc===src&&last.pf==="amazon"){last.text+=" "+tc.items.map(x=>x.str).join(" ");(last.invoices=last.invoices||[]).push(i-1)}
+        if(last&&last.doc===src&&last.pf==="amazon"&&r.skus.length){last.skus=[...new Set(last.skus.concat(r.skus))];last.qty=r.qty}
+        continue}
+      if(r.empty)continue;
+      pages.push({pf:platform,cut:r.cut!==undefined?r.cut:platform==="meesho"?r.box.bottom:0,text:tc.items.map(x=>x.str).join(" "),doc:src,index:i-1,box:r.box,skus:r.skus.filter(s=>s!=="Unknown SKU"),qty:r.qty,courier:r.courier,orderId:r.orderId});
+    }}
+  return {pages,invoices};
+}
+
+// The app sends labels straight from the marketplace: crop them, put them in
+// order and give back one PDF of labels and one of invoices.
+window.soCrop=async(job)=>{
+  const answer=x=>{x.so="cropped";x.job=job.job;
+    if(window.flutter_inappwebview)window.flutter_inappwebview.callHandler("cropped",x);
+    else window.parent.postMessage(JSON.stringify(x),location.origin)};
+  try{
+    for(let i=0;i<100&&!(window.pdfjsLib&&window.PDFLib);i++)await new Promise(r=>setTimeout(r,100));
+    pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    const list=job.list.map(s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)));
+    const {pages}=await readAll(list);
+    if(!pages.length)return answer({error:"No label found"});
+    for(const p of pages)if(!p.skus.length)p.skus=["Unknown SKU"];
+    const cmp=(a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true});
+    const sku=p=>p.skus.join(" "),code=p=>groupKey(p),of=p=>MASTERS[mskuOf(p.skus[0])]||[];
+    const sorts={"":(a,b)=>cmp(code(a),code(b))||cmp(a.courier,b.courier),
+      msku:(a,b)=>cmp(code(a),code(b))||cmp(sku(a),sku(b)),sku:(a,b)=>cmp(sku(a),sku(b))||cmp(code(a),code(b)),
+      shelfAsc:(a,b)=>cmp(of(a)[5]||"~",of(b)[5]||"~")||cmp(code(a),code(b)),shelfDesc:(a,b)=>cmp(of(b)[5]||"",of(a)[5]||"")||cmp(code(a),code(b)),
+      type:(a,b)=>cmp(code(a),code(b)),qty:(a,b)=>cmp(sku(a),sku(b))||cmp(code(a),code(b))||a.qty-b.qty};
+    pages.sort(sorts[job.sort]||sorts[""]);
+    const size=SIZES[job.size]?job.size:job.size==="a4"?"a4":"3x5";
+    const label=b64(await buildGroupPdf(PDFLib,pages,size));
+    const out=await PDFLib.PDFDocument.create();
+    for(const p of pages){const one=await invoicePdf(PDFLib,p).catch(()=>null);
+      if(one){const d=await PDFLib.PDFDocument.load(one);for(const x of await out.copyPages(d,d.getPageIndices()))out.addPage(x)}}
+    const invoice=out.getPageCount()?b64(await out.save()):"";
+    await keepLabels(PDFLib,pages,size).catch(e=>console.error("labels not kept",e));
+    answer({label,invoice});
+  }catch(e){console.error(e);answer({error:String(e)})}
+};
+
 {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
@@ -388,26 +444,9 @@ $("run").addEventListener("click",async()=>{
  if(!window.pdfjsLib||!window.PDFLib||!window.JSZip){prog("The PDF tools did not load. Check your internet and reload.",0);return}
  $("run").disabled=true;$("out").style.display="none";zipBlob=null;
  try{
-  const size=$("size").value,map=new Map(),found=[];let total=0,done=0;const docs=[];
-  const pages=[];let invoices=0;
-  for(const f of files){const b=new Uint8Array(await f.arrayBuffer());
-   const pd=await pdfjsLib.getDocument({data:b.slice()}).promise;const src=await PDFLib.PDFDocument.load(b);
-   docs.push({pd,src});total+=pd.numPages}
-  for(const {pd,src} of docs){
-   for(let i=1;i<=pd.numPages;i++){
-    const pg=await pd.getPage(i),tc=await pg.getTextContent();
-    const platform=detect(tc.items);
-    const r=platform==="meesho"?readPage(tc.items,pg.view):await readOther(platform,pg,tc.items);
-    done++;prog(`Reading page ${done} of ${total}`,done/total*0.5);
-    if(r.invoice){invoices++;
-     // Amazon prints the SKU on the invoice that follows its label.
-     const last=pages[pages.length-1];
-     if(last&&last.doc===src&&last.pf==="amazon"){last.text+=" "+tc.items.map(x=>x.str).join(" ");(last.invoices=last.invoices||[]).push(i-1)}
-     if(last&&last.doc===src&&last.pf==="amazon"&&r.skus.length){last.skus=[...new Set(last.skus.concat(r.skus))];last.qty=r.qty}
-     continue}
-    if(r.empty)continue;
-    pages.push({pf:platform,cut:r.cut!==undefined?r.cut:platform==="meesho"?r.box.bottom:0,text:tc.items.map(x=>x.str).join(" "),doc:src,index:i-1,box:r.box,skus:r.skus.filter(s=>s!=="Unknown SKU"),qty:r.qty,courier:r.courier,orderId:r.orderId});
-   }}
+  const size=$("size").value,map=new Map(),found=[];
+  const got=await readAll(await Promise.all(files.map(async f=>new Uint8Array(await f.arrayBuffer()))),(d,n)=>prog(`Reading page ${d} of ${n}`,d/n*0.5));
+  const pages=got.pages,invoices=got.invoices;
   if(!pages.length){prog("No label found in this file.",0);$("run").disabled=false;return}
   for(const p of pages){
    if(!p.skus.length)p.skus=["Unknown SKU"];
@@ -449,7 +488,8 @@ window.soMasters=m=>{Object.assign(MASTER_OF,m.of||{});
  for(const [k,v] of Object.entries(m.masters||{})){const old=MASTERS[k];
   MASTERS[k]=old&&!v[1]&&!v[2]?[v[3]||old[0],old[1],old[2],v[3]||old[0],v[4]||old[4],v[5]]:v}};
 window.addEventListener("message",e=>{if(e.origin!==location.origin||typeof e.data!=="string")return;
- try{const m=JSON.parse(e.data);if(m.so==="masters")window.soMasters(m)}catch(x){}});
+ try{const m=JSON.parse(e.data);if(m.so==="masters")window.soMasters(m);
+  if(m.so==="crop"){window.soMasters(m.masters||{});window.soCrop(m)}}catch(x){}});
 
 // Orders for each master SKU, and the pieces to take off the shelf. A bundle
 // is opened into its items.
@@ -477,7 +517,6 @@ function render(n){
  ph+=`<tr><td><b>Total to pack</b></td><td class="n"><b>${packing.o}</b></td><td class="n"><b>${esc(pieces(packing.all))}</b></td></tr>`;
  $("rows").innerHTML+=ph;$("out").style.display="block";$("dlmsg").textContent="";
 }
-function b64(bytes){let s="";const c=0x8000;for(let i=0;i<bytes.length;i+=c)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+c));return btoa(s)}
 async function save(name,blob){
  try{
   if(window.flutter_inappwebview){

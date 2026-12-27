@@ -1,12 +1,16 @@
 import 'dart:convert';
 
+import 'package:archive/archive.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'data.dart';
+import 'ims/logic.dart';
+import 'import_orders.dart' show labelMasters;
 import 'label_store.dart';
+import 'labels/crop.dart';
 import 'labels/merge.dart';
 import 'labels/save.dart';
 import 'otp.dart' show mailService;
@@ -42,13 +46,90 @@ Future<void> savePdf(BuildContext context, String name, Uint8List bytes) async {
   }
 }
 
-/// Flipkart labels (with invoice) of the orders that have no saved label.
-Future<(List<Uint8List>, Set<String>)> _flipkart(
+/// How labels can be ordered in one file.
+const labelSorts = {
+  '': 'As listed',
+  'msku': 'Master SKU + Channel SKU',
+  'sku': 'Channel SKU + Master SKU',
+  'shelfAsc': 'Shelf ascending',
+  'shelfDesc': 'Shelf descending',
+  'type': 'Product type',
+  'qty': 'Channel SKU + Master SKU + Quantity',
+};
+
+/// Folders inside the ZIP file.
+const zipFolders = {
+  'channel': 'Channel wise',
+  'courier': 'Courier partner wise',
+  'channelCourier': 'Channel, then courier',
+};
+
+/// The orders in the chosen label order. [productOf] finds the master SKU.
+List<Map<String, dynamic>> sortForLabels(List<Map<String, dynamic>> orders,
+    String sort, Msku? Function(Map<String, dynamic>) productOf) {
+  if (sort.isEmpty || !labelSorts.containsKey(sort)) return orders;
+  List<Comparable<Object?>> key(Map<String, dynamic> o) {
+    final m = productOf(o);
+    final sku = s(o['sku']).toLowerCase();
+    final code = (m?.code ?? '').toLowerCase();
+    return switch (sort) {
+      'msku' => [code, sku],
+      'sku' => [sku, code],
+      'shelfAsc' || 'shelfDesc' => [(m?.shelf ?? '').toLowerCase(), code],
+      'type' => [(m?.category ?? '').toLowerCase(), code],
+      _ => [sku, code, n(o['qty'])],
+    };
+  }
+
+  final keyed = [for (final o in orders) (key(o), o)];
+  keyed.sort((a, b) {
+    for (var i = 0; i < a.$1.length; i++) {
+      final c = a.$1[i].compareTo(b.$1[i]);
+      if (c != 0) return sort == 'shelfDesc' ? -c : c;
+    }
+    return 0;
+  });
+  return [for (final x in keyed) x.$2];
+}
+
+Future<Map<String, dynamic>> labelPrefs() async =>
+    (await col('settings').doc('labelPrefs').get()).data() ?? const {};
+
+Future<List<Map<String, dynamic>>> _sorted(
     List<Map<String, dynamic>> orders) async {
-  final pdfs = <Uint8List>[], got = <String>{};
-  if (orders.isEmpty) return (pdfs, got);
+  final sort = s((await labelPrefs())['sort']);
+  if (sort.isEmpty) return orders;
+  final masters = {
+    for (final d in (await col('masterSkus').get()).docs)
+      d.id: Msku.fromMap(d.id, d.data())
+  };
+  final links = <String, String>{
+    for (final d in (await col('listingMap').get()).docs)
+      if (s(d.data()['master']).isNotEmpty)
+        '${s(d.data()['account'])}|${s(d.data()['sku'])}'.toLowerCase():
+            s(d.data()['master'])
+  };
+  return sortForLabels(orders, sort, (o) {
+    final sku = s(o['sku']).trim();
+    final code = links['${s(o['account'])}|$sku'.toLowerCase()] ??
+        findCode(sku, masters.keys);
+    return code == null ? null : masters[code];
+  });
+}
+
+/// Flipkart labels (with invoice) of the orders that have no saved label.
+/// Also says why Flipkart gave none.
+Future<(List<Uint8List>, Set<String>, Map<String, String>)> _flipkart(
+    List<Map<String, dynamic>> orders) async {
+  final pdfs = <Uint8List>[], got = <String>{}, why = <String, String>{};
+  if (orders.isEmpty) return (pdfs, got, why);
   final list = await mailService({'action': 'api_list'});
-  if (list['ok'] != true) return (pdfs, got);
+  if (list['ok'] != true) {
+    for (final o in orders) {
+      why[s(o['orderId'])] = '${list['error']}';
+    }
+    return (pdfs, got, why);
+  }
   for (final a in list['list'] as List) {
     if ((a as Map)['portal'] != 'Flipkart') continue;
     final ids = [
@@ -62,90 +143,215 @@ Future<(List<Uint8List>, Set<String>)> _flipkart(
         'account': a['account'],
         'orderIds': part,
       });
-      if (r['ok'] != true) continue;
+      if (r['ok'] != true) {
+        final error = '${r['error']}';
+        for (final id in part) {
+          why[id] = error == 'No shipment chosen.'
+              ? 'Flipkart has no packed shipment for it (not packed yet, or already gone)'
+              : error;
+        }
+        continue;
+      }
       pdfs.add(base64Decode('${r['pdf']}'));
       got.addAll([for (final id in (r['orderIds'] as List?) ?? const []) '$id']);
     }
   }
-  return (pdfs, got);
+  return (pdfs, got, why);
 }
 
+/// The files found for some orders: one PDF, the order IDs in it, and why the
+/// others are not.
+class OrderDocs {
+  const OrderDocs(this.pdf, this.done, this.missing, {this.raw = false});
+
+  /// The labels could not be cropped and are as the marketplace sent them.
+  final bool raw;
+  final Uint8List? pdf;
+  final Set<String> done;
+  final Map<String, String> missing;
+}
+
+/// Marketplace labels cropped to label size and put in order, invoices apart.
+/// If cropping fails, the files as they came, and false.
+Future<(Uint8List, Uint8List?, bool)> croppedLabels(
+    List<Uint8List> pdfs) async {
+  try {
+    final prefs = await labelPrefs();
+    final (label, invoice) = await cropLabels(pdfs, await labelMasters(),
+        sort: s(prefs['sort']), size: s(prefs['size']), keep: saveLabels);
+    return (label, invoice, true);
+  } catch (e) {
+    debugPrint('Crop: $e');
+    return (await mergePdfs(pdfs), null, false);
+  }
+}
+
+/// Finds saved labels first, then asks the Flipkart API.
+Future<OrderDocs> collectDocs(
+    List<Map<String, dynamic>> orders, DocKind kind,
+    {bool fresh = false}) async {
+  final sorted = await _sorted(orders);
+  final one = <String, Map<String, dynamic>>{
+    for (final o in sorted) s(o['orderId']): o
+  };
+  final keys = [for (final id in one.keys) labelKey(id)];
+  final records = <Map<String, dynamic>>[];
+  // [fresh] makes them again from the marketplace instead of the saved ones.
+  for (var i = 0; !fresh && i < keys.length; i += 30) {
+    final got = await col('labels')
+        .where('keys', arrayContainsAny: keys.skip(i).take(30).toList())
+        .get();
+    records.addAll([for (final d in got.docs) d.data()]);
+  }
+  final found = matchLabels(one.keys, records);
+  final pdfs = <Uint8List>[];
+  final missing = <String>[];
+  final used = <Map<String, dynamic>>{};
+  for (final id in one.keys) {
+    final l = found[id];
+    final parts = [
+      if (kind != DocKind.invoice) l?['data'],
+      if (kind != DocKind.label) l?['invoice'],
+    ].whereType<Blob>().toList();
+    if (parts.isEmpty) {
+      missing.add(id);
+    } else if (used.add(l!)) {
+      pdfs.addAll([for (final p in parts) unpackLabel(p.bytes)]);
+    }
+  }
+  var why = <String, String>{};
+  var raw = false;
+  if (missing.isNotEmpty) {
+    final (more, got, errors) =
+        await _flipkart([for (final id in missing) one[id]!]);
+    if (more.isNotEmpty) {
+      final (label, invoice, ok) = await croppedLabels(more);
+      raw = !ok;
+      if (kind != DocKind.invoice || !ok) pdfs.add(label);
+      if (kind != DocKind.label && invoice != null) pdfs.add(invoice);
+    }
+    missing.removeWhere(got.contains);
+    why = errors;
+  }
+  return OrderDocs(
+      pdfs.isEmpty ? null : await mergePdfs(pdfs),
+      one.keys.toSet()..removeAll(missing),
+      {
+        for (final id in missing)
+          id: s(one[id]!['status']) == 'Pending'
+              ? 'Not packed yet, so there is no label'
+              : why[id] ??
+                  'No saved file. Sort its label once in Labels and it is kept',
+      },
+      raw: raw);
+}
+
+String _kindName(DocKind kind) => switch (kind) {
+      DocKind.label => 'labels',
+      DocKind.invoice => 'invoices',
+      DocKind.both => 'labels-invoices',
+    };
+
+Future<void> _sayMissing(
+        BuildContext context, Map<String, String> missing) =>
+    showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+              title: Text('No file for ${missing.length} orders'),
+              content: SizedBox(
+                width: 460,
+                child: SingleChildScrollView(
+                    child: SelectableText([
+                  for (final e in missing.entries) '${e.key}\n   ${e.value}'
+                ].join('\n'))),
+              ),
+              actions: [
+                FilledButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('OK'))
+              ],
+            ));
+
 /// Downloads the labels, invoices or both of these orders as one PDF, in the
-/// order given. Saved labels are used first, then the Flipkart API.
+/// chosen label order. Returns the order IDs that are in it.
 Future<Set<String>> downloadOrderDocs(BuildContext context,
     List<Map<String, dynamic>> orders, DocKind kind,
     {bool fresh = false}) async {
-  final one = <String, Map<String, dynamic>>{
-    for (final o in orders) s(o['orderId']): o
-  };
-  if (one.isEmpty) return {};
-  toast(context, 'Getting ${one.length} ${one.length == 1 ? 'file' : 'files'}...');
+  final count = {for (final o in orders) s(o['orderId'])}.length;
+  if (count == 0) return {};
+  toast(context, 'Getting $count ${count == 1 ? 'file' : 'files'}...');
   try {
-    final keys = [for (final id in one.keys) labelKey(id)];
-    final records = <Map<String, dynamic>>[];
-    // [fresh] makes them again from the marketplace instead of the saved ones.
-    for (var i = 0; !fresh && i < keys.length; i += 30) {
-      final got = await col('labels')
-          .where('keys', arrayContainsAny: keys.skip(i).take(30).toList())
-          .get();
-      records.addAll([for (final d in got.docs) d.data()]);
-    }
-    final found = matchLabels(one.keys, records);
-    final pdfs = <Uint8List>[];
-    final missing = <String>[];
-    final used = <Map<String, dynamic>>{};
-    for (final id in one.keys) {
-      final l = found[id];
-      final parts = [
-        if (kind != DocKind.invoice) l?['data'],
-        if (kind != DocKind.label) l?['invoice'],
-      ].whereType<Blob>().toList();
-      if (parts.isEmpty) {
-        missing.add(id);
-      } else if (used.add(l!)) {
-        pdfs.addAll([for (final p in parts) unpackLabel(p.bytes)]);
-      }
-    }
-    if (kind != DocKind.invoice && missing.isNotEmpty) {
-      final (more, got) =
-          await _flipkart([for (final id in missing) one[id]!]);
-      pdfs.addAll(more);
-      missing.removeWhere(got.contains);
-    }
-    final done = one.keys.toSet()..removeAll(missing);
+    final got = await collectDocs(orders, kind, fresh: fresh);
     if (!context.mounted) return {};
-    if (pdfs.isNotEmpty) {
-      final what = switch (kind) {
-        DocKind.label => 'labels',
-        DocKind.invoice => 'invoices',
-        DocKind.both => 'labels-invoices',
-      };
-      final bytes = await mergePdfs(pdfs);
-      if (!context.mounted) return {};
+    if (got.pdf != null) {
       await savePdf(context,
-          '$what-${DateTime.now().millisecondsSinceEpoch}.pdf', bytes);
+          '${_kindName(kind)}-${DateTime.now().millisecondsSinceEpoch}.pdf',
+          got.pdf!);
     }
-    if (context.mounted && missing.isNotEmpty) {
-      await showDialog<void>(
-          context: context,
-          builder: (context) => AlertDialog(
-                title: Text('Not found for ${missing.length} orders'),
-                content: SizedBox(
-                  width: 420,
-                  child: SingleChildScrollView(
-                      child: SelectableText(
-                          '${missing.join('\n')}\n\nSort their labels once in Label sorting and they are kept here.')),
-                ),
-                actions: [
-                  FilledButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('OK'))
-                ],
-              ));
+    if (context.mounted && got.raw) {
+      toast(context, 'Could not crop: saved as the marketplace sent it');
     }
-    return done;
+    if (context.mounted && got.missing.isNotEmpty) {
+      await _sayMissing(context, got.missing);
+    }
+    return got.done;
   } catch (e) {
     if (context.mounted) toast(context, 'Could not download: $e');
     return {};
+  }
+}
+
+String _safe(String v) {
+  final t = v.replaceAll(RegExp(r'[^A-Za-z0-9 ()_-]'), '_').trim();
+  return t.isEmpty ? 'Other' : t;
+}
+
+/// Labels, invoices and both, in folders, as one ZIP file.
+Future<void> downloadOrderZip(
+    BuildContext context, List<Map<String, dynamic>> orders) async {
+  if (orders.isEmpty) return toast(context, 'No orders chosen');
+  toast(context, 'Making the ZIP...');
+  try {
+    final folders = s((await labelPrefs())['folders']);
+    final groups = <String, List<Map<String, dynamic>>>{};
+    for (final o in orders) {
+      final account = _safe(s(o['account'])), courier = _safe(s(o['courier']));
+      final path = switch (folders) {
+        'courier' => courier,
+        'channelCourier' => '$account/$courier',
+        _ => account,
+      };
+      (groups[path] ??= []).add(o);
+    }
+    final zip = Archive();
+    final missing = <String, String>{};
+    for (final g in groups.entries) {
+      for (final kind in DocKind.values) {
+        final got = await collectDocs(g.value, kind);
+        if (got.pdf != null) {
+          zip.addFile(ArchiveFile(
+              '${g.key}/${_kindName(kind)}.pdf', got.pdf!.length, got.pdf!));
+        }
+        if (kind == DocKind.label) missing.addAll(got.missing);
+      }
+    }
+    if (!context.mounted) return;
+    if (zip.files.isNotEmpty) {
+      final bytes = Uint8List.fromList(ZipEncoder().encode(zip));
+      final name = 'orders-${DateTime.now().millisecondsSinceEpoch}.zip';
+      if (kIsWeb) {
+        await XFile.fromData(bytes, name: name, mimeType: 'application/zip')
+            .saveTo(name);
+        if (context.mounted) toast(context, 'Downloaded $name');
+      } else {
+        final path = await saveLabelFile(name, bytes);
+        if (context.mounted) toast(context, 'Saved: $path');
+      }
+    }
+    if (context.mounted && missing.isNotEmpty) {
+      await _sayMissing(context, missing);
+    }
+  } catch (e) {
+    if (context.mounted) toast(context, 'ZIP not made: $e');
   }
 }

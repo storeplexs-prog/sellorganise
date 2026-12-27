@@ -5,6 +5,8 @@ import '../data.dart';
 import '../ui.dart';
 import '../ims/files.dart';
 import '../widgets.dart';
+import 'order_table.dart';
+import 'so_table.dart';
 
 /// The order IDs still to be scanned before the courier leaves.
 List<String> toVerify(Iterable<Map<String, dynamic>> orders) => [
@@ -21,6 +23,59 @@ List<String> splitIds(String text) => {
         if (x.isNotEmpty) x
     }.toList();
 
+/// Hands over every packed order of the chosen accounts in one go.
+Future<void> quickDispatch(BuildContext context, List<Doc> docs) async {
+  final counts = <String, int>{
+    for (final a in {for (final d in docs) s(d.data()['account'])})
+      a: orderCount(docs
+          .map((d) => d.data())
+          .where((o) => s(o['account']) == a))
+  };
+  if (counts.isEmpty) return toast(context, 'No packed orders to hand over');
+  final chosen = counts.keys.toSet();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, set) => AlertDialog(
+        title: const Text('Quick dispatch'),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              for (final e in counts.entries)
+                CheckboxListTile(
+                  value: chosen.contains(e.key),
+                  title: Text(e.key.isEmpty ? 'No account' : e.key),
+                  subtitle: Text('${e.value} orders'),
+                  onChanged: (v) => set(() => v == true
+                      ? chosen.add(e.key)
+                      : chosen.remove(e.key)),
+                ),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: chosen.isEmpty
+                  ? null
+                  : () => Navigator.pop(context, true),
+              child: const Text('Mark handed over')),
+        ],
+      ),
+    ),
+  );
+  if (ok != true) return;
+  final hit = [
+    for (final d in docs)
+      if (chosen.contains(s(d.data()['account']))) d.reference
+  ];
+  await writeMany(hit, {'status': 'Shipped'});
+  if (context.mounted) toast(context, 'Handed over ${hit.length} lines');
+}
+
 /// Scan every parcel while handing it to the courier. A scanned order is
 /// marked dispatched; what stays on the list has not gone.
 class DispatchPage extends StatefulWidget {
@@ -31,9 +86,14 @@ class DispatchPage extends StatefulWidget {
 }
 
 class _DispatchPageState extends State<DispatchPage> {
+  static const _tabs = ['Unscanned', 'Scanned', 'Cancelled'];
   final _code = TextEditingController();
   final _focus = FocusNode();
-  final _log = <(bool, String)>[];
+  final _picked = <String>{};
+  final _filters = <String, String>{};
+  String _tab = 'Unscanned';
+  DateTime _day = DateTime.now();
+  (bool, String)? _said;
 
   @override
   void dispose() {
@@ -42,13 +102,40 @@ class _DispatchPageState extends State<DispatchPage> {
     super.dispose();
   }
 
+  Future<void> _handOver(Iterable<Doc> docs) async {
+    for (final d in docs) {
+      await d.reference
+          .update(stamped({'status': 'Shipped', 'dispatchChecked': true}));
+    }
+  }
+
+  Future<void> _scan(List<Doc> docs, String raw) async {
+    final code = raw.trim();
+    _code.clear();
+    _focus.requestFocus();
+    if (code.isEmpty) return;
+    final hit = [
+      for (final d in docs)
+        if (s(d.data()['status']) == 'Ready to ship' &&
+            (s(d.data()['orderId']).toLowerCase() == code.toLowerCase() ||
+                s(d.data()['tracking']).toLowerCase() == code.toLowerCase()))
+          d
+    ];
+    if (hit.isEmpty) {
+      setState(() => _said = (false, 'Not ready to ship: $code'));
+      return;
+    }
+    await _handOver(hit);
+    if (mounted) setState(() => _said = (true, 'Handed over: $code'));
+  }
+
   /// Many IDs at once, one on each line (or with commas).
-  Future<void> _paste(List<Doc> docs) async {
+  Future<void> _bulk(List<Doc> docs) async {
     final text = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Hand over many orders'),
+        title: const Text('Bulk add'),
         content: SizedBox(
           width: 420,
           child: TextField(
@@ -57,7 +144,7 @@ class _DispatchPageState extends State<DispatchPage> {
               maxLines: 12,
               autofocus: true,
               decoration: const InputDecoration(
-                  hintText: 'Paste order IDs, one on each line')),
+                  hintText: 'Paste order or tracking IDs, one on each line')),
         ),
         actions: [
           TextButton(
@@ -70,85 +157,104 @@ class _DispatchPageState extends State<DispatchPage> {
       ),
     );
     if (ok != true) return;
-    for (final id in splitIds(text.text)) {
-      if (!mounted) return;
-      await _scan(docs, id);
-    }
-  }
-
-  /// Hands over every packed order of the chosen accounts in one go.
-  Future<void> _quick(List<Doc> docs) async {
-    final counts = <String, int>{
-      for (final a in {for (final d in docs) s(d.data()['account'])})
-        a: orderCount(docs
-            .map((d) => d.data())
-            .where((o) => s(o['account']) == a))
-    };
-    if (counts.isEmpty) return toast(context, 'No packed orders to hand over');
-    final chosen = counts.keys.toSet();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, set) => AlertDialog(
-          title: const Text('Quick dispatch'),
-          content: SizedBox(
-            width: 420,
-            child: SingleChildScrollView(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                for (final e in counts.entries)
-                  CheckboxListTile(
-                    value: chosen.contains(e.key),
-                    title: Text(e.key.isEmpty ? 'No account' : e.key),
-                    subtitle: Text('${e.value} orders'),
-                    onChanged: (v) => set(() => v == true
-                        ? chosen.add(e.key)
-                        : chosen.remove(e.key)),
-                  ),
-              ]),
-            ),
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Cancel')),
-            FilledButton(
-                onPressed: chosen.isEmpty
-                    ? null
-                    : () => Navigator.pop(context, true),
-                child: const Text('Mark handed over')),
-          ],
-        ),
-      ),
-    );
-    if (ok != true) return;
+    final ids = {for (final id in splitIds(text.text)) id.toLowerCase()};
     final hit = [
       for (final d in docs)
-        if (chosen.contains(s(d.data()['account']))) d.reference
-    ];
-    await writeMany(hit, {'status': 'Shipped'});
-    if (mounted) toast(context, 'Handed over ${hit.length} lines');
-  }
-
-  Future<void> _scan(List<Doc> docs, String raw) async {
-    final code = raw.trim();
-    _code.clear();
-    _focus.requestFocus();
-    if (code.isEmpty) return;
-    final hit = [
-      for (final d in docs)
-        if (s(d.data()['orderId']).toLowerCase() == code.toLowerCase() ||
-            s(d.data()['tracking']).toLowerCase() == code.toLowerCase())
+        if (s(d.data()['status']) == 'Ready to ship' &&
+            (ids.contains(s(d.data()['orderId']).toLowerCase()) ||
+                ids.contains(s(d.data()['tracking']).toLowerCase())))
           d
     ];
-    if (hit.isEmpty) {
-      setState(() => _log.insert(0, (false, 'Not ready to ship: $code')));
+    await _handOver(hit);
+    final found = {
+      for (final d in hit) ...[
+        s(d.data()['orderId']).toLowerCase(),
+        s(d.data()['tracking']).toLowerCase()
+      ]
+    };
+    final missed = ids.difference(found);
+    if (mounted) {
+      setState(() => _said = (
+            missed.isEmpty,
+            '${hit.length} handed over'
+                '${missed.isEmpty ? '' : ', not found: ${missed.join(', ')}'}'
+          ));
+    }
+  }
+
+  /// Hand over by SKU: how many parcels of each are still here.
+  Future<void> _skuWise(List<Doc> waiting) async {
+    final bySku = <String, List<Doc>>{};
+    for (final d in waiting) {
+      (bySku[s(d.data()['sku'])] ??= []).add(d);
+    }
+    final sku = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('SKU wise'),
+        children: [
+          if (bySku.isEmpty)
+            const Padding(
+                padding: EdgeInsets.all(20),
+                child: Text('Nothing left to hand over.')),
+          for (final e in bySku.entries)
+            ListTile(
+              title: Text(e.key.isEmpty ? 'No SKU' : e.key),
+              subtitle: Text('${e.value.length} parcel lines'),
+              trailing: OutlinedButton(
+                  onPressed: () => Navigator.pop(context, e.key),
+                  child: const Text('Hand over all')),
+            ),
+        ],
+      ),
+    );
+    if (sku == null || !mounted) return;
+    if (!await confirm(context,
+        'Mark all ${bySku[sku]!.length} lines of this SKU handed over?')) {
       return;
     }
-    for (final d in hit) {
-      await d.reference
-          .update(stamped({'status': 'Shipped', 'dispatchChecked': true}));
+    await _handOver(bySku[sku]!);
+  }
+
+  String _sub(Doc d, List<Doc> all) {
+    var i = 0;
+    for (final x in all) {
+      if (s(x.data()['orderId']) != s(d.data()['orderId'])) continue;
+      i++;
+      if (x.id == d.id) break;
     }
-    if (mounted) setState(() => _log.insert(0, (true, 'Handed over: $code')));
+    return '$i';
+  }
+
+  List<SoColumn<Doc>> _columns(List<Doc> all) {
+    SoColumn<Doc> col(
+            String title, double width, String Function(Doc) value,
+            {String? filter, bool bold = false}) =>
+        SoColumn(title, width, (d) => cellText(value(d), bold: bold),
+            sort: value, text: value, filter: filter);
+    return [
+      col('Order ID', 190, (d) => s(d.data()['orderId']), bold: true),
+      col('Sub order', 80, (d) => _sub(d, all)),
+      col('Tracking ID', 150, (d) => s(d.data()['tracking'])),
+      col('Channel', 180, (d) => s(d.data()['account']), filter: 'Channel'),
+      col('Courier', 130, (d) => s(d.data()['courier']), filter: 'Courier'),
+      col(
+          'Product / SKU',
+          220,
+          (d) =>
+              '${s(d.data()['sku'])}\nQty: ${n(d.data()['qty']).toStringAsFixed(0)}'),
+      col('Picklist', 120, (d) => s(d.data()['picklist'])),
+      col('Dispatch by', 100, (d) => s(d.data()['shipBy'])),
+      SoColumn('Status', 100, (d) => Align(
+          alignment: Alignment.centerLeft,
+          child: Pill(
+              _tab,
+              _tab == 'Scanned'
+                  ? AppColors.green
+                  : _tab == 'Cancelled'
+                      ? AppColors.red
+                      : AppColors.amber))),
+    ];
   }
 
   @override
@@ -156,83 +262,157 @@ class _DispatchPageState extends State<DispatchPage> {
         query: col('orders').where('status',
             whereIn: ['Ready to ship', 'Shipped', 'Cancelled']),
         builder: (context, all) {
-          final docs = [
-            for (final d in all)
-              if (s(d.data()['status']) == 'Ready to ship') d
+          final day = ymd(_day);
+          bool inTab(Map<String, dynamic> o, String tab) {
+            final by = s(o['shipBy']);
+            return switch (tab) {
+              'Unscanned' => s(o['status']) == 'Ready to ship' &&
+                  (by.isEmpty || by.compareTo(day) <= 0),
+              'Scanned' => s(o['status']) == 'Shipped' &&
+                  o['dispatchChecked'] == true &&
+                  dayOfTime(o['tDispatched']) == day,
+              _ => s(o['status']) == 'Cancelled' &&
+                  (by == day || dayOfTime(o['tCancelled']) == day),
+            };
+          }
+
+          final lists = {
+            for (final t in _tabs)
+              t: [for (final d in all) if (inTab(d.data(), t)) d]
+          };
+          int count(String t) => orderCount(lists[t]!.map((d) => d.data()));
+          final options = {
+            'Channel':
+                {for (final d in lists[_tab]!) s(d.data()['account'])}.toList(),
+            'Courier':
+                {for (final d in lists[_tab]!) s(d.data()['courier'])}.toList(),
+          };
+          final rows = [
+            for (final d in lists[_tab]!)
+              if ((_filters['Channel'] == null ||
+                      s(d.data()['account']) == _filters['Channel']) &&
+                  (_filters['Courier'] == null ||
+                      s(d.data()['courier']) == _filters['Courier']))
+                d
           ];
-          List<Map<String, dynamic>> where(bool Function(Map<String, dynamic>) t) =>
-              [for (final d in all) if (t(d.data())) d.data()];
-          final scanned = where((o) =>
-              s(o['status']) == 'Shipped' && o['dispatchChecked'] == true);
-          final cancelled = where((o) => s(o['status']) == 'Cancelled');
-          final left = toVerify(docs.map((d) => d.data()));
-          final unscanned = docs.map((d) => d.data()).toList();
-          return ListView(padding: const EdgeInsets.all(20), children: [
-            Wrap(spacing: 10, runSpacing: 10, children: [
-              StatCard(
-                  label: 'Total',
-                  value: '${orderCount([...unscanned, ...scanned, ...cancelled])}',
-                  width: 140),
-              StatCard(label: 'Unscanned', value: '${left.length}', width: 140),
-              StatCard(
-                  label: 'Scanned', value: '${orderCount(scanned)}', width: 140),
-              StatCard(
-                  label: 'Cancelled',
-                  value: '${orderCount(cancelled)}',
-                  width: 140),
-              OutlinedButton.icon(
-                  onPressed: () => giveSheet(
-                          context, 'dispatch-${today()}.xlsx', [
-                        ['Order ID', 'Account', 'SKU', 'Courier', 'Tracking ID', 'State'],
-                        for (final (state, list) in [
-                          ('Unscanned', unscanned),
-                          ('Scanned', scanned),
-                          ('Cancelled', cancelled)
-                        ])
-                          for (final o in list)
-                            [o['orderId'], o['account'], o['sku'], o['courier'],
-                             o['tracking'], state],
+          return LayoutBuilder(
+            builder: (context, box) => SingleChildScrollView(
+              child: SizedBox(
+                height: box.maxHeight < 640 ? 640 : box.maxHeight,
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      PageHead('Dispatch Verification', actions: [
+                        OutlinedButton.icon(
+                            onPressed: () async {
+                              final d = await showDatePicker(
+                                  context: context,
+                                  initialDate: _day,
+                                  firstDate: DateTime(2024),
+                                  lastDate: DateTime(2035));
+                              if (d != null) setState(() => _day = d);
+                            },
+                            icon: const Icon(Icons.calendar_today, size: 16),
+                            label: Text(day)),
+                        OutlinedButton.icon(
+                            onPressed: () =>
+                                giveSheet(context, 'dispatch-$day.xlsx', [
+                                  [
+                                    'Order ID', 'Account', 'SKU', 'Courier',
+                                    'Tracking ID', 'State'
+                                  ],
+                                  for (final t in _tabs)
+                                    for (final d in lists[t]!)
+                                      [
+                                        d.data()['orderId'],
+                                        d.data()['account'],
+                                        d.data()['sku'],
+                                        d.data()['courier'],
+                                        d.data()['tracking'],
+                                        t
+                                      ],
+                                ]),
+                            icon: const Icon(Icons.download, size: 16),
+                            label: const Text('Export')),
                       ]),
-                  icon: const Icon(Icons.download, size: 18),
-                  label: const Text('Export')),
-            ]),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _code,
-              focusNode: _focus,
-              autofocus: true,
-              onSubmitted: (v) => _scan(docs, v),
-              decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.qr_code_scanner),
-                  hintText: 'Scan each parcel at handover, then press Enter'),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Wrap(spacing: 10, runSpacing: 10, children: [
+                          StatCard(
+                              label: 'Total shipments',
+                              value:
+                                  '${_tabs.fold<int>(0, (a, t) => a + count(t))}',
+                              width: 160),
+                          for (final t in _tabs)
+                            StatCard(
+                                label: t, value: '${count(t)}', width: 160),
+                        ]),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+                        child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              SizedBox(
+                                width: 300,
+                                child: TextField(
+                                  controller: _code,
+                                  focusNode: _focus,
+                                  autofocus: true,
+                                  onSubmitted: (v) => _scan(all, v),
+                                  decoration: const InputDecoration(
+                                      isDense: true,
+                                      prefixIcon: Icon(Icons.qr_code_scanner),
+                                      hintText: 'Scan tracking ID'),
+                                ),
+                              ),
+                              OutlinedButton.icon(
+                                  onPressed: () => _bulk(all),
+                                  icon: const Icon(Icons.add_box_outlined,
+                                      size: 18),
+                                  label: const Text('Bulk add')),
+                              OutlinedButton.icon(
+                                  onPressed: () =>
+                                      _skuWise(lists['Unscanned']!),
+                                  icon: const Icon(Icons.add_box_outlined,
+                                      size: 18),
+                                  label: const Text('SKU wise')),
+                              for (final t in _tabs)
+                                ChoiceChip(
+                                    label: Text('$t (${count(t)})'),
+                                    selected: _tab == t,
+                                    onSelected: (_) => setState(() {
+                                          _tab = t;
+                                          _picked.clear();
+                                          _filters.clear();
+                                        })),
+                              if (_said != null)
+                                Text(_said!.$2,
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        color: _said!.$1
+                                            ? AppColors.green
+                                            : AppColors.red)),
+                            ]),
+                      ),
+                      Expanded(
+                        child: SoTable<Doc>(
+                          rows: rows,
+                          columns: _columns(all),
+                          keyOf: (d) => d.id,
+                          picked: _picked,
+                          onChanged: () => setState(() {}),
+                          filterOptions: options,
+                          filters: _filters,
+                          csvName: 'dispatch',
+                        ),
+                      ),
+                    ]),
+              ),
             ),
-            const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              OutlinedButton.icon(
-                  onPressed: () => _paste(docs),
-                  icon: const Icon(Icons.content_paste, size: 18),
-                  label: const Text('Paste many IDs')),
-              OutlinedButton.icon(
-                  onPressed: () => _quick(docs),
-                  icon: const Icon(Icons.local_shipping_outlined, size: 18),
-                  label: const Text('Quick dispatch')),
-            ]),
-            const SizedBox(height: 12),
-            for (final (ok, text) in _log.take(5))
-              ListTile(
-                  dense: true,
-                  leading: Icon(ok ? Icons.check_circle : Icons.error,
-                      color: ok ? AppColors.green : AppColors.red),
-                  title: Text(text)),
-            AppCard(
-              title: 'Still to hand over',
-              subtitle: '${left.length} order${left.length == 1 ? '' : 's'}',
-              child: Column(children: [
-                for (final id in left.take(100))
-                  ListTile(dense: true, title: Text(id)),
-              ]),
-            ),
-          ]);
+          );
         },
       );
 }

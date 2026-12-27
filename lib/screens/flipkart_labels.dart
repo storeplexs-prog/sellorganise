@@ -1,11 +1,12 @@
 import 'dart:convert';
 
-import 'package:file_selector/file_selector.dart';
-import 'package:flutter/foundation.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../data.dart';
-import '../labels/save.dart';
+import '../ims/logic.dart';
+import '../ims/store.dart' show saveMaster;
+import '../label_docs.dart';
 import '../otp.dart' show mailService;
 import '../ui.dart';
 import '../widgets.dart';
@@ -84,6 +85,76 @@ class _FlipkartLabelsPageState extends State<FlipkartLabelsPage> {
     });
   }
 
+  /// Size, weight and GST that Flipkart needs, filled right here.
+  Future<void> _fill(Map<String, dynamic> x) async {
+    final sku = s(x['sku']).trim();
+    try {
+      final masters = {
+        for (final d in (await col('masterSkus').get()).docs)
+          s(d.data()['code']).isEmpty ? d.id : s(d.data()['code']): d.data()
+      };
+      var code = '';
+      for (final d in (await col('listingMap').get()).docs) {
+        final m = d.data();
+        if (s(m['account']) == _account &&
+            s(m['sku']).toLowerCase() == sku.toLowerCase()) {
+          code = s(m['master']);
+        }
+      }
+      code = findCode(code.isEmpty ? sku : code, masters.keys) ?? '';
+      if (!mounted) return;
+      if (code.isEmpty) {
+        return toast(context, 'First link $sku to a Master SKU');
+      }
+      final old = Map<String, dynamic>.from(
+          (masters[code]!['info'] as Map?) ?? const {});
+      final gst = {
+        for (final d in (await col('categories').get()).docs)
+          s(d.data()['name']): d.data()['gst']
+      };
+      final category = s(masters[code]!['category']);
+      if (!mounted) return;
+      const sizes = {
+        'length': 'Length (cm)',
+        'breadth': 'Breadth (cm)',
+        'height': 'Height (cm)',
+        'weight': 'Weight (kg)',
+      };
+      final out = await showRecordForm(context,
+          title: code,
+          fields: [
+            for (final e in sizes.entries)
+              FieldSpec(e.key, e.value,
+                  type: FieldType.number, required: true),
+            const FieldSpec('category', 'Product category', required: true),
+            const FieldSpec('gst', 'GST %',
+                type: FieldType.number, required: true),
+          ],
+          initial: {
+            for (final k in sizes.keys) k: old[k],
+            'category': category,
+            'gst': gst[category],
+          });
+      if (out == null || !mounted) return;
+      final cat = s(out['category']).trim().replaceAll('/', '-');
+      if (sizes.keys.any((k) => n(out[k]) <= 0) ||
+          cat.isEmpty ||
+          s(out['gst']).isEmpty) {
+        return toast(context, 'Fill every box with a correct number');
+      }
+      await col('categories')
+          .doc(cat)
+          .set({'name': cat, 'gst': n(out['gst'])}, SetOptions(merge: true));
+      await saveMaster(code, {
+        'category': cat,
+        'info': {...old, for (final k in sizes.keys) k: s(out[k])},
+      });
+      if (mounted) await _load();
+    } catch (e) {
+      if (mounted) toast(context, 'Not saved: $e');
+    }
+  }
+
   List<String> _chosen(List<Map<String, dynamic>> from) => [
         for (final x in from)
           if (_picked.contains(x['shipmentId'])) '${x['shipmentId']}'
@@ -124,27 +195,37 @@ class _FlipkartLabelsPageState extends State<FlipkartLabelsPage> {
     await _change('api_fk_pack', ids, 'packed. Download their labels below.');
   }
 
-  Future<void> _download() async {
+  /// Labels come cropped and sorted; invoices are their own file.
+  Future<void> _download({bool invoices = false}) async {
     final ids = _chosen(_packed);
     setState(() => _busy = true);
     final r = await _ask('api_fk_labels', ids);
     if (!mounted) return;
-    setState(() => _busy = false);
-    if (r['ok'] != true) return toast(context, '${r['error']}');
+    if (r['ok'] != true) {
+      setState(() => _busy = false);
+      return toast(context, '${r['error']}');
+    }
     try {
-      final bytes = base64Decode('${r['pdf']}');
-      final name = 'flipkart-labels-${DateTime.now().millisecondsSinceEpoch}.pdf';
-      if (kIsWeb) {
-        await XFile.fromData(bytes, name: name, mimeType: 'application/pdf')
-            .saveTo(name);
-        if (mounted) toast(context, 'Downloaded $name');
+      final (label, invoice, ok) =
+          await croppedLabels([base64Decode('${r['pdf']}')]);
+      if (!mounted) return;
+      final file = invoices && ok ? invoice : label;
+      if (file == null) {
+        toast(context, 'No invoice in these files');
       } else {
-        final path = await saveLabelFile(name, bytes);
-        if (mounted) toast(context, 'Saved: $path');
+        await savePdf(
+            context,
+            'flipkart-${invoices && ok ? 'invoices' : 'labels'}-'
+            '${DateTime.now().millisecondsSinceEpoch}.pdf',
+            file);
+        if (mounted && !ok) {
+          toast(context, 'Could not crop: saved as Flipkart sent it');
+        }
       }
     } catch (e) {
-      if (mounted) toast(context, 'Could not save the labels: $e');
+      if (mounted) toast(context, 'Could not save the file: $e');
     }
+    if (mounted) setState(() => _busy = false);
   }
 
   Widget _row(Map<String, dynamic> x, String note, {bool pick = true}) {
@@ -163,6 +244,11 @@ class _FlipkartLabelsPageState extends State<FlipkartLabelsPage> {
           if ('${x['by'] ?? ''}'.isNotEmpty) 'Ship by ${x['by']}',
           if (note.isNotEmpty) note,
         ].join(' · ')),
+        secondary: note.startsWith('Add ')
+            ? OutlinedButton(
+                onPressed: _busy ? null : () => _fill(x),
+                child: const Text('Fill size & GST'))
+            : null,
       ),
     );
   }
@@ -235,9 +321,15 @@ class _FlipkartLabelsPageState extends State<FlipkartLabelsPage> {
                   FilledButton.icon(
                       onPressed: _busy || _chosen(_packed).isEmpty
                           ? null
-                          : _download,
+                          : () => _download(),
                       icon: const Icon(Icons.download, size: 18),
                       label: const Text('Download labels')),
+                  OutlinedButton.icon(
+                      onPressed: _busy || _chosen(_packed).isEmpty
+                          ? null
+                          : () => _download(invoices: true),
+                      icon: const Icon(Icons.description_outlined, size: 18),
+                      label: const Text('Download invoices')),
                   OutlinedButton.icon(
                       onPressed: _busy || _chosen(_packed).isEmpty
                           ? null

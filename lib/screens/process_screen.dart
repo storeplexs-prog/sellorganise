@@ -288,6 +288,7 @@ class _ProcessScreenState extends State<ProcessScreen> {
       return false;
     }
     final said = <String>[];
+    final batch = 'B-${DateTime.now().millisecondsSinceEpoch ~/ 1000}';
     for (final a in accounts) {
       final part = [
         for (final d in mine)
@@ -310,7 +311,11 @@ class _ProcessScreenState extends State<ProcessScreen> {
         await writeMany([
           for (final d in part)
             if (done.contains(s(d.data()['orderId']))) d.reference
-        ], {'status': 'Ready to ship'});
+        ], {
+          'status': 'Ready to ship',
+          'batch': batch,
+          'batchAt': DateTime.now().millisecondsSinceEpoch,
+        });
         said.add('$a: ${done.length} packed');
         for (final f in (res['failed'] as List?) ?? const []) {
           said.add('$f');

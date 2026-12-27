@@ -225,18 +225,29 @@ Future<AutoResult> runProcessor(AutoRules rules) async {
     // History of runs, newest first, for the Auto Processor page.
     final history = col('settings').doc('autoRuns');
     final old = ((await history.get()).data()?['list'] as List?) ?? const [];
+    final byId = {for (final d in got) d.id: d.data()};
+    Map<String, dynamic> line(String k) => {
+          'o': s(byId[k]!['orderId']),
+          'a': s(byId[k]!['account']),
+          's': s(byId[k]!['sku']),
+          'c': s(byId[k]!['courier']),
+          'q': n(byId[k]!['qty']),
+        };
     await history.set({
       'list': [
         {
           'id': id,
           'at': now.millisecondsSinceEpoch,
           'held': plan.held.length,
-          'orders': [
-            for (final k in plan.changes.keys)
-              s(got.firstWhere((d) => d.id == k).data()['orderId'])
+          'orders': [for (final k in plan.changes.keys) s(byId[k]!['orderId'])],
+          // Kept short, so the history stays within one record.
+          'lines': [for (final k in plan.changes.keys.take(250)) line(k)],
+          'fails': [
+            for (final e in plan.held.entries.take(60))
+              {...line(e.key), 'why': e.value}
           ],
         },
-        ...old.take(29),
+        ...old.take(19),
       ]
     });
   }
