@@ -7,6 +7,7 @@ import '../ims/logic.dart';
 import '../ims/order_logic.dart' show isPacked;
 import '../ims/store.dart' show myName, saveChanges;
 import '../ims/xlsx.dart';
+import '../photo.dart';
 import '../popup.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -694,14 +695,18 @@ class _PutawayScanState extends State<PutawayScan> {
                                   DataCell(Text(
                                       '${s(x['orderId'])}\nAWB: ${s(x['awb'])}')),
                                   DataCell(SizedBox(
-                                    width: 220,
-                                    child: Text(
+                                    width: 270,
+                                    child: Row(children: [
+                                      SkuPhoto(_masters[s(x['code'])]?.photo ?? ''),
+                                      const SizedBox(width: 10),
+                                      Expanded(child: Text(
                                         _masters[s(x['code'])]?.name.isNotEmpty ==
                                                 true
                                             ? '${_masters[s(x['code'])]!.name}\n${s(x['sku'])}'
                                             : s(x['sku']),
                                         maxLines: 3,
-                                        overflow: TextOverflow.ellipsis),
+                                        overflow: TextOverflow.ellipsis)),
+                                    ]),
                                   )),
                                   DataCell(Text(n(x['qty']).toStringAsFixed(0))),
                                   DataCell(SizedBox(

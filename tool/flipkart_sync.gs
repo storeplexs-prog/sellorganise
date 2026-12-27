@@ -50,6 +50,11 @@ function flipkartSync() {
     amazonSync(); // amazon_sync.gs, on the same timer
     fkHistory_(props, started);
     azHistory_(props, started); // amazon_sync.gs
+    try {
+      photoSync_(props, started); // flipkart_labels.gs
+    } catch (e) {
+      errors.push('Pictures: ' + e.message);
+    }
     // Not thrown: the app shows it, and a timer would mail every failure.
     if (errors.length) console.error(errors.join(' | '));
   } finally {

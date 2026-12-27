@@ -706,3 +706,92 @@ function fkSchedules_(props) {
 
   due.forEach(function (x) { props.setProperty('SRV_' + x.time + (x.accounts || []).join(), day); });
 }
+
+/* ---------- Product pictures from the listings ---------- */
+
+/**
+ * Gives every master SKU without a picture the one of a linked listing. Only
+ * the address of the picture is kept. Runs every six hours.
+ */
+function photoSync_(props, started) {
+  const cache = CacheService.getScriptCache();
+  if (cache.get('photoSync') || Date.now() - started > 3 * 60000) return;
+  cache.put('photoSync', '1', 21600);
+  const pictures = {}; // account|sku -> address
+  fkConnections_(props).forEach(function (c) {
+    if (!chanOn_(c.account, 'active')) return;
+    try {
+      fkPictures_(fkToken_(c.n, c.id, c.secret), c.account, pictures, started);
+    } catch (e) {
+      console.error(c.account + ' pictures: ' + e.message);
+    }
+  });
+  apiAll_(props).forEach(function (c) {
+    if (c.portal !== 'Amazon' || !chanOn_(c.account, 'active')) return;
+    try {
+      azPictures_(c, pictures, started);
+    } catch (e) {
+      console.error(c.account + ' pictures: ' + e.message);
+    }
+  });
+  if (!Object.keys(pictures).length) return;
+  const masters = {}, lower = {};
+  azQuery_('masterSkus').forEach(function (m) {
+    masters[m._id] = m;
+    lower[m._id.toLowerCase()] = m._id;
+  });
+  const links = {};
+  azQuery_('listingMap').forEach(function (l) {
+    if (l.master && l.sku) links[(l.account + '|' + l.sku).toLowerCase()] = l.master;
+  });
+  let added = 0;
+  Object.keys(pictures).forEach(function (key) {
+    const sku = key.slice(key.indexOf('|') + 1);
+    const m = masters[links[key] || lower[sku]];
+    if (!m || m.photo || Date.now() - started > 5 * 60000) return;
+    fkPatch_('projects/' + FK_PROJECT + '/databases/(default)/documents/masterSkus/' + m._id,
+      { photo: pictures[key] });
+    m.photo = pictures[key];
+    added++;
+  });
+  console.log('pictures: ' + Object.keys(pictures).length + ' listings, ' + added + ' added');
+}
+
+function fkPictures_(token, account, out, started) {
+  ['ACTIVE', 'INACTIVE'].forEach(function (state) {
+    for (let batch = 0; batch < 100 && Date.now() - started < 4 * 60000; batch++) {
+      const list = fkCall_(token, FK_HOST + '/sellers/listings/v3/product/search',
+        { internalState: state, batchNo: batch }).listingData || [];
+      list.forEach(function (x) {
+        const url = String(x.product_image_url || '')
+          .replace('{@width}', '160').replace('{@height}', '160').replace('{@quality}', '70')
+          .replace(/^http:/, 'https:');
+        if (x.sku && url.indexOf('https:') === 0) out[(account + '|' + x.sku).toLowerCase()] = url;
+      });
+      if (list.length < 20) break;
+    }
+  });
+}
+
+function azPictures_(c, out, started) {
+  const token = azToken_(c);
+  let page = '';
+  for (let i = 0; i < 50 && Date.now() - started < 4 * 60000; i++) {
+    const r = UrlFetchApp.fetch(AZ_HOST + '/listings/2021-08-01/items/' +
+      encodeURIComponent(c.fields.sellerId) + '?marketplaceIds=' + AZ_MARKET +
+      '&includedData=summaries&pageSize=20' + (page ? '&pageToken=' + encodeURIComponent(page) : ''),
+      { headers: { 'x-amz-access-token': token }, muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) {
+      throw new Error('Amazon ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 200));
+    }
+    const res = JSON.parse(r.getContentText() || '{}');
+    (res.items || []).forEach(function (it) {
+      const image = ((it.summaries || [])[0] || {}).mainImage || {};
+      const url = String(image.link || '').replace(/\.(jpg|jpeg|png)$/i, '._SS160_.$1');
+      if (it.sku && url.indexOf('https:') === 0) out[(c.account + '|' + it.sku).toLowerCase()] = url;
+    });
+    page = (res.pagination || {}).nextToken || '';
+    if (!page) break;
+    Utilities.sleep(250);
+  }
+}

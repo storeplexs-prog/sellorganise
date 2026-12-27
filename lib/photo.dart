@@ -17,9 +17,11 @@ class SkuPhoto extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget empty() => Icon(Icons.inventory_2_outlined,
         size: size * 0.5, color: AppColors.muted);
+    // A picture from a listing is kept as its web address.
+    final web = data.startsWith('https://');
     Uint8List? bytes;
     try {
-      if (data.isNotEmpty) bytes = base64Decode(data);
+      if (data.isNotEmpty && !web) bytes = base64Decode(data);
     } catch (_) {}
     return ClipRRect(
       borderRadius: BorderRadius.circular(9),
@@ -27,7 +29,13 @@ class SkuPhoto extends StatelessWidget {
         width: size,
         height: size,
         color: const Color(0xFFF1F2F6),
-        child: bytes == null
+        child: web
+            ? Image.network(data,
+                fit: BoxFit.contain,
+                gaplessPlayback: true,
+                webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+                errorBuilder: (_, __, ___) => empty())
+            : bytes == null
             ? empty()
             : Image.memory(bytes,
                 fit: BoxFit.cover,
