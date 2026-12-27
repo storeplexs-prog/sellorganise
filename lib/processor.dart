@@ -9,6 +9,8 @@ import 'screens/ops_board.dart' show isUpcoming;
 import 'otp.dart' show mailService;
 import 'ims/logic.dart';
 import 'rtd.dart';
+import 'report_runs.dart';
+import 'team.dart' show seesOrders;
 
 /// Auto processor: moves new orders forward by itself while the app is open.
 /// Schedules and "Auto Process Now" pack Flipkart orders, which makes their
@@ -403,9 +405,27 @@ class AutoProcessor {
     }
   }
 
+  bool _reporting = false;
+
+  Future<void> _reports() async {
+    if (_reporting || !seesOrders) return;
+    _reporting = true;
+    try {
+      await runDueReports();
+    } catch (e) {
+      debugPrint('Report schedule: $e');
+    } finally {
+      _reporting = false;
+    }
+  }
+
   void start() {
-    _clock = Timer.periodic(const Duration(minutes: 1), (_) => _schedules());
+    _clock = Timer.periodic(const Duration(minutes: 1), (_) {
+      _schedules();
+      _reports();
+    });
     _schedules();
+    _reports();
     _rulesSub = col('settings').doc('processor').snapshots().listen((d) {
       _rules = AutoRules.from(d.data());
       _run();

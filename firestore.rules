@@ -32,7 +32,7 @@ service cloud.firestore {
     }
     match /{coll}/{id} {
       allow read, write: if coll != 'members' && coll != 'otp' && coll != 'pwage' && member()
-        && (!(coll in ['orders', 'labels', 'trash', 'pnl']) || seesOrders());
+        && (!(coll in ['orders', 'labels', 'trash', 'pnl', 'reportRuns']) || seesOrders());
     }
   }
 }

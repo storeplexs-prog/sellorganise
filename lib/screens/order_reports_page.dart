@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../data.dart';
 import '../ims/files.dart';
 import '../widgets.dart';
+import '../report_runs.dart';
 import 'daily_report.dart';
 import 'dashboard_screen.dart' show topSkus;
+import 'report_history.dart';
 import 'returns_page.dart' show returnTab;
 
 const reportHead = [
@@ -61,14 +63,16 @@ class OrderReportsPage extends StatefulWidget {
 class _OrderReportsPageState extends State<OrderReportsPage> {
   int _days = 30;
 
-  Future<void> _make(String file,
-      List<List<Object?>> Function(List<Map<String, dynamic>>) build) async {
-    final from = ymd(DateTime.now().subtract(Duration(days: _days - 1)));
-    final got = await col('orders').where('date', isGreaterThanOrEqualTo: from).get();
-    final rows = build([for (final d in got.docs) d.data()]);
+  Future<void> _make(String title, String file) async {
+    final rows = await orderReportRows(file, _days);
     if (!mounted) return;
     if (rows.length < 2) return toast(context, 'Nothing to show in this report');
     await giveSheet(context, '$file-${today()}.xlsx', rows);
+    try {
+      await saveReportRun(title, file, 'Last $_days days', rows, orders: true);
+    } catch (e) {
+      if (mounted) toast(context, 'Downloaded, but not kept in history: $e');
+    }
   }
 
   @override
@@ -86,17 +90,21 @@ class _OrderReportsPageState extends State<OrderReportsPage> {
       DailyReportCard(
           reports: {for (final r in reports) r.$2: r.$1}),
       const SizedBox(height: 12),
-      for (final (title, file, build) in reports)
+      for (final (title, file, _) in reports)
         Card(
           child: ListTile(
             title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
             subtitle: Text('Last $_days days, by order date'),
             trailing: OutlinedButton.icon(
-                onPressed: () => _make(file, build),
+                onPressed: () => _make(title, file),
                 icon: const Icon(Icons.download),
                 label: const Text('Excel')),
           ),
         ),
+      const SizedBox(height: 12),
+      const ReportSchedules(),
+      const SizedBox(height: 12),
+      const ReportHistory(),
     ]);
   }
 }
