@@ -71,7 +71,7 @@ function send_(user) {
       'If you did not try to log in, reset your password.',
     htmlBody: page_('Your login code is ' + code + '. It works for 10 minutes.', 'Verify your login',
       p_('Enter this code to finish signing in to <b>' + esc_(user.email) + '</b>.') +
-      '<div style="background:#EEF3FD;border-radius:10px;padding:18px;text-align:center;font-size:34px;font-weight:700;letter-spacing:10px;color:#1B429F;margin:20px 0">' + code + '</div>' +
+      '<div style="background:' + SOFT + ';border:1px dashed #A5A0FF;border-radius:14px;padding:22px;text-align:center;font-size:36px;font-weight:700;letter-spacing:12px;color:' + BRAND + ';margin:22px 0">' + code + '</div>' +
       p_('The code works for 10 minutes. Never share it with anyone. SellOrganise will not ask you for it by phone or message.') +
       note_('Did not try to log in? Someone may know your password. Reset it from the login screen.')),
   });
@@ -126,31 +126,64 @@ function esc_(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-/** One layout for every email: header, white card, footer. */
+const LOGO_URL = 'https://sellorganise.online/logo.png';
+const INK = '#1A1B3A', BRAND = '#4B3FD1', SOFT = '#F1F0FF', TEXT = '#3D3F5C', MUTED = '#7A7C99', LINE = '#E7E6F5';
+const FONT = "font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
+/** One layout for every email: logo bar, white card, footer. */
 function page_(preview, title, body) {
   return '<div style="display:none;max-height:0;overflow:hidden">' + esc_(preview) + '</div>' +
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F2F4F7;font-family:Segoe UI,Roboto,Arial,sans-serif"><tr><td align="center" style="padding:32px 12px">' +
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #E4E7EC;border-radius:14px;overflow:hidden">' +
-    '<tr><td style="background:#0F172A;padding:20px 32px;color:#ffffff;font-size:18px;font-weight:700">SellOrganise' +
-    '<div style="color:#9DB8FF;font-size:12px;font-weight:400;margin-top:2px">Every seller account in one place</div></td></tr>' +
-    '<tr><td style="padding:30px 32px 26px"><h1 style="margin:0 0 14px;font-size:22px;line-height:1.3;color:#0F172A">' + esc_(title) + '</h1>' + body +
-    '<p style="margin:26px 0 0;font-size:15px;line-height:1.6;color:#334155">Regards,<br>Team SellOrganise</p></td></tr>' +
-    '<tr><td style="border-top:1px solid #E4E7EC;background:#F9FAFB;padding:18px 32px;font-size:12px;line-height:1.7;color:#64748B">' +
-    'Need help? Write to <a href="mailto:' + FROM + '" style="color:#2458D3">' + FROM + '</a><br>' +
-    '<a href="' + APP_URL + '" style="color:#2458D3">app.sellorganise.online</a><br>' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F4FB;' + FONT + '"><tr><td align="center" style="padding:36px 12px">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px">' +
+    '<tr><td style="background:' + INK + ';padding:24px 34px;border-radius:20px 20px 0 0">' +
+    '<table role="presentation" cellpadding="0" cellspacing="0"><tr>' +
+    '<td style="padding-right:14px"><img src="' + LOGO_URL + '" width="46" height="46" alt="SellOrganise" style="display:block;border:0;border-radius:11px"></td>' +
+    '<td style="' + FONT + '"><div style="color:#ffffff;font-size:20px;font-weight:700;letter-spacing:.2px">SellOrganise</div>' +
+    '<div style="color:#A5A0FF;font-size:12px;margin-top:2px">Every seller account in one place</div></td></tr></table></td></tr>' +
+    '<tr><td style="height:4px;line-height:4px;font-size:0;background:#A5A0FF">&nbsp;</td></tr>' +
+    '<tr><td style="background:#ffffff;padding:36px 34px 30px;border-left:1px solid ' + LINE + ';border-right:1px solid ' + LINE + '">' +
+    '<h1 style="margin:0 0 18px;font-size:25px;line-height:1.3;color:' + INK + ';font-weight:700">' + esc_(title) + '</h1>' + body +
+    '<p style="margin:30px 0 0;font-size:15px;line-height:1.6;color:' + TEXT + '">Regards,<br><b style="color:' + INK + '">Team SellOrganise</b></p></td></tr>' +
+    '<tr><td style="background:#FBFBFF;border:1px solid ' + LINE + ';border-radius:0 0 20px 20px;padding:20px 34px;font-size:12px;line-height:1.8;color:' + MUTED + '">' +
+    'Need help? <a href="mailto:' + FROM + '" style="color:' + BRAND + ';text-decoration:none">' + FROM + '</a><br>' +
+    '<a href="https://sellorganise.online/" style="color:' + BRAND + ';text-decoration:none">sellorganise.online</a><br>' +
     'This is an automatic email about your SellOrganise account.</td></tr></table></td></tr></table>';
 }
 
 function p_(html) {
-  return '<p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#334155">' + html + '</p>';
+  return '<p style="margin:0 0 13px;font-size:15px;line-height:1.65;color:' + TEXT + '">' + html + '</p>';
 }
 
 function note_(html) {
-  return '<p style="margin:20px 0 0;padding:12px 14px;background:#FFF7ED;border-radius:8px;font-size:13px;line-height:1.6;color:#7C4A03">' + html + '</p>';
+  return '<p style="margin:22px 0 0;padding:13px 16px;background:#FFF5F1;border-left:3px solid #FF6B4A;border-radius:0 10px 10px 0;font-size:13px;line-height:1.6;color:#8A3A26">' + html + '</p>';
 }
 
 function button_(url, text) {
-  return '<p style="margin:20px 0"><a href="' + url + '" style="display:inline-block;background:#2458D3;color:#ffffff;padding:13px 26px;border-radius:8px;text-decoration:none;font-size:15px;font-weight:700">' + text + '</a></p>';
+  return '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px 0"><tr><td style="background:' + BRAND + ';border-radius:999px">' +
+    '<a href="' + url + '" style="display:inline-block;padding:14px 30px;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700">' + text + '</a></td></tr></table>';
+}
+
+/** Big numbers side by side. */
+function stats_(list) {
+  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="6" style="margin:18px -6px"><tr>' +
+    list.map(function (s) {
+      return '<td width="' + Math.floor(100 / list.length) + '%" align="center" style="background:' + SOFT + ';border-radius:14px;padding:18px 6px">' +
+        '<div style="font-size:30px;font-weight:700;color:' + BRAND + '">' + esc_(s[0]) + '</div>' +
+        '<div style="font-size:12px;color:' + MUTED + ';margin-top:2px">' + esc_(s[1]) + '</div></td>';
+    }).join('') + '</tr></table>';
+}
+
+/** A plain summary as a table: "name: value" lines in two columns. */
+function lines_(text) {
+  const rows = String(text).split('\n').filter(function (l) { return l.trim(); }).map(function (l) {
+    const m = l.match(/^([A-Za-z ]{2,20}):\s*(.*)$/);
+    const cell = 'padding:11px 14px;border-bottom:1px solid ' + LINE + ';font-size:14px;line-height:1.5;';
+    return m
+      ? '<tr><td width="32%" valign="top" style="' + cell + 'color:' + MUTED + ';text-transform:capitalize">' + esc_(m[1]) + '</td>' +
+        '<td style="' + cell + 'color:' + INK + '">' + esc_(m[2] || '-') + '</td></tr>'
+      : '<tr><td colspan="2" style="' + cell + 'color:' + INK + '">' + esc_(l) + '</td></tr>';
+  }).join('');
+  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ' + LINE + ';border-radius:12px;border-collapse:separate;overflow:hidden">' + rows + '</table>';
 }
 
 /** Makes a Firebase "set password" link without Firebase sending its own email. */
@@ -193,13 +226,13 @@ function may_(email, parts) {
 }
 
 function appRow_(title, sub, url, btn) {
-  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E4E7EC;border-radius:10px;margin:8px 0;border-collapse:separate"><tr>' +
-    '<td style="padding:12px 14px"><div style="font-size:14px;font-weight:700;color:#0F172A">' + title + '</div><div style="font-size:12px;color:#64748B">' + sub + '</div></td>' +
-    '<td align="right" style="padding:12px 14px"><a href="' + url + '" style="font-size:14px;font-weight:700;color:#2458D3;text-decoration:none">' + btn + ' &rarr;</a></td></tr></table>';
+  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ' + LINE + ';border-radius:12px;margin:9px 0;border-collapse:separate"><tr>' +
+    '<td style="padding:13px 16px"><div style="font-size:14px;font-weight:700;color:' + INK + '">' + title + '</div><div style="font-size:12px;color:' + MUTED + '">' + sub + '</div></td>' +
+    '<td align="right" style="padding:13px 16px"><a href="' + url + '" style="font-size:14px;font-weight:700;color:' + BRAND + ';text-decoration:none">' + btn + ' &rarr;</a></td></tr></table>';
 }
 
 function step_(text) {
-  return '<p style="margin:22px 0 8px;font-size:15px;font-weight:700;color:#0F172A">' + text + '</p>';
+  return '<p style="margin:26px 0 9px;font-size:15px;font-weight:700;color:' + INK + '">' + text + '</p>';
 }
 
 /** Admin added a member: send a welcome email with a set-password link. */
@@ -245,7 +278,10 @@ function notify_(user, req) {
     Number(req.processed || 0) + ' order lines processed, ' + Number(req.held || 0) + ' held.';
   sent.forEach(function (email) {
     mail_({ to: email, subject: 'SellOrganise: scheduled processing done', text: text,
-      htmlBody: page_(text, 'Scheduled processing', p_(text)) });
+      htmlBody: page_(text, 'Scheduled processing done',
+        p_('Your <b>' + esc_(String(req.time || '').slice(0, 5)) + '</b> schedule has run.') +
+        stats_([[Number(req.processed || 0), 'Order lines processed'], [Number(req.held || 0), 'Held']]) +
+        button_(APP_URL, 'Open SellOrganise')) });
   });
   return { ok: true, sent: sent.length };
 }

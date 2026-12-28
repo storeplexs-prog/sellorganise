@@ -802,6 +802,13 @@ function fkSave_(account, x, first, history) {
 
 /* ---------- Moving to Cloud Functions ---------- */
 
+/** A summary in the same design as every other SellOrganise email. */
+function sendSummary_(to, subject, body) {
+  const title = String(subject).replace(/^SellOrganise /, '').replace(/^./, function (c) { return c.toUpperCase(); });
+  mail_({ to: to, subject: subject, text: body,
+    htmlBody: page_(String(body).split('\n')[0], title, lines_(body)) });
+}
+
 /** Sends the summary emails the cloud sync left, each one once. */
 function sendOutbox_() {
   const res = fkDb_(FK_DOCS + '/_server/state/outbox?pageSize=10', 'get');
@@ -810,7 +817,7 @@ function sendOutbox_() {
     const get = function (k) { return f[k] ? String(f[k].stringValue || '') : ''; };
     const url = 'https://firestore.googleapis.com/v1/' + d.name;
     try {
-      MailApp.sendEmail(get('to'), get('subject'), get('body'));
+      sendSummary_(get('to'), get('subject'), get('body'));
     } catch (e) {
       console.error('Summary email: ' + e.message);
       // A wrong address is dropped; a full daily limit is tried again later.
