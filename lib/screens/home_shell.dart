@@ -90,7 +90,7 @@ class _HomeShellState extends State<HomeShell> {
   Future<void> _checkChannels() async {
     final life = WidgetsBinding.instance.lifecycleState;
     if (_syncing ||
-        me?.isAdmin != true ||
+        !canSee('Orders') ||
         life == AppLifecycleState.hidden ||
         life == AppLifecycleState.paused) {
       return;
@@ -126,7 +126,7 @@ class _HomeShellState extends State<HomeShell> {
     // After a refresh, open the page that was open.
     final kept = lastPage();
     for (final g in appMenu) {
-      if (g.$3.contains(kept) && canSee(g.$1)) {
+      if (g.$3.contains(kept) && canOpen(g.$1)) {
         _page = kept;
         _open = g.$1;
       }
@@ -184,12 +184,12 @@ class _HomeShellState extends State<HomeShell> {
         'Channel Returns' => const ReturnsPage(),
         'Putaway' => const PutawayPage(),
         'Order Reports' => const OrderReportsPage(),
-        'Channels' => me?.isAdmin == true
+        'Channels' => canSee('Channels')
             ? const ApiScreen(embedded: true)
-            : const Center(child: Text('Only admins can manage channels.')),
-        'Listings' => me?.isAdmin == true
+            : const Center(child: Text('Ask your admin for Channels access.')),
+        'Listings' => canSee('Listings')
             ? const ListingsPage()
-            : const Center(child: Text('Only admins can manage listings.')),
+            : const Center(child: Text('Ask your admin for Listings access.')),
         _ => ImsScreen(page: _page, onPage: _go),
       };
 
@@ -310,7 +310,7 @@ class _HomeShellState extends State<HomeShell> {
               ]),
             ),
             for (final (group, icon, pages) in appMenu)
-              if (canSee(group)) ...[
+              if (canOpen(group)) ...[
               Builder(builder: (row) {
                 final single = pages.length == 1;
                 final tile = _MenuTile(

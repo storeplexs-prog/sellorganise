@@ -228,6 +228,8 @@ Future<Map<String, dynamic>?> showRecordForm(
   required List<FieldSpec> fields,
   Map<String, dynamic>? initial,
   Future<void> Function()? onDelete,
+  // What is wrong with the answers, or null. The form stays open and says it.
+  String? Function(Map<String, dynamic> out)? check,
 }) {
   final init = initial ?? const <String, dynamic>{};
   final ctrls = <String, TextEditingController>{};
@@ -378,6 +380,11 @@ Future<Map<String, dynamic>?> showRecordForm(
                     .toList();
                 if (missing.isNotEmpty) {
                   setS(() => error = 'Please fill: ${missing.join(', ')}');
+                  return;
+                }
+                final wrong = check?.call(out);
+                if (wrong != null) {
+                  setS(() => error = wrong);
                   return;
                 }
                 Navigator.pop(ctx, out);

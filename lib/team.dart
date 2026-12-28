@@ -15,14 +15,28 @@ const List<String> appParts = [
   'Orders', 'Returns', 'Inventory', 'Products', 'Upload', 'Reports'
 ];
 
+/// Things only an Admin has until an Admin gives them to a Staff member.
+/// tool/otp_apps_script.gs has the same list.
+const List<String> grantParts = [
+  'Channels', 'Listings', 'Cancel orders', 'Business details'
+];
+
 /// Parts that show orders and buyer details. firestore.rules has the same.
 const List<String> orderParts = ['Orders', 'Returns', 'Upload', 'Reports'];
 
-/// Whether [who] may open [part]. No list of parts = all of them.
-bool allowed(String part, {required bool admin, List<String>? parts}) =>
-    admin || parts == null || part == 'Dashboard' || parts.contains(part);
+/// Whether a person may use [part]. No list of parts = all of [appParts].
+bool allowed(String part, {required bool admin, List<String>? parts}) {
+  if (admin || part == 'Dashboard') return true;
+  if (grantParts.contains(part)) return parts?.contains(part) ?? false;
+  return parts == null || parts.contains(part);
+}
 
 bool canSee(String part) => me?.can(part) ?? true;
+
+/// Whether a menu group has anything in it for this person.
+bool canOpen(String group) => group == 'Channels'
+    ? canSee('Channels') || canSee('Listings')
+    : canSee(group);
 
 /// Whether the signed-in person may read orders.
 bool get seesOrders => orderParts.any(canSee);

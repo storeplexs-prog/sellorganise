@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../data.dart';
+import '../popup.dart';
+import '../team.dart';
 import '../otp.dart' show mailService;
 import '../widgets.dart';
 import '../listing_photo.dart';
@@ -8,6 +10,10 @@ import '../listing_photo.dart';
 /// Asks first, then cancels the order on Flipkart.
 Future<void> cancelOnFlipkart(
     BuildContext context, String account, String orderId) async {
+  if (!canSee('Cancel orders')) {
+    showPopup(context, 'Ask your admin for Cancel orders access.', wrong: true);
+    return;
+  }
   final reason = await showDialog<String>(
       context: context,
       builder: (c) => SimpleDialog(

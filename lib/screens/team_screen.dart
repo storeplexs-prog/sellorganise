@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../data.dart';
 import '../team.dart';
 import '../otp.dart';
+import '../popup.dart';
 import '../ui.dart';
 import '../widgets.dart';
 
@@ -23,19 +24,13 @@ class TeamScreen extends StatelessWidget {
             required: true),
       ],
       initial: const {'role': 'Staff'},
+      check: (out) => !s(out['email']).contains('@')
+          ? 'Please enter a valid email.'
+          : weakPassword(s(out['password'])),
     );
     if (out == null || !context.mounted) return;
     final email = s(out['email']).trim();
     final pass = s(out['password']);
-    if (!email.contains('@')) {
-      toast(context, 'Please enter a valid email.');
-      return;
-    }
-    final weak = weakPassword(pass);
-    if (weak != null) {
-      toast(context, weak);
-      return;
-    }
     try {
       final note = await createMember(
           name: s(out['name']),
@@ -44,7 +39,9 @@ class TeamScreen extends StatelessWidget {
           password: pass);
       if (context.mounted) toast(context, note);
     } on FirebaseAuthException catch (e) {
-      if (context.mounted) toast(context, e.message ?? e.code);
+      if (context.mounted) {
+        showPopup(context, e.message ?? e.code, wrong: true);
+      }
     } catch (e) {
       if (context.mounted) toast(context, 'Could not add: $e');
     }
@@ -262,10 +259,10 @@ Future<List<String>?> _pickParts(BuildContext context, Object? now) {
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, set) => AlertDialog(
-        title: const Text('What can this person see?'),
+        title: const Text('What can this person use?'),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            for (final p in appParts)
+            for (final p in [...appParts, ...grantParts])
               CheckboxListTile(
                 title: Text(p),
                 value: picked.contains(p),
@@ -279,7 +276,7 @@ Future<List<String>?> _pickParts(BuildContext context, Object? now) {
               onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
           FilledButton(
               onPressed: () => Navigator.pop(c, [
-                    for (final p in appParts)
+                    for (final p in [...appParts, ...grantParts])
                       if (picked.contains(p)) p
                   ]),
               child: const Text('Save')),

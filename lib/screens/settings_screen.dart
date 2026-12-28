@@ -110,7 +110,7 @@ class SettingsScreen extends StatelessWidget {
                 onTap: AppLock.changePin,
               ),
             ),
-            if (me?.isAdmin == true)
+            if (canSee('Channels'))
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.api_outlined),

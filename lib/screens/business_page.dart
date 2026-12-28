@@ -101,7 +101,7 @@ class _BusinessFormState extends State<BusinessForm> {
 
   @override
   Widget build(BuildContext context) {
-    final edit = me?.isAdmin == true;
+    final edit = canSee('Business details');
     if (!_loaded) return const Center(child: CircularProgressIndicator());
     return ListView(padding: const EdgeInsets.all(16), children: [
       for (final (k, label) in _fields)

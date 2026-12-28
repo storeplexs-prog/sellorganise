@@ -10,6 +10,13 @@ void main() {
     expect(allowed('Orders', admin: false), isTrue);
   });
 
+  test('some things are off until an admin gives them', () {
+    expect(allowed('Channels', admin: false), isFalse);
+    expect(allowed('Cancel orders', admin: false, parts: ['Orders']), isFalse);
+    expect(allowed('Listings', admin: false, parts: ['Listings']), isTrue);
+    expect(allowed('Channels', admin: true), isTrue);
+  });
+
   test('a password expires after a year', () {
     final now = DateTime(2027, 1, 1);
     expect(passwordTooOld(null, now), isFalse);

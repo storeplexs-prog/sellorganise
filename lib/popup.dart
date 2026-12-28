@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 /// Whether a message tells of something that did not work.
 bool soundsWrong(String msg) => RegExp(
-        r"\b(not|no|could not|couldn't|cannot|can't|error|fail\w*|refused|invalid|wrong|missing|enter|choose|tick|first)\b",
+        r"\b(not|no|could not|couldn't|cannot|can't|error|needs|must|use a|fail\w*|refused|invalid|wrong|missing|enter|choose|tick|first)\b",
         caseSensitive: false)
     .hasMatch(msg);
 

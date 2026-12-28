@@ -172,6 +172,26 @@ function isAdmin_(email) {
   return f.active && f.active.booleanValue === true && f.role && f.role.stringValue === 'Admin';
 }
 
+// Same list as grantParts in lib/team.dart: off until an Admin gives it.
+const GRANTS = ['Channels', 'Listings', 'Cancel orders', 'Business details'];
+
+/** Whether this member may use any one of these parts of the app. */
+function may_(email, parts) {
+  if (email === OWNER) return true;
+  const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/' + PROJECT +
+    '/databases/(default)/documents/members/' + encodeURIComponent(email), { headers: api_(), muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) return false;
+  const f = JSON.parse(r.getContentText()).fields || {};
+  if (!f.active || f.active.booleanValue !== true) return false;
+  if (f.role && f.role.stringValue === 'Admin') return true;
+  // No list of parts yet = every ordinary part, and none of the granted ones.
+  if (!f.parts || !f.parts.arrayValue) {
+    return parts.some(function (p) { return GRANTS.indexOf(p) < 0; });
+  }
+  const have = (f.parts.arrayValue.values || []).map(function (v) { return v.stringValue; });
+  return parts.some(function (p) { return have.indexOf(p) >= 0; });
+}
+
 function appRow_(title, sub, url, btn) {
   return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E4E7EC;border-radius:10px;margin:8px 0;border-collapse:separate"><tr>' +
     '<td style="padding:12px 14px"><div style="font-size:14px;font-weight:700;color:#0F172A">' + title + '</div><div style="font-size:12px;color:#64748B">' + sub + '</div></td>' +

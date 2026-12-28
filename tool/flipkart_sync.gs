@@ -287,8 +287,29 @@ function apiAll_(props) {
   });
 }
 
+// Which parts of the app open each action. Admins may do all of them.
+const API_NEEDS = {
+  api_check: ['Orders', 'Returns', 'Listings', 'Channels'],
+  api_list: ['Orders', 'Returns', 'Inventory', 'Listings', 'Channels'],
+  api_save: ['Channels'],
+  api_remove: ['Channels'],
+  api_listings: ['Listings', 'Inventory', 'Products'],
+  api_fk_listings: ['Listings', 'Inventory', 'Products'],
+  api_fk_catalog: ['Listings', 'Inventory', 'Products'],
+  api_fk_price: ['Listings'],
+  api_fk_cancel: ['Cancel orders'],
+  api_fk_otc_start: ['Orders', 'Returns'],
+  api_fk_otc_pickup: ['Orders', 'Returns'],
+  api_fk_otc_tasks: ['Orders', 'Returns'],
+  api_fk_otc_end: ['Orders', 'Returns'],
+};
+
 function apiAction_(user, req) {
-  if (!isAdmin_(user.email)) return { ok: false, error: 'Only admins can manage API connections.' };
+  const action = String(req.action);
+  const needs = API_NEEDS[action] || (action.indexOf('api_fk_') === 0 ? ['Orders'] : []);
+  if (!may_(user.email, needs)) {
+    return { ok: false, error: 'Your admin has not given you this access.' };
+  }
   const props = PropertiesService.getScriptProperties();
   if (props.getProperty('CLOUD') === '1') { // an app from before the move
     return req.action === 'api_check' ? { ok: true }

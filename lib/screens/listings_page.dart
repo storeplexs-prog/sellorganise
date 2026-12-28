@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data.dart';
+import '../team.dart';
 import '../otp.dart' show mailService;
 import '../sync_listing.dart';
 import '../ui.dart';
@@ -192,7 +193,7 @@ class _ListingsPageState extends State<ListingsPage> {
             title: Text(s(o['orderId'])),
             subtitle: Text('${s(o['sku'])} × ${n(o['qty']).toInt()} · '
                 '${s(o['status'])}'),
-            trailing: TextButton(
+            trailing: !canSee('Cancel orders') ? null : TextButton(
                 onPressed: () =>
                     cancelOnFlipkart(context, _account, s(o['orderId'])),
                 style: TextButton.styleFrom(foregroundColor: Colors.red),
