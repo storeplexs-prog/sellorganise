@@ -162,7 +162,8 @@ class _NowDialogState extends State<_NowDialog> {
     try {
       final r = await runProcessor(_rules);
       final emails = _emails.text.trim();
-      if (emails.isNotEmpty) {
+      if (emails.isNotEmpty &&
+          (r.changes.isNotEmpty || r.held.isNotEmpty)) {
         await mailService({
           'action': 'notify',
           'emails': emails,

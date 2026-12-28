@@ -389,7 +389,8 @@ class AutoProcessor {
               .data()?['emails']),
           x.emails
         ].where((e) => e.isNotEmpty).join(',');
-        if (emails.isNotEmpty) {
+        if (emails.isNotEmpty &&
+            (done.changes.isNotEmpty || done.held.isNotEmpty)) {
           await mailService({
             'action': 'notify',
             'emails': emails,

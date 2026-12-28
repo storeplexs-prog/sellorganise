@@ -722,9 +722,9 @@ function fkSchedules_(props) {
     }
 
     const emails = mine.map(function (x) { return String(x.emails || ''); }).filter(Boolean).join(',');
-    if (emails) {
-      MailApp.sendEmail(emails, 'SellOrganise auto process: ' + c.account,
-        notes.join('\n') || 'No new order to process.');
+    // Only when something happened: a schedule looks again every few minutes.
+    if (emails && notes.length) {
+      MailApp.sendEmail(emails, 'SellOrganise auto process: ' + c.account, notes.join('\n'));
     }
     if (notes.length) console.log(c.account + ': ' + notes.join(' | '));
   };
