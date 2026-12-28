@@ -6,6 +6,7 @@ import '../app_lock.dart';
 import '../data.dart';
 import '../team.dart';
 import '../ui.dart';
+import '../usb_print.dart';
 import '../widgets.dart';
 import 'team_screen.dart';
 import '../trash.dart';
@@ -101,6 +102,18 @@ class SettingsScreen extends StatelessWidget {
                     MaterialPageRoute(builder: (_) => const AccountPage())),
               ),
             ),
+            // Android only, like the fingerprint.
+            if (Fingerprint.possible)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.usb_rounded),
+                  title: const Text('USB printer'),
+                  subtitle: const Text('Label size, darkness, test print'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const UsbPrinterPage())),
+                ),
+              ),
             if (Fingerprint.possible) Card(
               child: ListTile(
                 leading: const Icon(Icons.pin_outlined),

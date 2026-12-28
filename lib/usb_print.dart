@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -16,9 +17,83 @@ const printerLanguages = {
 /// The most dots across one line that each kind of printer has.
 const _dots = {'tspl': 832, 'zpl': 832, 'escpos': 576};
 
+/// What the person can set for printing, kept on the phone.
+class PrintSettings {
+  PrintSettings(
+      {this.language = '',
+      this.widthMm = 0,
+      this.heightMm = 0,
+      this.density = -1,
+      this.speed = 0,
+      this.gapMm = 2,
+      this.copies = 1,
+      this.shiftX = 0,
+      this.shiftY = 0,
+      this.flip = false});
+
+  /// '' = find it by itself.
+  String language;
+
+  /// 0 = the size of the page.
+  int widthMm, heightMm;
+
+  /// -1 and 0 = as the printer is set.
+  int density, speed;
+  int gapMm, copies;
+
+  /// Moves the print right and down, in mm.
+  int shiftX, shiftY;
+  bool flip;
+
+  Map<String, Object> toMap() => {
+        'language': language,
+        'widthMm': widthMm,
+        'heightMm': heightMm,
+        'density': density,
+        'speed': speed,
+        'gapMm': gapMm,
+        'copies': copies,
+        'shiftX': shiftX,
+        'shiftY': shiftY,
+        'flip': flip,
+      };
+
+  static PrintSettings fromMap(Map<String, dynamic> m) {
+    int i(String k, int or) => m[k] is num ? (m[k] as num).toInt() : or;
+    return PrintSettings(
+        language: m['language'] is String ? m['language'] as String : '',
+        widthMm: i('widthMm', 0),
+        heightMm: i('heightMm', 0),
+        density: i('density', -1),
+        speed: i('speed', 0),
+        gapMm: i('gapMm', 2),
+        copies: max(1, i('copies', 1)),
+        shiftX: i('shiftX', 0),
+        shiftY: i('shiftY', 0),
+        flip: m['flip'] == true);
+  }
+
+  static Future<PrintSettings> load() async {
+    final raw =
+        (await SharedPreferences.getInstance()).getString('usbSettings');
+    if (raw == null) return PrintSettings();
+    try {
+      return fromMap(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return PrintSettings();
+    }
+  }
+
+  Future<void> save() async => (await SharedPreferences.getInstance())
+      .setString('usbSettings', jsonEncode(toMap()));
+}
+
+int _dotsOf(int mm) => (mm * 203 / 25.4).round();
+
 /// The language to try first, from what the printer says about itself.
 String guessLanguage(String info, String name, int vendor) {
   final t = '$info $name'.toUpperCase();
+  if (t.contains('4BARCODE')) return 'tspl';
   if (t.contains('TSPL') || t.contains('TSC')) return 'tspl';
   if (t.contains('ZPL') || t.contains('ZEBRA') || vendor == 0x0A5F) {
     return 'zpl';
@@ -47,46 +122,97 @@ String guessLanguage(String info, String name, int vendor) {
 }
 
 /// One page as the bytes the printer takes.
-Uint8List printJob(String language, Uint8List dots, int row, int height) {
+Uint8List printJob(String language, Uint8List dots, int row, int height,
+    [PrintSettings? settings]) {
+  final set = settings ?? PrintSettings();
   final out = BytesBuilder();
   void text(String v) => out.add(ascii.encode(v));
+  // On a chosen label size the page sits in the middle.
+  final x = max(
+      0,
+      (set.widthMm > 0 ? (_dotsOf(set.widthMm) - row * 8) ~/ 2 : 0) +
+          _dotsOf(set.shiftX));
+  final y = max(
+      0,
+      (set.heightMm > 0 ? (_dotsOf(set.heightMm) - height) ~/ 2 : 0) +
+          _dotsOf(set.shiftY));
   switch (language) {
     case 'zpl':
       final hex = StringBuffer();
       for (final b in dots) {
         hex.write(b.toRadixString(16).padLeft(2, '0'));
       }
-      text('^XA^PW${row * 8}^LL$height^FO0,0'
-          '^GFA,${dots.length},${dots.length},$row,$hex^FS^XZ');
-    case 'escpos':
-      // In bands: small printers cannot hold a whole page.
-      for (var y = 0; y < height; y += 256) {
-        final h = min(256, height - y);
-        out.add([0x1D, 0x76, 0x30, 0, row & 255, row >> 8, h & 255, h >> 8]);
-        out.add(Uint8List.sublistView(dots, y * row, (y + h) * row));
+      if (set.density >= 0) {
+        text('~SD${(set.density * 2).toString().padLeft(2, '0')}');
       }
-      out.add([0x1B, 0x64, 3]);
+      text('^XA^PW${set.widthMm > 0 ? _dotsOf(set.widthMm) : x + row * 8}'
+          '^LL${set.heightMm > 0 ? _dotsOf(set.heightMm) : y + height}'
+          '${set.speed > 0 ? '^PR${set.speed}' : ''}'
+          '${set.flip ? '^POI' : '^PON'}^FO$x,$y'
+          '^GFA,${dots.length},${dots.length},$row,$hex^FS'
+          '^PQ${set.copies}^XZ');
+    case 'escpos':
+      for (var copy = 0; copy < set.copies; copy++) {
+        // In bands: small printers cannot hold a whole page.
+        for (var at = 0; at < height; at += 256) {
+          final h = min(256, height - at);
+          out.add([0x1D, 0x76, 0x30, 0, row & 255, row >> 8, h & 255, h >> 8]);
+          out.add(Uint8List.sublistView(dots, at * row, (at + h) * row));
+        }
+        out.add([0x1B, 0x64, 3]);
+      }
     default:
       String mm(int px) => (px * 25.4 / 203).round().toString();
-      text('SIZE ${mm(row * 8)} mm,${mm(height)} mm\r\n'
-          'GAP 2 mm,0 mm\r\nDIRECTION 1\r\nCLS\r\n'
-          'BITMAP 0,0,$row,$height,0,');
+      final w = set.widthMm > 0 ? '${set.widthMm}' : mm(x + row * 8);
+      final h = set.heightMm > 0 ? '${set.heightMm}' : mm(y + height);
+      text('SIZE $w mm,$h mm\r\nGAP ${set.gapMm} mm,0 mm\r\n'
+          '${set.density >= 0 ? 'DENSITY ${set.density}\r\n' : ''}'
+          '${set.speed > 0 ? 'SPEED ${set.speed}\r\n' : ''}'
+          'DIRECTION ${set.flip ? 0 : 1}\r\nCLS\r\n'
+          'BITMAP $x,$y,$row,$height,0,');
       // TSPL prints the 0 bits.
       out.add(Uint8List.fromList([for (final b in dots) b ^ 0xFF]));
-      text('\r\nPRINT 1,1\r\n');
+      text('\r\nPRINT 1,${set.copies}\r\n');
   }
   return out.toBytes();
 }
 
+/// A frame with crossed lines, to see size and position on the paper.
+(Uint8List, int, int) testPattern(PrintSettings set) {
+  final w = _dotsOf(set.widthMm > 0 ? set.widthMm : 75);
+  final h = _dotsOf(set.heightMm > 0 ? set.heightMm : 100);
+  final row = (w + 7) >> 3;
+  final dots = Uint8List(row * h);
+  void dot(int x, int y) => dots[y * row + (x >> 3)] |= 0x80 >> (x & 7);
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      final edge = x < 6 || y < 6 || x >= w - 6 || y >= h - 6;
+      final cross = (x - y * w ~/ h).abs() < 2 || (x - (h - y) * w ~/ h).abs() < 2;
+      // A black block at the top shows which way up it came out.
+      final top = y > 24 && y < 64 && x > 24 && x < w ~/ 3;
+      if (edge || cross || top) dot(x, y);
+    }
+  }
+  return (dots, row, h);
+}
+
 const _usb = MethodChannel('sellorganise/usb');
 
-Future<List<(Uint8List, int, int)>> _pages(Uint8List pdf, int most) async {
+Future<List<(Uint8List, int, int)>> _pages(
+    Uint8List pdf, int most, PrintSettings set) async {
   Future<List<PdfRaster>> at(double dpi) =>
       Printing.raster(pdf, dpi: dpi).toList();
   var pages = await at(203);
   final wide = pages.fold<int>(0, (m, p) => max(m, p.width));
-  // A page wider than the printer is made smaller, not cut.
-  if (wide > most) pages = await at(203 * most / wide);
+  final tall = pages.fold<int>(0, (m, p) => max(m, p.height));
+  if (wide == 0 || tall == 0) return [];
+  // Fitted to the chosen label; a page wider than the printer is made
+  // smaller, not cut.
+  var scale = 1.0;
+  if (set.widthMm > 0) scale = _dotsOf(set.widthMm) / wide;
+  if (set.heightMm > 0) scale = min(scale, _dotsOf(set.heightMm) / tall);
+  if (wide * scale > most) scale = most / wide;
+  if ((scale - 1).abs() > 0.01) pages = await at(203 * scale);
   return [
     for (final p in pages)
       () {
@@ -135,16 +261,17 @@ Future<void> usbPrint(BuildContext context, Uint8List pdf) async {
         await _usb.invokeMethod<bool>('permission', {'id': id}) ?? false;
     if (!allowed) return say('Printing needs your OK for the printer.');
 
+    final set = await PrintSettings.load();
     Future<void> send((Uint8List, int, int) page, String language) =>
         _usb.invokeMethod('send', {
           'id': id,
-          'data': printJob(language, page.$1, page.$2, page.$3),
+          'data': printJob(language, page.$1, page.$2, page.$3, set),
         });
 
     final prefs = await SharedPreferences.getInstance();
     final key = 'usbPrinter_${vendor}_${printer['product']}';
     final known = prefs.getString(key);
-    var language = known ?? '';
+    var language = set.language.isNotEmpty ? set.language : known ?? '';
     var first = 0;
     say('Printing on $name...');
     if (!printerLanguages.containsKey(language)) {
@@ -155,7 +282,7 @@ Future<void> usbPrint(BuildContext context, Uint8List pdf) async {
         best,
         ...printerLanguages.keys.where((l) => l != best)
       ]) {
-        final pages = await _pages(pdf, _dots[l]!);
+        final pages = await _pages(pdf, _dots[l]!, set);
         if (pages.isEmpty || !context.mounted) return;
         await send(pages.first, l);
         if (!context.mounted) return;
@@ -176,7 +303,7 @@ Future<void> usbPrint(BuildContext context, Uint8List pdf) async {
       await prefs.setString(key, language);
       first = 1; // The test page was the first label.
     }
-    final pages = await _pages(pdf, _dots[language]!);
+    final pages = await _pages(pdf, _dots[language]!, set);
     for (final page in pages.skip(first)) {
       await send(page, language);
     }
@@ -193,5 +320,188 @@ Future<void> forgetPrinters() async {
   final prefs = await SharedPreferences.getInstance();
   for (final k in prefs.getKeys().toList()) {
     if (k.startsWith('usbPrinter_')) await prefs.remove(k);
+  }
+}
+
+/// Label size, darkness and the rest, with a test print.
+class UsbPrinterPage extends StatefulWidget {
+  const UsbPrinterPage({super.key});
+
+  @override
+  State<UsbPrinterPage> createState() => _UsbPrinterPageState();
+}
+
+class _UsbPrinterPageState extends State<UsbPrinterPage> {
+  PrintSettings? _set;
+  var _printer = 'Looking for a printer...';
+
+  static const _sizes = {
+    '0x0': 'Same as the page',
+    '100x150': '100 x 150 mm (4 x 6 inch)',
+    '100x100': '100 x 100 mm',
+    '75x125': '75 x 125 mm (3 x 5 inch)',
+    '75x100': '75 x 100 mm (3 x 4 inch)',
+    '50x25': '50 x 25 mm',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  Future<void> _start() async {
+    final set = await PrintSettings.load();
+    if (mounted) setState(() => _set = set);
+    await _look();
+  }
+
+  Future<void> _look() async {
+    var name = 'No printer connected';
+    try {
+      final found =
+          await _usb.invokeListMethod<Map<Object?, Object?>>('printers');
+      if (found != null && found.isNotEmpty) {
+        name = 'Connected: ${found.first['name']}';
+      }
+    } catch (e) {
+      name = 'Could not look for a printer: $e';
+    }
+    if (mounted) setState(() => _printer = name);
+  }
+
+  void _change(void Function() change) {
+    setState(change);
+    _set!.save();
+  }
+
+  Future<void> _test() async {
+    final messenger = ScaffoldMessenger.of(context);
+    void say(String text) =>
+        messenger.showSnackBar(SnackBar(content: Text(text)));
+    try {
+      final found =
+          await _usb.invokeListMethod<Map<Object?, Object?>>('printers');
+      if (found == null || found.isEmpty) return say('No printer connected.');
+      final id = '${found.first['id']}', name = '${found.first['name']}';
+      if (await _usb.invokeMethod<bool>('permission', {'id': id}) != true) {
+        return say('Printing needs your OK for the printer.');
+      }
+      final set = _set!;
+      var language = set.language;
+      if (language.isEmpty) {
+        language = guessLanguage(
+            await _usb.invokeMethod<String>('info', {'id': id}) ?? '',
+            name,
+            found.first['vendor'] as int);
+      }
+      final (dots, row, h) = testPattern(set);
+      await _usb.invokeMethod('send',
+          {'id': id, 'data': printJob(language, dots, row, h, set)});
+      say('Test sent to $name');
+    } on PlatformException catch (e) {
+      say(e.message ?? 'Printing failed.');
+    }
+  }
+
+  Widget _step(String name, String shown, VoidCallback less, VoidCallback more) =>
+      ListTile(
+        title: Text(name),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          IconButton.outlined(onPressed: less, icon: const Icon(Icons.remove)),
+          SizedBox(
+              width: 64,
+              child: Text(shown, textAlign: TextAlign.center)),
+          IconButton.outlined(onPressed: more, icon: const Icon(Icons.add)),
+        ]),
+      );
+
+  Widget _choose(String name, String value, Map<String, String> from,
+          ValueChanged<String> pick) =>
+      ListTile(
+        title: Text(name),
+        subtitle: DropdownButton<String>(
+          isExpanded: true,
+          value: from.containsKey(value) ? value : from.keys.first,
+          items: [
+            for (final e in from.entries)
+              DropdownMenuItem(value: e.key, child: Text(e.value))
+          ],
+          onChanged: (v) => _change(() => pick(v!)),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final set = _set;
+    return Scaffold(
+      appBar: AppBar(title: const Text('USB printer settings'), actions: [
+        IconButton(
+            tooltip: 'Look again',
+            icon: const Icon(Icons.refresh),
+            onPressed: _look),
+      ]),
+      body: set == null
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(padding: const EdgeInsets.all(8), children: [
+              ListTile(
+                  leading: const Icon(Icons.usb_rounded),
+                  title: Text(_printer)),
+              _choose('Label size', '${set.widthMm}x${set.heightMm}', _sizes,
+                  (v) {
+                final p = v.split('x');
+                set.widthMm = int.parse(p[0]);
+                set.heightMm = int.parse(p[1]);
+              }),
+              _choose('Printer type', set.language,
+                  {'': 'Find by itself', ...printerLanguages}, (v) {
+                set.language = v;
+                if (v.isEmpty) forgetPrinters();
+              }),
+              _step(
+                  'Darkness (density)',
+                  set.density < 0 ? 'Printer' : '${set.density}',
+                  () => _change(
+                      () => set.density = max(-1, set.density - 1)),
+                  () => _change(
+                      () => set.density = min(15, set.density + 1))),
+              _step(
+                  'Speed',
+                  set.speed == 0 ? 'Printer' : '${set.speed}',
+                  () => _change(() => set.speed = max(0, set.speed - 1)),
+                  () => _change(() => set.speed = min(6, set.speed + 1))),
+              _step(
+                  'Gap between labels (mm)',
+                  '${set.gapMm}',
+                  () => _change(() => set.gapMm = max(0, set.gapMm - 1)),
+                  () => _change(() => set.gapMm = min(10, set.gapMm + 1))),
+              _step(
+                  'Copies',
+                  '${set.copies}',
+                  () => _change(() => set.copies = max(1, set.copies - 1)),
+                  () => _change(() => set.copies = min(20, set.copies + 1))),
+              _step(
+                  'Move right (mm)',
+                  '${set.shiftX}',
+                  () => _change(() => set.shiftX--),
+                  () => _change(() => set.shiftX++)),
+              _step(
+                  'Move down (mm)',
+                  '${set.shiftY}',
+                  () => _change(() => set.shiftY--),
+                  () => _change(() => set.shiftY++)),
+              SwitchListTile(
+                  title: const Text('Print upside down'),
+                  value: set.flip,
+                  onChanged: (v) => _change(() => set.flip = v)),
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: FilledButton.icon(
+                    onPressed: _test,
+                    icon: const Icon(Icons.print_rounded),
+                    label: const Text('Test print')),
+              ),
+            ]),
+    );
   }
 }

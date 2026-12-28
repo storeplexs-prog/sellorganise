@@ -70,15 +70,18 @@ Future<void> savePdf(BuildContext context, String name, Uint8List bytes) async {
                     title: const Text('Open PDF'),
                     onTap: () => Navigator.pop(c, 'open')),
                 ListTile(
-                    leading: const Icon(Icons.restart_alt_rounded),
-                    title: const Text('USB print wrong? Test the printer again'),
-                    onTap: () => Navigator.pop(c, 'reset')),
+                    leading: const Icon(Icons.tune_rounded),
+                    title: const Text('USB printer settings'),
+                    onTap: () => Navigator.pop(c, 'settings')),
               ]),
             ));
     if (!context.mounted) return;
-    if (choice == 'reset') await forgetPrinters();
-    if (!context.mounted) return;
-    if (choice == 'usb' || choice == 'reset') {
+    if (choice == 'settings') {
+      // After the settings, the same file can be printed.
+      await Navigator.push(context,
+          MaterialPageRoute(builder: (_) => const UsbPrinterPage()));
+      if (context.mounted) await usbPrint(context, bytes);
+    } else if (choice == 'usb') {
       await usbPrint(context, bytes);
     } else if (choice == 'print') {
       await Printing.layoutPdf(name: name, onLayout: (_) async => bytes);

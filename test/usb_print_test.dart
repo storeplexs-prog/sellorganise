@@ -33,4 +33,17 @@ void main() {
     expect(guessLanguage('', 'POS-58', 1), 'escpos');
     expect(guessLanguage('', 'Label Printer', 1), 'tspl');
   });
+
+  test('settings go to the printer', () {
+    final (dots, row) = toDots(rgba, 9, 1);
+    final set = PrintSettings(
+        widthMm: 100, heightMm: 150, density: 10, speed: 3, copies: 2);
+    final tspl = latin1.decode(printJob('tspl', dots, row, 1, set));
+    expect(tspl, contains('SIZE 100 mm,150 mm'));
+    expect(tspl, contains('DENSITY 10\r\nSPEED 3'));
+    expect(tspl, contains('PRINT 1,2'));
+    expect(PrintSettings.fromMap(set.toMap()).toMap(), set.toMap());
+    final (test, testRow, h) = testPattern(set);
+    expect(test.length, testRow * h);
+  });
 }
