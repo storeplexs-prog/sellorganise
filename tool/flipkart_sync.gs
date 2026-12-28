@@ -722,12 +722,13 @@ function fkLeft_(token, account, items) {
       if (ids.indexOf(id) < 0) ids.push(id);
     }
   });
-  const out = [];
+  const out = [], said = {}; // what Flipkart calls them, for the log
   for (let i = 0; i < ids.length && i < 100; i += 20) {
     const res = fkCall_(token, FK_HOST + '/sellers/v3/shipments?orderIds=' + ids.slice(i, i + 20).join(','));
     (res.shipments || []).forEach(function (sh) {
       (sh.orderItems || []).forEach(function (it) {
         const raw = String(it.status || '').toUpperCase();
+        said[raw || 'NO STATUS'] = (said[raw || 'NO STATUS'] || 0) + 1;
         const status = raw.indexOf('RETURN') === 0 ? 'Delivered' : fkStatus_(raw);
         if (status === 'Pending' || status === 'Ready to ship') return;
         const itemId = String(it.orderItemId || it.orderId || '');
@@ -737,7 +738,8 @@ function fkLeft_(token, account, items) {
       });
     });
   }
-  if (ids.length) console.log(account + ' dispatch check: ' + ids.length + ' asked, ' + out.length + ' have left');
+  if (ids.length) console.log(account + ' dispatch check: ' + ids.length + ' asked, ' + out.length + ' have left ' +
+    JSON.stringify(said));
   return out;
 }
 
