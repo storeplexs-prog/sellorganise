@@ -23,7 +23,7 @@ void main() {
     final tspl = latin1.decode(printJob('tspl', dots, row, 1));
     expect(tspl, contains('BITMAP 0,0,2,1,0,\x7F\x7F\r\nPRINT 1,1'));
     expect(latin1.decode(printJob('zpl', dots, row, 1)),
-        contains('^GFA,2,2,2,8080^FS^XZ'));
+        contains('^GFA,2,2,2,8080^FS^PQ1^XZ'));
     expect(printJob('escpos', dots, row, 1),
         [0x1D, 0x76, 0x30, 0, 2, 0, 1, 0, 0x80, 0x80, 0x1B, 0x64, 3]);
   });
