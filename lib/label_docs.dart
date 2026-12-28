@@ -50,6 +50,13 @@ Future<void> savePdf(BuildContext context, String name, Uint8List bytes) async {
     final path = await saveLabelFile(name, bytes, open: false);
     if (!context.mounted || path == null) return;
     toast(context, 'Saved: $path');
+    // With the printer plugged in, pressing Print just prints.
+    final plugged = await usbPrinterConnected();
+    if (!context.mounted) return;
+    if (plugged) {
+      await usbPrint(context, bytes);
+      return;
+    }
     final choice = await showModalBottomSheet<String>(
         context: context,
         builder: (c) => SafeArea(
@@ -136,7 +143,7 @@ Future<bool> previewPdf(
                 FilledButton.icon(
                     onPressed: () => Navigator.pop(context, true),
                     icon: const Icon(Icons.download_rounded, size: 18),
-                    label: const Text('Looks right, download')),
+                    label: const Text('Looks right, print')),
               ]),
             ),
           ),

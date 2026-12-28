@@ -30,6 +30,7 @@ import '../camera_scan.dart';
 import '../../label_docs.dart';
 import '../flipkart_labels.dart';
 import '../sales_page.dart';
+import '../../usb_print.dart';
 
 /// The phone app: the camera in the middle, and every tool one tap away.
 class MobileShell extends StatefulWidget {
@@ -472,6 +473,11 @@ class _MobileShellState extends State<MobileShell> {
               leading: const Icon(Icons.person_outline),
               title: const Text('My Account'),
               onTap: () => _push(const AccountPage()),
+            ),
+            ListTile(
+              leading: const Icon(Icons.usb_rounded),
+              title: const Text('USB printer'),
+              onTap: () => _push(const UsbPrinterPage()),
             ),
             ListTile(
               leading: const Icon(Icons.settings_outlined),

@@ -242,6 +242,16 @@ Future<bool> _ask(
   return ok == true;
 }
 
+/// Whether a printer is plugged into the phone.
+Future<bool> usbPrinterConnected() async {
+  try {
+    final found = await _usb.invokeListMethod<Object?>('printers');
+    return found != null && found.isNotEmpty;
+  } catch (_) {
+    return false;
+  }
+}
+
 /// Prints the PDF on the printer plugged into the phone. The first time it
 /// prints one test page and asks, then remembers what worked.
 Future<void> usbPrint(BuildContext context, Uint8List pdf) async {
