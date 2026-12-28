@@ -24,7 +24,11 @@ class AutoRules {
       this.manifest = false,
       this.label = false,
       this.sla = '',
-      this.limit = 0});
+      this.limit = 0,
+      this.noFlipkart = false});
+
+  /// Leave Flipkart orders alone: the server runs their schedules.
+  final bool noFlipkart;
 
   /// At most this many orders in one run; 0 means all.
   final int limit;
@@ -45,6 +49,17 @@ class AutoRules {
   /// Empty means every account.
   final List<String> accounts;
 
+  AutoRules withoutFlipkart() => AutoRules(
+      on: on,
+      pick: pick,
+      pack: pack,
+      accounts: accounts,
+      manifest: manifest,
+      label: label,
+      sla: sla,
+      limit: limit,
+      noFlipkart: true);
+
   static AutoRules from(Map<String, dynamic>? m) => AutoRules(
       on: m?['on'] == true,
       pick: m?['pick'] == true,
@@ -55,8 +70,9 @@ class AutoRules {
       {'on': on, 'pick': pick, 'pack': pack, 'accounts': accounts};
 }
 
-/// Runs the processor at a set time on chosen days. It runs while the app is
-/// open; if the app was closed at that time, it runs when opened that day.
+/// Runs the processor at a set time on chosen days. Flipkart accounts are run
+/// by the server. The others run while the app is open; if the app was closed
+/// at that time, they run when it is opened that day.
 class Schedule {
   const Schedule(
       {this.time = '09:00',
@@ -217,6 +233,8 @@ AutoResult planAuto(
       if (s(e.value['picklist']).isEmpty &&
           s(e.value['status']) == 'Pending' &&
           withinSla(e.value, rules.sla, clock) &&
+          !(rules.noFlipkart &&
+              s(e.value['account']).startsWith('Flipkart')) &&
           (rules.accounts.isEmpty ||
               rules.accounts.contains(s(e.value['account']))))
         e
@@ -379,10 +397,15 @@ class AutoProcessor {
       final now = DateTime.now();
       for (final x in list) {
         if (!x.on || !isDue(x.time, x.days, x.lastRun, now)) continue;
+        // Only Flipkart accounts: nothing for the app to do.
+        if (x.accounts.isNotEmpty &&
+            x.accounts.every((a) => a.startsWith('Flipkart'))) {
+          continue;
+        }
         if (!await _claim(ref, x, ymd(now))) continue;
         final AutoResult done;
         try {
-          done = await runProcessor(x.rules);
+          done = await runProcessor(x.rules.withoutFlipkart());
         } catch (_) {
           await _claim(ref, x, ''); // did not run: try again
           rethrow;

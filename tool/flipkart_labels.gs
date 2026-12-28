@@ -640,6 +640,16 @@ function fkSchedules_(props) {
     due.push({ instant: true, time: clock, sla: '', manifest: true, accounts: instant.accounts || [] });
   }
   const cache = CacheService.getScriptCache();
+  // The addresses that get every schedule's email, set in the app.
+  let every = '';
+  if (due.some(function (x) { return !x.instant; })) {
+    try {
+      const mail = fkDb_(FK_DOCS + '/settings/scheduleMail', 'get').fields || {};
+      every = String(azValue_(mail.emails) || '');
+    } catch (e) {
+      console.log('Schedule email list: ' + e.message); // never saved yet
+    }
+  }
 
   const errors = [];
   // What each due schedule did, for the history table of the app.
@@ -721,7 +731,10 @@ function fkSchedules_(props) {
       }
     }
 
-    const emails = mine.map(function (x) { return String(x.emails || ''); }).filter(Boolean).join(',');
+    const emails = mine.map(function (x) { return String(x.emails || ''); })
+      .concat(mine.some(function (x) { return !x.instant; }) ? [every] : [])
+      .join(',').split(',').map(function (e) { return e.trim(); })
+      .filter(function (e, i, all) { return e && all.indexOf(e) === i; }).join(',');
     // Only when something happened: a schedule looks again every few minutes.
     if (emails && notes.length) {
       MailApp.sendEmail(emails, 'SellOrganise auto process: ' + c.account, notes.join('\n'));

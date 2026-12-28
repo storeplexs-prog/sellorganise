@@ -123,6 +123,16 @@ void main() {
     ], 7, DateTime(2026, 12, 25)), [('A', 1, 10)]);
   });
 
+  test('a schedule in the app leaves Flipkart to the server', () {
+    final orders = {
+      'a': {'status': 'Pending', 'account': 'Flipkart (A)', 'sku': 'X'},
+      'b': {'status': 'Pending', 'account': 'Meesho (B)', 'sku': 'X'},
+    };
+    final r = planAuto(
+        orders, {}, {}, const AutoRules(on: true).withoutFlipkart(), 'P');
+    expect({...r.changes.keys, ...r.held.keys}, {'b'});
+  });
+
   test('auto processor keeps stock and account rules', () {
     final masters = {
       'A': Msku.fromMap('A', {'inv': {'Main': {'good': 1, 'bad': 0}}, 'counted': true})
