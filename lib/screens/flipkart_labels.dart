@@ -26,6 +26,8 @@ class _FlipkartLabelsPageState extends State<FlipkartLabelsPage> {
   String? _account;
   List<Map<String, dynamic>> _toPack = const [], _packed = const [];
   final _picked = <String>{};
+  // Order ID -> when its label was downloaded.
+  var _taken = <String, num>{};
   bool _busy = true;
   String? _error;
 
@@ -87,6 +89,27 @@ class _FlipkartLabelsPageState extends State<FlipkartLabelsPage> {
       _toPack = rows('toPack');
       _packed = rows('packed');
     });
+    await _marks();
+  }
+
+  Future<void> _marks() async {
+    final ids = {for (final x in _packed) '${x['orderId']}'}.toList();
+    final taken = <String, num>{};
+    try {
+      for (var i = 0; i < ids.length; i += 30) {
+        final got = await col('orders')
+            .where('orderId', whereIn: ids.skip(i).take(30).toList())
+            .get();
+        for (final d in got.docs) {
+          final at = d.data()['labelAt'];
+          if (at is num) taken[s(d.data()['orderId'])] = at;
+        }
+      }
+    } catch (e) {
+      debugPrint('Label marks: $e');
+      return;
+    }
+    if (mounted) setState(() => _taken = taken);
   }
 
   /// Size, weight and GST that Flipkart needs, filled right here.
@@ -229,7 +252,10 @@ class _FlipkartLabelsPageState extends State<FlipkartLabelsPage> {
             'flipkart-${invoices && ok ? 'invoices' : 'labels'}-'
             '${DateTime.now().millisecondsSinceEpoch}.pdf',
             file);
-        if (!invoices) await markLabelled([for (final id in ids) orderOf(id)]);
+        if (!invoices) {
+          await markLabelled([for (final id in ids) orderOf(id)]);
+          await _marks();
+        }
         if (mounted && !ok) {
           toast(context, 'Could not crop: saved as Flipkart sent it');
         }
@@ -252,11 +278,15 @@ class _FlipkartLabelsPageState extends State<FlipkartLabelsPage> {
             : (v) => setState(
                 () => v == true ? _picked.add(id) : _picked.remove(id)),
         title: Text('${x['sku']}'),
-        subtitle: Text([
-          '${x['orderId']}',
-          if ('${x['by'] ?? ''}'.isNotEmpty) 'Ship by ${x['by']}',
-          if (note.isNotEmpty) note,
-        ].join(' · ')),
+        subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text([
+            '${x['orderId']}',
+            if ('${x['by'] ?? ''}'.isNotEmpty) 'Ship by ${x['by']}',
+            if (note.isNotEmpty) note,
+          ].join(' · ')),
+          // Only packed shipments have a label to take.
+          if (single) LabelMark(_taken['${x['orderId']}']),
+        ]),
         secondary: note.startsWith('Add ')
             ? OutlinedButton(
                 onPressed: _busy ? null : () => _fill(x),

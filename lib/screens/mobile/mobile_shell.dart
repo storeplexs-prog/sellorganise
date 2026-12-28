@@ -27,6 +27,8 @@ import 'scan_tab.dart';
 import '../../listing_photo.dart';
 import '../account_page.dart';
 import '../camera_scan.dart';
+import '../../label_docs.dart';
+import '../flipkart_labels.dart';
 
 /// The phone app: the camera in the middle, and every tool one tap away.
 class MobileShell extends StatefulWidget {
@@ -43,6 +45,8 @@ class _MobileShellState extends State<MobileShell> {
   int _tab = canSee('Orders') ? _home : _more;
   ScanMode _mode = ScanMode.pack;
   String _status = 'Pending';
+  // Order rows ticked for one download.
+  final _ticked = <String>{};
   // The label sorter is a web view: keep it once opened so work is not lost.
   bool _labelsOpened = false;
   final _auto = AutoStock();
@@ -319,7 +323,10 @@ class _MobileShellState extends State<MobileShell> {
                 child: ChoiceChip(
                     label: Text(st),
                     selected: _status == st,
-                    onSelected: (_) => setState(() => _status = st)),
+                    onSelected: (_) => setState(() {
+                          _status = st;
+                          _ticked.clear();
+                        })),
               ),
           ]),
         ),
@@ -339,7 +346,22 @@ class _MobileShellState extends State<MobileShell> {
                       isUpcoming(d.data(), now) == (_status == 'Upcoming'))
                     d
               ];
-              return docs.isEmpty
+              final labels =
+                  _status == 'Ready to ship' || _status == 'Shipped';
+              final chosen = [
+                for (final d in docs)
+                  if (_ticked.contains(d.id)) d.data()
+              ];
+              final left = [
+                for (final d in docs)
+                  if (d.data()['labelAt'] == null) d.data()
+              ];
+              Future<void> take(List<Map<String, dynamic>> orders) async {
+                await downloadOrderDocs(context, orders, DocKind.label);
+                if (mounted) setState(_ticked.clear);
+              }
+
+              final list = docs.isEmpty
                   ? const EmptyState('No orders here.')
                   : ListView.builder(
                     itemCount: docs.length,
@@ -348,17 +370,75 @@ class _MobileShellState extends State<MobileShell> {
                       return Card(
                         margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
                         child: ListTile(
-                          leading: ListingPhoto(
-                              s(o['account']), s(o['sku']), size: 44),
+                          leading: Row(mainAxisSize: MainAxisSize.min, children: [
+                            if (labels)
+                              Checkbox(
+                                  value: _ticked.contains(docs[i].id),
+                                  onChanged: (v) => setState(() => v == true
+                                      ? _ticked.add(docs[i].id)
+                                      : _ticked.remove(docs[i].id))),
+                            ListingPhoto(s(o['account']), s(o['sku']), size: 44),
+                          ]),
                           title: Text(
                               '${s(o['sku'])} × ${n(o['qty']).toStringAsFixed(0)}'),
-                          subtitle: Text(s(o['orderId'])),
+                          subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(s(o['orderId'])),
+                                if (_status != 'Upcoming')
+                                  LabelMark(o['labelAt']),
+                              ]),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () =>
                               _push(OrderDetailPage(s(o['orderId']))),
                         ),
                       );
                     });
+              return Column(children: [
+                Expanded(child: list),
+                if (_status == 'Pending' && docs.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: FilledButton.icon(
+                        onPressed: () => _push(const FlipkartLabelsPage()),
+                        icon: const Icon(Icons.print_rounded, size: 18),
+                        label: const Text('Pack and make Flipkart labels')),
+                  ),
+                if (labels && docs.isNotEmpty)
+                  Padding(
+                    // Room for the buttons to wrap on a small phone.
+                    padding: const EdgeInsets.all(10),
+                    child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          FilledButton.icon(
+                              onPressed: chosen.isEmpty && left.isEmpty
+                                  ? null
+                                  : () => take(chosen.isEmpty ? left : chosen),
+                              icon: const Icon(Icons.download_rounded,
+                                  size: 18),
+                              label: Text(chosen.isNotEmpty
+                                  ? 'Download labels (${chosen.length})'
+                                  : left.isNotEmpty
+                                      ? 'Download all new (${left.length})'
+                                      : 'All downloaded')),
+                          OutlinedButton(
+                              onPressed: () => setState(() {
+                                    final all = chosen.length == docs.length;
+                                    _ticked.clear();
+                                    if (!all) {
+                                      _ticked.addAll(
+                                          [for (final d in docs) d.id]);
+                                    }
+                                  }),
+                              child: Text(chosen.length == docs.length
+                                  ? 'Clear'
+                                  : 'Select all')),
+                        ]),
+                  ),
+              ]);
             },
           ),
         ),

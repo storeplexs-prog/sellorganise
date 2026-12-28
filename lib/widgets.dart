@@ -76,6 +76,36 @@ class Pill extends StatelessWidget {
   }
 }
 
+/// Says at a glance whether an order's label was downloaded, and when.
+class LabelMark extends StatelessWidget {
+  const LabelMark(this.at, {super.key});
+
+  /// When it was downloaded (milliseconds), null if never.
+  final dynamic at;
+
+  @override
+  Widget build(BuildContext context) {
+    final done = at is num;
+    final color = done ? const Color(0xFF12915A) : const Color(0xFFD9342B);
+    var when = '';
+    if (done) {
+      final d = DateTime.fromMillisecondsSinceEpoch((at as num).toInt());
+      String two(int v) => v.toString().padLeft(2, '0');
+      when = ' ${two(d.day)}/${two(d.month)} ${two(d.hour)}:${two(d.minute)}';
+    }
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(done ? Icons.check_circle : Icons.download_for_offline_outlined,
+          size: 15, color: color),
+      const SizedBox(width: 4),
+      Flexible(
+        child: Text(done ? 'Label downloaded$when' : 'Label not downloaded',
+            style: TextStyle(
+                fontSize: 12, color: color, fontWeight: FontWeight.w700)),
+      ),
+    ]);
+  }
+}
+
 Color priorityColor(String p) => switch (p) {
       'High' => Colors.red,
       'Medium' => Colors.orange,

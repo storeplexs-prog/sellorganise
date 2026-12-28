@@ -469,6 +469,11 @@ class _ProcessScreenState extends State<ProcessScreen> {
                   fontWeight: FontWeight.w700)),
           sort: (d) => s(d.data()['orderId']),
           text: (d) => s(d.data()['orderId'])),
+      if (stage != 'Upcoming')
+        SoColumn('Label file', 190, (d) => LabelMark(d.data()['labelAt']),
+            text: (d) => d.data()['labelAt'] == null
+                ? 'Not downloaded'
+                : 'Downloaded'),
       plain('Channel Name', 130, (d) => s(d.data()['account']),
           filter: 'Channel name'),
       SoColumn('SKUs', 310, (d) {
@@ -744,6 +749,71 @@ class _ProcessScreenState extends State<ProcessScreen> {
                   builder: (_) => OrderDetailPage(s(d.data()['orderId'])))),
         ),
       ),
+      if (const ['Ready to ship', 'Manifest', 'Dispatched'].contains(stage))
+        _labelBar(stage, list, chosen)
+      else if (const ['New', 'Picked'].contains(stage) && chosen.isNotEmpty)
+        _bar([
+          FilledButton.icon(
+              onPressed: () async {
+                if (await _generate(chosen) && mounted) {
+                  setState(_picked.clear);
+                }
+              },
+              icon: const Icon(Icons.print_rounded, size: 18),
+              label: Text(
+                  'Make labels (${orderCount([for (final d in chosen) d.data()])})')),
+        ]),
+    ]);
+  }
+
+  Widget _bar(List<Widget> buttons) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+        decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(top: BorderSide(color: AppColors.border))),
+        child: Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            alignment: WrapAlignment.center,
+            children: buttons),
+      );
+
+  /// Downloading many labels is one tap: tick them, or take all that are left.
+  Widget _labelBar(String stage, List<Doc> list, List<Doc> chosen) {
+    final left = [
+      for (final d in list)
+        if (d.data()['labelAt'] == null) d
+    ];
+    int orders(List<Doc> r) => orderCount([for (final d in r) d.data()]);
+    Future<void> take(List<Doc> r) async {
+      await _docs(r, DocKind.label);
+      if (mounted) setState(_picked.clear);
+    }
+
+    return _bar([
+      if (chosen.isNotEmpty)
+        FilledButton.icon(
+            onPressed: () => take(chosen),
+            icon: const Icon(Icons.download_rounded, size: 18),
+            label: Text('Download labels (${orders(chosen)})'))
+      else if (left.isNotEmpty)
+        FilledButton.icon(
+            onPressed: () => take(left),
+            icon: const Icon(Icons.download_rounded, size: 18),
+            label: Text('Download all new (${orders(left)})')),
+      if (chosen.isEmpty && left.isEmpty && list.isNotEmpty)
+        const Text('All labels here are downloaded.',
+            style: TextStyle(color: AppColors.muted)),
+      if (list.isNotEmpty)
+        OutlinedButton(
+            onPressed: () => setState(() {
+                  final all = chosen.length == list.length;
+                  _picked.clear();
+                  if (!all) _picked.addAll([for (final d in list) d.id]);
+                }),
+            child: Text(
+                chosen.length == list.length ? 'Clear' : 'Select all')),
     ]);
   }
 }
