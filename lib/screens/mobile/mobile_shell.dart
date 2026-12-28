@@ -29,6 +29,7 @@ import '../account_page.dart';
 import '../camera_scan.dart';
 import '../../label_docs.dart';
 import '../flipkart_labels.dart';
+import '../sales_page.dart';
 
 /// The phone app: the camera in the middle, and every tool one tap away.
 class MobileShell extends StatefulWidget {
@@ -237,6 +238,10 @@ class _MobileShellState extends State<MobileShell> {
                   label: Text('Scan and pack  ($pack)',
                       style: const TextStyle(fontSize: 17))),
             ),
+            if (seesOrders) ...[
+              const SizedBox(height: 12),
+              const SalesBanner(),
+            ],
             if (canSee('Orders')) ...[
               const SizedBox(height: 12),
               AutoLabelsBanner(ids((o) =>

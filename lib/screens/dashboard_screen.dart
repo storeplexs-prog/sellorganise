@@ -10,6 +10,7 @@ import '../ui.dart';
 import '../widgets.dart';
 import 'invi_extras.dart';
 import 'ops_board.dart';
+import 'sales_page.dart';
 
 /// (orders, revenue) per SKU for orders of the last [days] days, best first.
 List<(String, int, num)> topSkus(
@@ -124,6 +125,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
       ),
       Appear(child: OpsBoard(orders: orders)),
+      const SizedBox(height: 12),
+      SalesPanel(orders),
       const SizedBox(height: 12),
       ValueListenableBuilder<List<String>>(
         valueListenable: stockProblems,
