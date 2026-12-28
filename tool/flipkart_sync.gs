@@ -805,8 +805,20 @@ function fkSave_(account, x, first, history) {
 /** A summary in the same design as every other SellOrganise email. */
 function sendSummary_(to, subject, body) {
   const title = String(subject).replace(/^SellOrganise /, '').replace(/^./, function (c) { return c.toUpperCase(); });
-  mail_({ to: to, subject: subject, text: body,
-    htmlBody: page_(String(body).split('\n')[0], title, lines_(body)) });
+  const auto = /auto process/i.test(subject);
+  const counts = [], rest = [];
+  String(body).split('\n').forEach(function (line) {
+    const m = auto && line.match(/^(\d+) (shipments ready to dispatch|labels ready to download)$/);
+    if (m) counts.push([m[1], m[2].replace(/^./, function (c) { return c.toUpperCase(); })]);
+    else if (line.trim()) rest.push(line);
+  });
+  const html = (counts.length ? stats_(counts) : '') +
+    (rest.length ? lines_(rest.join('\n')) : '') +
+    (auto ? button_(LABELS_URL, 'Download labels') +
+      p_('The button opens Label Generation. Sign in if asked.') : '');
+  mail_({ to: to, subject: subject,
+    text: body + (auto ? '\n\nDownload labels: ' + LABELS_URL : ''),
+    htmlBody: page_(String(body).split('\n')[0], title, html) });
 }
 
 /** Sends the summary emails the cloud sync left, each one once. */

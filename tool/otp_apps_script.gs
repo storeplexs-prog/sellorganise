@@ -130,23 +130,38 @@ const LOGO_URL = 'https://sellorganise.online/logo.png';
 const INK = '#1A1B3A', BRAND = '#4B3FD1', SOFT = '#F1F0FF', TEXT = '#3D3F5C', MUTED = '#7A7C99', LINE = '#E7E6F5';
 const FONT = "font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
-/** One layout for every email: logo bar, white card, footer. */
+const LABELS_URL = 'https://app.sellorganise.online/?page=Label%20Generation';
+
+/** The small word above the title: what kind of email this is. */
+function kind_(title) {
+  if (/login|password/i.test(title)) return 'Account security';
+  if (/welcome/i.test(title)) return 'Your team';
+  if (/process/i.test(title)) return 'Order processing';
+  if (/enquiry/i.test(title)) return 'Website';
+  return 'Notification';
+}
+
+function footLink_(url, text) {
+  return '<a href="' + url + '" style="color:#C9C6FF;text-decoration:none;font-weight:700">' + text + '</a>';
+}
+
+/** One layout for every email: logo bar, white card, dark footer. */
 function page_(preview, title, body) {
   return '<div style="display:none;max-height:0;overflow:hidden">' + esc_(preview) + '</div>' +
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F4FB;' + FONT + '"><tr><td align="center" style="padding:36px 12px">' +
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px">' +
-    '<tr><td style="background:' + INK + ';padding:24px 34px;border-radius:20px 20px 0 0">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EDEDF7;' + FONT + '"><tr><td align="center" style="padding:40px 12px">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;box-shadow:0 18px 44px rgba(26,27,58,.14);border-radius:24px">' +
+    '<tr><td bgcolor="' + INK + '" style="background:' + INK + ';background-image:linear-gradient(135deg,#1A1B3A 0%,#2C2A66 60%,#4B3FD1 100%);padding:30px 40px;border-radius:24px 24px 0 0">' +
     '<table role="presentation" cellpadding="0" cellspacing="0"><tr>' +
-    '<td style="padding-right:14px"><img src="' + LOGO_URL + '" width="46" height="46" alt="SellOrganise" style="display:block;border:0;border-radius:11px"></td>' +
-    '<td style="' + FONT + '"><div style="color:#ffffff;font-size:20px;font-weight:700;letter-spacing:.2px">SellOrganise</div>' +
-    '<div style="color:#A5A0FF;font-size:12px;margin-top:2px">Every seller account in one place</div></td></tr></table></td></tr>' +
-    '<tr><td style="height:4px;line-height:4px;font-size:0;background:#A5A0FF">&nbsp;</td></tr>' +
-    '<tr><td style="background:#ffffff;padding:36px 34px 30px;border-left:1px solid ' + LINE + ';border-right:1px solid ' + LINE + '">' +
-    '<h1 style="margin:0 0 18px;font-size:25px;line-height:1.3;color:' + INK + ';font-weight:700">' + esc_(title) + '</h1>' + body +
-    '<p style="margin:30px 0 0;font-size:15px;line-height:1.6;color:' + TEXT + '">Regards,<br><b style="color:' + INK + '">Team SellOrganise</b></p></td></tr>' +
-    '<tr><td style="background:#FBFBFF;border:1px solid ' + LINE + ';border-radius:0 0 20px 20px;padding:20px 34px;font-size:12px;line-height:1.8;color:' + MUTED + '">' +
-    'Need help? <a href="mailto:' + FROM + '" style="color:' + BRAND + ';text-decoration:none">' + FROM + '</a><br>' +
-    '<a href="https://sellorganise.online/" style="color:' + BRAND + ';text-decoration:none">sellorganise.online</a><br>' +
+    '<td style="padding-right:15px"><img src="' + LOGO_URL + '" width="52" height="52" alt="SellOrganise" style="display:block;border:0;border-radius:13px"></td>' +
+    '<td style="' + FONT + '"><div style="color:#ffffff;font-size:22px;font-weight:700;letter-spacing:.3px">SellOrganise</div>' +
+    '<div style="color:#C9C6FF;font-size:12px;margin-top:3px">Every seller account in one place</div></td></tr></table></td></tr>' +
+    '<tr><td style="background:#ffffff;padding:38px 40px 34px">' +
+    '<span style="display:inline-block;background:' + SOFT + ';color:' + BRAND + ';font-size:12px;font-weight:700;padding:6px 14px;border-radius:999px">' + kind_(title) + '</span>' +
+    '<h1 style="margin:16px 0 18px;font-size:27px;line-height:1.28;color:' + INK + ';font-weight:700;letter-spacing:-.3px">' + esc_(title) + '</h1>' + body +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:32px;border-top:1px solid ' + LINE + '"><tr><td style="padding-top:20px;font-size:14px;line-height:1.6;color:' + MUTED + '">' +
+    'Regards,<br><b style="color:' + INK + ';font-size:15px">Team SellOrganise</b></td></tr></table></td></tr>' +
+    '<tr><td bgcolor="' + INK + '" style="background:' + INK + ';border-radius:0 0 24px 24px;padding:24px 40px;font-size:12px;line-height:1.9;color:#9D9BC4">' +
+    footLink_('https://sellorganise.online/', 'sellorganise.online') + ' &nbsp;&nbsp; ' + footLink_('mailto:' + FROM, FROM) + '<br>' +
     'This is an automatic email about your SellOrganise account.</td></tr></table></td></tr></table>';
 }
 
@@ -281,7 +296,7 @@ function notify_(user, req) {
       htmlBody: page_(text, 'Scheduled processing done',
         p_('Your <b>' + esc_(String(req.time || '').slice(0, 5)) + '</b> schedule has run.') +
         stats_([[Number(req.processed || 0), 'Order lines processed'], [Number(req.held || 0), 'Held']]) +
-        button_(APP_URL, 'Open SellOrganise')) });
+        button_(LABELS_URL, 'Download labels')) });
   });
   return { ok: true, sent: sent.length };
 }

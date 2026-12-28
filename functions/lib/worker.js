@@ -127,7 +127,8 @@ const context = vm.createContext({
     MimeType: { JSON: 'json' },
     createTextOutput: (text) => ({ text, setMimeType() { return this; } }),
   },
-  GmailApp: { getAliases: notHere, sendEmail: notHere },
+  // Only the outbox sender and its test reach this; it queues like MailApp.
+  GmailApp: { getAliases: () => [], sendEmail: queueMail },
   MailApp: { sendEmail: queueMail, getRemainingDailyQuota: notHere },
 });
 
