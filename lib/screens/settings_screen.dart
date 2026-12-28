@@ -101,7 +101,7 @@ class SettingsScreen extends StatelessWidget {
                     MaterialPageRoute(builder: (_) => const AccountPage())),
               ),
             ),
-            if (!kIsWeb) Card(
+            if (Fingerprint.possible) Card(
               child: ListTile(
                 leading: const Icon(Icons.pin_outlined),
                 title: const Text('App lock'),
