@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../auto.dart';
 import '../../data.dart';
+import '../../last_page.dart';
 import '../../processor.dart';
 import '../../team.dart';
 import '../../ui.dart';
@@ -64,8 +65,14 @@ class _MobileShellState extends State<MobileShell> {
     }).catchError((Object e) {
       debugPrint('Seed failed: $e');
     });
+    // The email's "Download labels" link names a page of the PC menu.
+    final asked = lastPage();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _stopUpdates = watchForUpdates(context);
+      if (!mounted) return;
+      _stopUpdates = watchForUpdates(context);
+      if (asked == 'Label Generation' && canSee('Orders')) {
+        _push(const AutoLabelsPage());
+      }
     });
   }
 
@@ -253,8 +260,9 @@ class _MobileShellState extends State<MobileShell> {
                 AppColors.amber, () => _startScan(ScanMode.pack), 1),
             _job('Hand over to courier', hand, Icons.local_shipping_outlined,
                 AppColors.blue, () => _startScan(ScanMode.handover), 2),
-            _job('Receive returns', back, Icons.assignment_return_outlined,
-                AppColors.red, () => _startScan(ScanMode.receive), 3),
+            if (canSee('Returns'))
+              _job('Receive returns', back, Icons.assignment_return_outlined,
+                  AppColors.red, () => _startScan(ScanMode.receive), 3),
           ]);
         },
       );

@@ -377,13 +377,16 @@ class AutoProcessor {
           Schedule.from(m as Map)
       ];
       final now = DateTime.now();
-      for (var i = 0; i < list.length; i++) {
-        final x = list[i];
+      for (final x in list) {
         if (!x.on || !isDue(x.time, x.days, x.lastRun, now)) continue;
-        final done = await runProcessor(x.rules);
-        list[i] = x.ran(ymd(now));
-        await ref.set({'list': [for (final y in list) y.toMap()]},
-            SetOptions(merge: true));
+        if (!await _claim(ref, x, ymd(now))) continue;
+        final AutoResult done;
+        try {
+          done = await runProcessor(x.rules);
+        } catch (_) {
+          await _claim(ref, x, ''); // did not run: try again
+          rethrow;
+        }
         final emails = [
           s((await col('settings').doc('scheduleMail').get())
               .data()?['emails']),
@@ -406,6 +409,27 @@ class AutoProcessor {
       _scheduling = false;
     }
   }
+
+  /// Marks today's run as this device's, so another device with the app open
+  /// does not run the same schedule too. [day] '' gives it back.
+  Future<bool> _claim(DocumentReference<Map<String, dynamic>> ref, Schedule x,
+          String day) =>
+      db.runTransaction<bool>((tx) async {
+        final list = [
+          for (final m
+              in ((await tx.get(ref)).data()?['list'] as List?) ?? const [])
+            Schedule.from(m as Map)
+        ];
+        final i = list.indexWhere((y) =>
+            y.time == x.time &&
+            y.accounts.join(',') == x.accounts.join(',') &&
+            y.days.join(',') == x.days.join(','));
+        if (i < 0 || (day.isNotEmpty && list[i].lastRun == day)) return false;
+        list[i] = list[i].ran(day);
+        tx.set(ref, {'list': [for (final y in list) y.toMap()]},
+            SetOptions(merge: true));
+        return true;
+      });
 
   bool _reporting = false;
 

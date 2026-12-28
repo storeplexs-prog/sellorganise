@@ -4,6 +4,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../bulk.dart';
 import '../../data.dart';
+import '../../team.dart';
 import '../../label_store.dart';
 import '../../ui.dart';
 import '../ops_board.dart' show isUpcoming;
@@ -122,6 +123,7 @@ class _ScanTabState extends State<ScanTab> {
               (ScanMode.receive, 'Return'),
               (ScanMode.find, 'Find'),
             ])
+              if (mode != ScanMode.receive || canSee('Returns'))
               ChoiceChip(
                 label: Text(name),
                 selected: _mode == mode,

@@ -38,6 +38,7 @@ import 'listings_page.dart';
 import 'team_screen.dart';
 import '../team.dart' show canSee, seesOrders;
 import 'account_page.dart';
+import '../popup.dart';
 
 /// The menu: groups and their pages.
 const appMenu = <(String, IconData, List<String>)>[
@@ -150,11 +151,19 @@ class _HomeShellState extends State<HomeShell> {
     });
   }
 
-  void _go(String page) => setState(() {
-        keepPage(page);
-        _page = page;
-        _open = appMenu.firstWhere((g) => g.$3.contains(page)).$1;
-      });
+  void _go(String page) {
+    final group = appMenu.firstWhere((g) => g.$3.contains(page)).$1;
+    // Dashboard and help links must not get round a person's access.
+    if (!canOpen(group)) {
+      showPopup(context, 'Ask your admin for $group access.', wrong: true);
+      return;
+    }
+    setState(() {
+      keepPage(page);
+      _page = page;
+      _open = group;
+    });
+  }
 
   void _search() {
     // Search looks through orders.
