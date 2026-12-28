@@ -1,0 +1,36 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sellorganise/usb_print.dart';
+
+void main() {
+  // 9 dots wide: black, white x7, black.
+  final rgba = Uint8List.fromList([
+    for (var x = 0; x < 9; x++)
+      ...(x == 0 || x == 8 ? [0, 0, 0, 255] : [255, 255, 255, 255])
+  ]);
+
+  test('a page becomes one bit for each dot', () {
+    final (dots, row) = toDots(rgba, 9, 1);
+    expect(row, 2);
+    expect(dots, [0x80, 0x80]);
+    expect(toDots(Uint8List(4), 1, 1).$1, [0]); // see-through is white
+  });
+
+  test('each printer language gets its own bytes', () {
+    final (dots, row) = toDots(rgba, 9, 1);
+    final tspl = latin1.decode(printJob('tspl', dots, row, 1));
+    expect(tspl, contains('BITMAP 0,0,2,1,0,\x7F\x7F\r\nPRINT 1,1'));
+    expect(latin1.decode(printJob('zpl', dots, row, 1)),
+        contains('^GFA,2,2,2,8080^FS^XZ'));
+    expect(printJob('escpos', dots, row, 1),
+        [0x1D, 0x76, 0x30, 0, 2, 0, 1, 0, 0x80, 0x80, 0x1B, 0x64, 3]);
+  });
+
+  test('the printer tells which language to try first', () {
+    expect(guessLanguage('MFG:X;CMD:ZPL;', 'X', 1), 'zpl');
+    expect(guessLanguage('', 'POS-58', 1), 'escpos');
+    expect(guessLanguage('', 'Label Printer', 1), 'tspl');
+  });
+}

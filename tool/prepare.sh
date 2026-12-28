@@ -55,6 +55,10 @@ fi
 find android/app/src/main -name MainActivity.kt | while read -r k; do
   sed -i.bak 's/FlutterActivity/FlutterFragmentActivity/g' "$k" && rm -f "$k.bak"
 done
+# Our MainActivity (also prints on a USB printer), under the generated package.
+find android/app/src/main -name MainActivity.kt | while read -r k; do
+  { grep '^package ' "$k"; cat tool/android/MainActivity.kt; } > "$k.new" && mv "$k.new" "$k"
+done
 for st in android/app/src/main/res/values*/styles.xml; do
   sed -i.bak 's#@android:style/Theme.Light.NoTitleBar#Theme.AppCompat.Light.NoActionBar#g; s#@android:style/Theme.Black.NoTitleBar#Theme.AppCompat.NoActionBar#g' "$st"
   rm -f "$st.bak"

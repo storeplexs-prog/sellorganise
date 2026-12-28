@@ -19,6 +19,7 @@ import 'labels/save.dart';
 import 'otp.dart' show mailService;
 import 'screens/order_table.dart' show whenText;
 import 'ui.dart' show AppColors;
+import 'usb_print.dart';
 import 'widgets.dart';
 
 /// What can be downloaded for an order.
@@ -49,24 +50,39 @@ Future<void> savePdf(BuildContext context, String name, Uint8List bytes) async {
     final path = await saveLabelFile(name, bytes, open: false);
     if (!context.mounted || path == null) return;
     toast(context, 'Saved: $path');
-    final choice = await showModalBottomSheet<bool>(
+    final choice = await showModalBottomSheet<String>(
         context: context,
         builder: (c) => SafeArea(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 ListTile(
+                    leading: const Icon(Icons.usb_rounded,
+                        color: AppColors.primary),
+                    title: const Text('Print on USB printer'),
+                    subtitle: const Text('Cable from the phone to the printer'),
+                    onTap: () => Navigator.pop(c, 'usb')),
+                ListTile(
                     leading: const Icon(Icons.print_rounded,
                         color: AppColors.primary),
                     title: const Text('Print'),
-                    onTap: () => Navigator.pop(c, true)),
+                    onTap: () => Navigator.pop(c, 'print')),
                 ListTile(
                     leading: const Icon(Icons.picture_as_pdf_outlined),
                     title: const Text('Open PDF'),
-                    onTap: () => Navigator.pop(c, false)),
+                    onTap: () => Navigator.pop(c, 'open')),
+                ListTile(
+                    leading: const Icon(Icons.restart_alt_rounded),
+                    title: const Text('USB print wrong? Test the printer again'),
+                    onTap: () => Navigator.pop(c, 'reset')),
               ]),
             ));
-    if (choice == true) {
+    if (!context.mounted) return;
+    if (choice == 'reset') await forgetPrinters();
+    if (!context.mounted) return;
+    if (choice == 'usb' || choice == 'reset') {
+      await usbPrint(context, bytes);
+    } else if (choice == 'print') {
       await Printing.layoutPdf(name: name, onLayout: (_) async => bytes);
-    } else if (choice == false) {
+    } else if (choice == 'open') {
       await OpenFilex.open(path);
     }
   } else {
