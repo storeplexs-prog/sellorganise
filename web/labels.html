@@ -208,6 +208,8 @@ async function readOther(platform, pg, items) {
   const courier = (COURIERS.find(c => c[1].test(text)) ||
     (/\bATS\b/.test(text) ? ["Amazon Shipping"] : [PLATFORMS[platform]]))[0];
   let skus = platform === "amazon" ? amazonSkus : [], qty = 1;
+  // Pieces of each SKU, when the label lists them row by row.
+  const counts = {};
   if (platform === "flipkart") {
     const at = lines.findIndex(l => /SKU\s*ID/i.test(l.s));
     if (at >= 0) {
@@ -217,13 +219,14 @@ async function readOther(platform, pg, items) {
         if (!m) continue;
         skus.push(m[1]);
         const v = q && l.items.find(i => Math.abs(i.x - q.x) < 30 && /^\d{1,3}$/.test(i.s));
-        if (v) qty = +v.s;
+        counts[m[1]] = (counts[m[1]] || 0) + (v ? +v.s : 1);
       }
       skus = [...new Set(skus)];
+      qty = Object.values(counts).reduce((a, n) => a + n, 0) || 1;
     }
   }
   const box = await inkBox(pg, vp, bottom);
-  return { courier, skus, qty, box, empty: !box, cut: head && box ? box.bottom - 1 : 0 };
+  return { courier, skus, qty, counts, box, empty: !box, cut: head && box ? box.bottom - 1 : 0 };
 }
 // Labels are grouped by master SKU; a SKU that is not linked keeps its own name.
 function groupKey(p) {
@@ -296,15 +299,26 @@ function mskuOf(sku) {
   const k = loose(sku), of = Object.keys(MASTER_OF).find(x => loose(x) === k);
   return of ? MASTER_OF[of] : Object.keys(MASTERS).find(x => loose(x) === k) || "";
 }
+// How many of one SKU are in the parcel.
+function piecesOf(p, sku) {
+  if (p.counts && p.counts[sku]) return p.counts[sku];
+  return p.skus.length === 1 ? p.qty || 1 : 1;
+}
 function stripLines(p) {
   const out = [], set = OPTS[p.pf] || {};
-  if (set.sku !== false) for (const sku of p.skus) {
-    const m = mskuOf(sku);
-    if (!m) { if (sku !== "Unknown SKU") out.push("SKU: " + sku + (p.qty > 1 ? " x" + p.qty : "")); continue; }
-    const x = MASTERS[m] || [];
-    const items = x[3] || x[0] || "";
-    const qty = p.skus.length === 1 && p.qty > 1 ? " x" + p.qty : "";
-    out.push("MSKU: " + m + qty + (items ? " - " + items : ""));
+  if (set.sku !== false) {
+    // Each master SKU is written once, with how many: "MSKU: ABC x10".
+    const total = new Map();
+    for (const sku of p.skus) {
+      if (sku === "Unknown SKU") continue;
+      const m = mskuOf(sku), key = m ? "MSKU: " + m : "SKU: " + sku;
+      total.set(key, (total.get(key) || 0) + piecesOf(p, sku));
+    }
+    for (const [key, n] of total) {
+      const x = MASTERS[key.slice(6)] || [];
+      const items = key.startsWith("MSKU: ") ? x[3] || x[0] || "" : "";
+      out.push(key + (n > 1 ? " x" + n : "") + (items ? " - " + items : ""));
+    }
   }
   if (set.shelf) {
     const at = [...new Set(p.skus.map(s => (MASTERS[mskuOf(s)] || [])[5]).filter(Boolean))];
@@ -398,7 +412,7 @@ async function readAll(list,step){
         if(last&&last.doc===src&&last.pf==="amazon"&&r.skus.length){last.skus=[...new Set(last.skus.concat(r.skus))];last.qty=r.qty}
         continue}
       if(r.empty)continue;
-      pages.push({pf:platform,cut:r.cut!==undefined?r.cut:platform==="meesho"?r.box.bottom:0,text:tc.items.map(x=>x.str).join(" "),doc:src,index:i-1,box:r.box,skus:r.skus.filter(s=>s!=="Unknown SKU"),qty:r.qty,amount:r.amount,courier:r.courier,orderId:r.orderId});
+      pages.push({pf:platform,cut:r.cut!==undefined?r.cut:platform==="meesho"?r.box.bottom:0,text:tc.items.map(x=>x.str).join(" "),doc:src,index:i-1,box:r.box,skus:r.skus.filter(s=>s!=="Unknown SKU"),qty:r.qty,counts:r.counts,amount:r.amount,courier:r.courier,orderId:r.orderId});
     }}
   return {pages,invoices};
 }
@@ -511,7 +525,7 @@ function packList(gs){const by={},all={};let o=0;
   const ms=[...new Set(p.skus.map(s=>mskuOf(s)||"Not mapped"))];
   const m=ms.length>1?"MULTI SKU":ms[0];
   const x=by[m]||(by[m]={m,c:m==="Not mapped"?"Add this SKU to the master list":(MASTERS[m]||[""])[0],o:0,items:{}});x.o++;
-  ms.forEach(k=>{if(k==="Not mapped")return;const q=ms.length===1?p.qty||1:1;
+  ms.forEach(k=>{if(k==="Not mapped")return;const q=ms.length===1?p.qty||1:p.skus.filter(s=>mskuOf(s)===k).reduce((a,s)=>a+piecesOf(p,s),0);
    const parts=Object.entries((MASTERS[k]||[])[4]||{});
    (parts.length?parts:[[k,1]]).forEach(([i,n])=>{add(x.items,i,n*q);add(all,i,n*q)})})}));
  return {rows:Object.values(by).sort((a,b)=>a.m.localeCompare(b.m)),o,all}}
