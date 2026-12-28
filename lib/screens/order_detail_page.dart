@@ -152,7 +152,7 @@ List<(String, bool, String)> orderSteps(
   final gone = ['Shipped', 'Delivered', 'RTO', 'Customer return']
       .contains(status);
   final packed = gone || status == 'Ready to ship';
-  return [
+  final steps = [
     ('Order received', true, stepTime(o['createdAt'])),
     ('Picked', packed || o['picked'] == true, stepTime(o['tPicked'])),
     ('Packed', packed, stepTime(o['tPacked'])),
@@ -162,6 +162,8 @@ List<(String, bool, String)> orderSteps(
     if (status == 'RTO' || status == 'Customer return')
       (status, true, s(o['received'])),
   ];
+  // A time kept from an earlier update is not shown on a step not yet done.
+  return [for (final (name, done, at) in steps) (name, done, done ? at : '')];
 }
 
 class _OrderDetailPageState extends State<OrderDetailPage> {
@@ -428,7 +430,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           ('Forward tracking ID', pick(_live['tracking'], l?['awb'] ?? o['tracking'])),
           ('Pickup tracking ID',
               _detail(_live['pickupTracking'], o['pickupTracking'])),
-          ('Dispatched on', stepTime(o['tDispatched'])),
+          (
+            'Dispatched on',
+            orderSteps(o, l).any((x) => x.$1 == 'Dispatched' && x.$2)
+                ? stepTime(o['tDispatched'])
+                : ''
+          ),
         ]),
         const Divider(height: 22),
         Wrap(spacing: 10, runSpacing: 8, children: [
