@@ -46,6 +46,14 @@ if ! grep -q 'android.permission.CAMERA' "$m"; then
   rm -f "$m.bak"
 fi
 
+# Plugging in a USB printer offers to open the app, which also allows printing.
+if ! grep -q 'USB_DEVICE_ATTACHED' "$m"; then
+  mkdir -p android/app/src/main/res/xml
+  printf '<resources>\n    <usb-device class="7"/>\n</resources>\n' > android/app/src/main/res/xml/printer_filter.xml
+  sed -i.bak 's#</activity>#<intent-filter><action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"/></intent-filter>\n            <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" android:resource="@xml/printer_filter"/>\n        </activity>#' "$m"
+  rm -f "$m.bak"
+fi
+
 # Fingerprint unlock: Android needs its permission, a "fragment" activity and
 # an AppCompat theme (older phones crash without it).
 if ! grep -q 'USE_BIOMETRIC' "$m"; then

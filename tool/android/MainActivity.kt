@@ -29,6 +29,7 @@ class MainActivity : FlutterFragmentActivity() {
                 try {
                     when (call.method) {
                         "printers" -> result.success(printers())
+                        "devices" -> result.success(devices())
                         "permission" -> permission(call.argument<String>("id")!!, result)
                         "info" -> result.success(info(call.argument<String>("id")!!))
                         "send" -> send(
@@ -50,8 +51,12 @@ class MainActivity : FlutterFragmentActivity() {
         for (i in 0 until d.interfaceCount) {
             val face = d.getInterface(i)
             val printer = face.interfaceClass == UsbConstants.USB_CLASS_PRINTER
-            // Some label printers call themselves "vendor specific".
-            if (!printer && face.interfaceClass != UsbConstants.USB_CLASS_VENDOR_SPEC) continue
+            // Some label printers call themselves something else, so take any
+            // device that accepts data, except pen drives and keyboards.
+            if (face.interfaceClass == UsbConstants.USB_CLASS_MASS_STORAGE ||
+                face.interfaceClass == UsbConstants.USB_CLASS_HID ||
+                face.interfaceClass == UsbConstants.USB_CLASS_AUDIO
+            ) continue
             for (e in 0 until face.endpointCount) {
                 val end = face.getEndpoint(e)
                 if (end.type == UsbConstants.USB_ENDPOINT_XFER_BULK &&
@@ -76,6 +81,14 @@ class MainActivity : FlutterFragmentActivity() {
                 "vendor" to it.vendorId,
                 "product" to it.productId
             )
+        }
+
+    /** Everything on the cable, to see why a printer is not picked up. */
+    private fun devices(): List<String> =
+        usb.deviceList.values.map { d ->
+            val kinds = (0 until d.interfaceCount).map { d.getInterface(it).interfaceClass }
+            "${d.productName ?: d.manufacturerName ?: "USB device"} " +
+                "(id ${d.vendorId}:${d.productId}, type ${kinds.joinToString()})"
         }
 
     /** What the printer says about itself, with its command languages. */

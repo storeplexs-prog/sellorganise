@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
@@ -344,6 +345,9 @@ class UsbPrinterPage extends StatefulWidget {
 class _UsbPrinterPageState extends State<UsbPrinterPage> {
   PrintSettings? _set;
   var _printer = 'Looking for a printer...';
+  Timer? _timer;
+  String? _asked;
+  var _looking = false;
 
   static const _sizes = {
     '0x0': 'Same as the page',
@@ -364,20 +368,48 @@ class _UsbPrinterPageState extends State<UsbPrinterPage> {
     final set = await PrintSettings.load();
     if (mounted) setState(() => _set = set);
     await _look();
+    if (mounted) {
+      _timer = Timer.periodic(const Duration(seconds: 2), (_) => _look());
+    }
   }
 
+  /// Runs every two seconds, so a printer is picked up as soon as it is
+  /// plugged in, and Android's "allow" question is asked once.
   Future<void> _look() async {
-    var name = 'No printer connected';
+    if (_looking) return;
+    _looking = true;
+    var text = '';
     try {
       final found =
           await _usb.invokeListMethod<Map<Object?, Object?>>('printers');
       if (found != null && found.isNotEmpty) {
-        name = 'Connected: ${found.first['name']}';
+        final id = '${found.first['id']}';
+        text = 'Connected: ${found.first['name']}';
+        if (_asked != id) {
+          _asked = id;
+          if (await _usb.invokeMethod<bool>('permission', {'id': id}) != true) {
+            text = '$text\nNot allowed yet. Tap refresh and press OK.';
+          }
+        }
+      } else {
+        _asked = null;
+        final all = await _usb.invokeListMethod<String>('devices') ?? const [];
+        text = all.isEmpty
+            ? 'The phone sees nothing on the USB port.\nSwitch the printer on, '
+                'turn on "OTG" in the phone\'s Settings and check the cable.'
+            : 'No printer found. The phone sees:\n${all.join('\n')}';
       }
     } catch (e) {
-      name = 'Could not look for a printer: $e';
+      text = 'Could not look for a printer: $e';
     }
-    if (mounted) setState(() => _printer = name);
+    _looking = false;
+    if (mounted && text != _printer) setState(() => _printer = text);
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
   }
 
   void _change(void Function() change) {
@@ -449,7 +481,10 @@ class _UsbPrinterPageState extends State<UsbPrinterPage> {
         IconButton(
             tooltip: 'Look again',
             icon: const Icon(Icons.refresh),
-            onPressed: _look),
+            onPressed: () {
+              _asked = null;
+              _look();
+            }),
       ]),
       body: set == null
           ? const Center(child: CircularProgressIndicator())
