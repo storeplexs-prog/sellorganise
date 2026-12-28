@@ -75,6 +75,59 @@ Future<void> savePdf(BuildContext context, String name, Uint8List bytes) async {
   }
 }
 
+/// Shows the pages before they are saved or printed, so that cut or hidden
+/// text is seen first. False = the person stopped: nothing is saved or marked.
+Future<bool> previewPdf(
+    BuildContext context, String title, Uint8List bytes) async {
+  final ok = await Navigator.push<bool>(
+    context,
+    MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (context) => Scaffold(
+        appBar: AppBar(title: Text(title)),
+        body: Column(children: [
+          const Padding(
+            padding: EdgeInsets.all(10),
+            child: Text('Check that no text is cut or hidden on any page.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
+          Expanded(
+            child: PdfPreview(
+              build: (_) async => bytes,
+              useActions: false,
+              onError: (context, error) => const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                      'The preview cannot be shown on this device. You can '
+                      'still download the file and check it there.',
+                      textAlign: TextAlign.center),
+                ),
+              ),
+            ),
+          ),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Wrap(spacing: 10, children: [
+                OutlinedButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('Cancel')),
+                FilledButton.icon(
+                    onPressed: () => Navigator.pop(context, true),
+                    icon: const Icon(Icons.download_rounded, size: 18),
+                    label: const Text('Looks right, download')),
+              ]),
+            ),
+          ),
+        ]),
+      ),
+    ),
+  );
+  return ok == true;
+}
+
 /// How labels can be ordered in one file.
 const labelSorts = {
   '': 'As listed',
@@ -427,6 +480,12 @@ Future<Set<String>> downloadOrderDocs(BuildContext context,
     final got = await collectDocs(orders, kind, fresh: fresh);
     if (!context.mounted) return {};
     if (got.pdf != null) {
+      final files = got.done.length;
+      if (kind != DocKind.invoice) {
+        final go = await previewPdf(context,
+            'Preview: $files ${files == 1 ? 'label' : 'labels'}', got.pdf!);
+        if (!go || !context.mounted) return {};
+      }
       await savePdf(context,
           '${_kindName(kind)}-${DateTime.now().millisecondsSinceEpoch}.pdf',
           got.pdf!);

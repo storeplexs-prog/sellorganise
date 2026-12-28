@@ -246,7 +246,9 @@ class _FlipkartLabelsPageState extends State<FlipkartLabelsPage> {
       final file = invoices && ok ? invoice : label;
       if (file == null) {
         toast(context, 'No invoice in these files');
-      } else {
+      } else if (invoices ||
+          await previewPdf(context, 'Preview: ${ids.length} labels', file)) {
+        if (!mounted) return;
         await savePdf(
             context,
             'flipkart-${invoices && ok ? 'invoices' : 'labels'}-'
