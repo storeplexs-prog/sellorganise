@@ -139,6 +139,15 @@ function fkAccount_(props, n, id, secret, account, started, fast) {
   add(fkShipments_(token, { type: 'cancelled', cancellationDate: range, states: ['CANCELLED'] }));
   }
 
+  // A parcel that left may drop out of the lists above: ask for it by name.
+  if (orders && !fast) {
+    try {
+      add(fkLeft_(token, account, items));
+    } catch (e) {
+      console.error(account + ' dispatch check: ' + e.message);
+    }
+  }
+
   let added = 0, updated = 0, stopped = false;
   const cache = CacheService.getScriptCache();
   const keys = Object.keys(items);
@@ -692,6 +701,46 @@ function fkEnsureAccount_(name) {
  * Brings the last 3 months of finished Flipkart orders in, ten days at a run,
  * so old orders and returns can be searched. They never touch stock.
  */
+/**
+ * The app's "Ready to ship" orders of this account that no list mentioned,
+ * looked up by order ID, so dispatched ones leave the manifest.
+ */
+function fkLeft_(token, account, items) {
+  const listed = {};
+  Object.keys(items).forEach(function (k) { listed[items[k].orderId] = true; });
+  const ids = [], have = {}; // only lines the app has: nothing new is added here
+  fkDb_(FK_DOCS + ':runQuery', 'post', { structuredQuery: {
+    from: [{ collectionId: 'orders' }],
+    where: { fieldFilter: { field: { fieldPath: 'status' }, op: 'EQUAL', value: { stringValue: 'Ready to ship' } } },
+    limit: 500,
+  } }).filter(function (r) { return fkReal_(r.document); }).forEach(function (r) {
+    const f = r.document.fields || {};
+    const id = (f.orderId || {}).stringValue || '';
+    if ((f.account || {}).stringValue === account && /^OD\d+$/.test(id) &&
+        !listed[id]) {
+      have[id + '|' + String((f.sku || {}).stringValue || '').toLowerCase()] = true;
+      if (ids.indexOf(id) < 0) ids.push(id);
+    }
+  });
+  const out = [];
+  for (let i = 0; i < ids.length && i < 100; i += 20) {
+    const res = fkCall_(token, FK_HOST + '/sellers/v3/shipments?orderIds=' + ids.slice(i, i + 20).join(','));
+    (res.shipments || []).forEach(function (sh) {
+      (sh.orderItems || []).forEach(function (it) {
+        const raw = String(it.status || '').toUpperCase();
+        const status = raw.indexOf('RETURN') === 0 ? 'Delivered' : fkStatus_(raw);
+        if (status === 'Pending' || status === 'Ready to ship') return;
+        const itemId = String(it.orderItemId || it.orderId || '');
+        if (!have[String(it.orderId) + '|' + String(it.sku || '').toLowerCase()]) return;
+        out.push({ id: itemId, orderId: String(it.orderId || itemId), sku: String(it.sku || ''),
+          qty: Number(it.quantity) || 1, status: status, shipmentId: String(sh.shipmentId || '') });
+      });
+    });
+  }
+  if (ids.length) console.log(account + ' dispatch check: ' + ids.length + ' asked, ' + out.length + ' have left');
+  return out;
+}
+
 function fkHistory_(props, started) {
   fkConnections_(props).forEach(function (c) {
     if (Date.now() - started > 3 * 60000) return; // next run
