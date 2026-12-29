@@ -238,7 +238,7 @@ class _LabelGenerationPageState extends State<LabelGenerationPage> {
         builder: (context, snap) {
           final by = <String, List<Map<String, dynamic>>>{};
           for (final d in snap.data?.docs ?? const []) {
-            if (d.data()['labelAt'] != null) continue;
+            if (isGhost(d.data()) || d.data()['labelAt'] != null) continue;
             (by[s(d.data()['account'])] ??= []).add(d.data());
           }
           int count(List<Map<String, dynamic>> l) =>
@@ -296,6 +296,7 @@ class _LabelGenerationPageState extends State<LabelGenerationPage> {
           builder: (context, snap) {
             final by = <int, List<Map<String, dynamic>>>{};
             for (final d in snap.data?.docs ?? const []) {
+              if (isGhost(d.data())) continue;
               (by[n(d.data()['labelAt']).toInt()] ??= []).add(d.data());
             }
             if (by.isEmpty) return const Text('Nothing printed.');

@@ -37,6 +37,7 @@ class _BatchProcessingPageState extends State<BatchProcessingPage> {
         }
         final groups = <String, List<Map<String, dynamic>>>{};
         for (final d in snap.data!.docs) {
+          if (isGhost(d.data())) continue;
           (groups[s(d.data()['batch'])] ??= []).add(d.data());
         }
         final rows = groups.entries.toList()

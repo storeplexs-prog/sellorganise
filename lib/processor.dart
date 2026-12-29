@@ -280,7 +280,7 @@ Future<(List<QueryDocumentSnapshot<Map<String, dynamic>>>, AutoResult, String)>
   // Upcoming orders cannot be packed yet.
   final got = [
     for (final d in all.docs)
-      if (!isUpcoming(d.data(), DateTime.now())) d
+      if (!isGhost(d.data()) && !isUpcoming(d.data(), DateTime.now())) d
   ];
   final masters = {
     for (final d in (await col('masterSkus').get()).docs)
