@@ -268,11 +268,15 @@ double fitScale(int width, int height, int wide, int tall) =>
 /// Each page is fitted by itself, whichever marketplace made it: the white
 /// edges are cut off, it is turned to suit the label and then made to fill it.
 Future<List<(Uint8List, int, int)>> _pages(
-    Uint8List pdf, int most, PrintSettings set) async {
-  final first = await Printing.raster(pdf, dpi: 203).toList();
+    Uint8List pdf, int most, PrintSettings set,
+    {bool firstOnly = false}) async {
+  // Counted small, then read one page at a time: a long file of full-size
+  // pictures would fill the phone's memory.
+  final count =
+      firstOnly ? 1 : await Printing.raster(pdf, dpi: 10).length;
   final out = <(Uint8List, int, int)>[];
-  for (var i = 0; i < first.length; i++) {
-    var p = first[i];
+  for (var i = 0; i < count; i++) {
+    var p = await Printing.raster(pdf, pages: [i], dpi: 203).first;
     var box = inkBox(p.pixels, p.width, p.height);
     if (box == null) continue;
     final turn = needsTurn(box.$3, box.$4, set);
@@ -382,7 +386,7 @@ Future<void> usbPrint(BuildContext context, Uint8List pdf) async {
         best,
         ...printerLanguages.keys.where((l) => l != best)
       ]) {
-        final pages = await _pages(pdf, _dots[l]!, set);
+        final pages = await _pages(pdf, _dots[l]!, set, firstOnly: true);
         if (pages.isEmpty || !context.mounted) return;
         await send(pages.first, l);
         if (!context.mounted) return;
