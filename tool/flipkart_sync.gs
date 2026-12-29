@@ -154,7 +154,8 @@ function fkAccount_(props, n, id, secret, account, started, fast) {
     if (Date.now() - started > 4.5 * 60000) { stopped = true; break; } // go on next run
     const x = items[keys[i]];
     const key = 'fk5_' + x.id;
-    const seen = x.status + (x.dispatchAfter || '') + (x.hold || '') + (x.rtd ? 'r' : '');
+    const seen = x.status + (x.dispatchAfter || '') + (x.hold || '') + (x.rtd ? 'r' : '') +
+      (x.movedAt ? 'm' : ''); // looked at once more, to put its time right
     // Upcoming ones are checked at every full sync, in case the app marked one packed.
     if (cache.get(key) === seen && !(!fast && fkAhead_(x))) continue;
     const r = fkSave_(account, x, first);
@@ -465,7 +466,7 @@ function fkShipments_(token, filter) {
           rtd: String(it.status || '').toUpperCase() === 'READY_TO_DISPATCH',
           // When Flipkart last moved it: for a parcel that left, that is nearer
           // the truth than the minute our sync happened to see it.
-          movedAt: /^(SHIPPED|DELIVERED)$/.test(String(it.status || '').toUpperCase())
+          movedAt: /^(SHIPPED|PICKUP_COMPLETE|DELIVERED)$/.test(String(it.status || '').toUpperCase())
             ? Date.parse(it.updatedAt || sh.updatedAt || '') || 0 : 0,
         });
       });
