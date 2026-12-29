@@ -7,7 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data.dart';
 import '../expense_files.dart';
+import '../bill_read.dart';
 import '../expense_logic.dart';
+import '../ocr/read.dart';
 import '../ims/files.dart';
 import '../ims/logic.dart' show Msku;
 import '../ims/store.dart' show myName;
@@ -396,6 +398,12 @@ class _ExpenseFormState extends State<ExpenseForm> {
   /// Saved details by name, and a count that redraws a filled-in box.
   final Map<String, (String, Map<String, dynamic>)> _saved = {};
   int _filled = 0;
+
+  /// Photos already read, how many are being read, and what was filled in.
+  final Set<NewFile> _read = Set.identity();
+  int _reading = 0;
+  String _readNote = '';
+  String _myGstin = '';
   /// Single products in Inventory: (SKU, name). A bundle is not bought.
   List<(String, String)> _products = const [];
   List<String> _categories = expenseCategories;
@@ -432,7 +440,88 @@ class _ExpenseFormState extends State<ExpenseForm> {
 
   Future<void> _takeBill() async {
     final got = await takePhoto(context);
-    if (got != null && mounted) setState(() => _newBills.add(got));
+    if (got != null && mounted) {
+      setState(() => _newBills.add(got));
+      _readNew();
+    }
+  }
+
+  /// Reads new bill photos (GST bill) and payment screenshots (UPI, bank...)
+  /// and fills only the boxes that are still empty.
+  Future<void> _readNew() async {
+    if (!canReadText) return;
+    final jobs = <(NewFile, Map<String, dynamic>?)>[
+      if (_e['billType'] == gstBill)
+        for (final f in _newBills) (f, null),
+      for (final p in _payments)
+        if (refModes.contains(p['mode']))
+          for (final f in _newProofs[p] ?? const <NewFile>[]) (f, p),
+    ];
+    for (final (file, payment) in jobs) {
+      if (file.type == 'application/pdf' || !_read.add(file)) continue;
+      setState(() => _reading++);
+      var note = '';
+      try {
+        final text = await readText(file.bytes);
+        if (!mounted) return;
+        note = payment == null ? _fillBill(text) : _fillUtr(payment, text);
+      } catch (e) {
+        debugPrint('Read: $e');
+        note = 'The photo could not be read. Type the details.';
+      }
+      if (!mounted) return;
+      setState(() {
+        _reading--;
+        _readNote = note;
+      });
+    }
+  }
+
+  bool _empty(Map<String, dynamic> m, String k) =>
+      s(m[k]).isEmpty || m[k] == 0;
+
+  String _fillUtr(Map<String, dynamic> payment, String text) {
+    final utr = readUtr(text);
+    if (utr == null) return 'UTR was not clear in the photo. Type it.';
+    if (!_empty(payment, 'ref')) return '';
+    payment['ref'] = utr;
+    _filled++;
+    return 'UTR $utr read from the screenshot. Check it before saving.';
+  }
+
+  String _fillBill(String text) {
+    final got = readBill(text, myGstin: _myGstin);
+    const names = {
+      'gstin': 'GSTIN',
+      'invoiceNo': 'invoice number',
+      'invoiceDate': 'invoice date',
+      'taxable': 'taxable amount',
+      'cgst': 'CGST',
+      'sgst': 'SGST',
+      'igst': 'IGST',
+      'roundOff': 'round-off',
+      'total': 'total',
+    };
+    final filled = <String>[];
+    for (final k in names.keys) {
+      if (got[k] == null || !_empty(_e, k)) continue;
+      _e[k] = got[k];
+      filled.add(names[k]!);
+    }
+    if (got['myGstin'] == true) _e['myGstin'] = true;
+    // A saved supplier with this GSTIN gives the name too.
+    if (s(_e['supplier']).isEmpty && got['gstin'] != null) {
+      for (final x in _saved.entries) {
+        if (s(x.value.$2['gstin']) == got['gstin']) {
+          _e['supplier'] = x.key;
+          filled.add('supplier');
+          break;
+        }
+      }
+    }
+    if (filled.isEmpty) return 'Nothing clear to read in the photo.';
+    _filled++;
+    return 'Read from the photo: ${filled.join(', ')}. Check before saving.';
   }
 
   Future<void> _load() async {
@@ -440,6 +529,8 @@ class _ExpenseFormState extends State<ExpenseForm> {
       final got = await col('suppliers').get();
       final cats = await col('settings').doc('expenses').get();
       final skus = await col('masterSkus').get();
+      final firm = await col('settings').doc('business').get();
+      _myGstin = s(firm.data()?['gstin']);
       // Opened from the home button: read the entries for the duplicate check.
       final old = widget.camera ? await _purchases.get() : null;
       if (!mounted) return;
@@ -772,6 +863,10 @@ class _ExpenseFormState extends State<ExpenseForm> {
     });
   }
 
+  /// Redrawn after a photo fills it in.
+  Widget _readBox(Widget child, String key) =>
+      KeyedSubtree(key: ValueKey('$key$_filled'), child: child);
+
   Widget _date(Map<String, dynamic> into, String key, String label) => SizedBox(
         width: _fit(170),
         child: InkWell(
@@ -797,7 +892,11 @@ class _ExpenseFormState extends State<ExpenseForm> {
           label: label,
           value: values.contains(into[key]) ? s(into[key]) : '',
           items: {'': 'Choose', for (final v in values) v: v},
-          onChanged: (v) => setState(() => into[key] = v));
+          onChanged: (v) {
+            setState(() => into[key] = v);
+            // The photo may have been added before GST or UPI was chosen.
+            if (key == 'billType' || key == 'mode') _readNew();
+          });
 
   Widget _part(String title, List<Widget> children) => Padding(
         padding: const EdgeInsets.only(bottom: 18),
@@ -841,7 +940,10 @@ class _ExpenseFormState extends State<ExpenseForm> {
       title: _e['billType'] == gstBill ? 'Bill' : 'Bill photo (optional)',
       saved: _bills,
       picked: _newBills,
-      onChanged: () => setState(() {}),
+      onChanged: () {
+        setState(() {});
+        _readNew();
+      },
       onRemoveSaved: cancelled
           ? null
           : (f) => setState(() {
@@ -941,22 +1043,27 @@ class _ExpenseFormState extends State<ExpenseForm> {
         _part('Bill', [
           _pick(_e, 'billType', 'Bill type', [gstBill, cashBill], width: 280),
           if (_e['billType'] == gstBill) ...[
-            KeyedSubtree(
-                key: ValueKey('gstin$_filled'),
-                child: _text(_e, 'gstin', 'Supplier GSTIN')),
-            _text(_e, 'invoiceNo', 'Invoice number'),
+            _readBox(_text(_e, 'gstin', 'Supplier GSTIN'), 'gstin'),
+            _readBox(_text(_e, 'invoiceNo', 'Invoice number'), 'invoiceNo'),
             _date(_e, 'invoiceDate', 'Invoice date'),
-            _text(_e, 'taxable', 'Taxable amount', number: true, width: 160),
-            _text(_e, 'cgst', 'CGST', number: true, width: 120),
-            _text(_e, 'sgst', 'SGST', number: true, width: 120),
-            _text(_e, 'igst', 'IGST', number: true, width: 120),
-            _text(_e, 'roundOff', 'Round-off', number: true, width: 120),
+            _readBox(
+                _text(_e, 'taxable', 'Taxable amount', number: true, width: 160), 'taxable'),
+            _readBox(
+                _text(_e, 'cgst', 'CGST', number: true, width: 120), 'cgst'),
+            _readBox(
+                _text(_e, 'sgst', 'SGST', number: true, width: 120), 'sgst'),
+            _readBox(
+                _text(_e, 'igst', 'IGST', number: true, width: 120), 'igst'),
+            _readBox(
+                _text(_e, 'roundOff', 'Round-off', number: true, width: 120), 'roundOff'),
             FilterChip(
                 label: const Text('My GSTIN is on this bill'),
                 selected: _e['myGstin'] == true,
                 onSelected: (v) => setState(() => _e['myGstin'] = v)),
           ],
-          _text(_e, 'total', 'Total amount', number: true, width: 180),
+          _readBox(
+              _text(_e, 'total', 'Total amount', number: true, width: 180),
+              'total'),
           if (!_narrow(context)) _billBox(cancelled),
           if (_bills.isEmpty && _newBills.isEmpty)
             _text(_e, 'noBillReason', 'No bill? Reason', width: 360),
@@ -980,7 +1087,8 @@ class _ExpenseFormState extends State<ExpenseForm> {
                   _text(p, 'account', 'From account', width: 160),
                   _text(p, 'person', 'Paid by', width: 150),
                   if (refModes.contains(p['mode']))
-                    _text(p, 'ref', 'Reference / UTR', width: 190),
+                    _readBox(
+                        _text(p, 'ref', 'Reference / UTR', width: 190), 'ref'),
                   IconButton(
                       tooltip: 'Remove payment',
                       icon: const Icon(Icons.close),
@@ -991,7 +1099,10 @@ class _ExpenseFormState extends State<ExpenseForm> {
                           : 'Payment screenshot',
                       saved: filesOf(p['proofs']),
                       picked: _newProofs.putIfAbsent(p, () => []),
-                      onChanged: () => setState(() {}),
+                      onChanged: () {
+                        setState(() {});
+                        _readNew();
+                      },
                       onRemoveSaved: cancelled
                           ? null
                           : (f) => setState(() {
@@ -1011,6 +1122,22 @@ class _ExpenseFormState extends State<ExpenseForm> {
               label: const Text('Add payment')),
           if (balanceOf(entry) > 0) _date(_e, 'dueDate', 'Due date'),
         ]),
+        if (_reading > 0)
+          const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Row(children: [
+                SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2)),
+                SizedBox(width: 10),
+                Expanded(child: Text('Reading the photo…')),
+              ]))
+        else if (_readNote.isNotEmpty)
+          Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(_readNote,
+                  style: const TextStyle(fontWeight: FontWeight.w600))),
         if (_errors.isNotEmpty) ErrorBox(_errors),
         if (history.isNotEmpty)
           _part('History', [

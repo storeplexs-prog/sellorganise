@@ -3,7 +3,7 @@
 set -e
 flutter create --platforms=android,windows,web --org com.sellorganise --project-name sellorganise .
 rm -f test/widget_test.dart
-flutter pub add firebase_core cloud_firestore firebase_auth intl flutter_inappwebview http url_launcher open_filex path_provider file_selector archive cryptography xml barcode mobile_scanner dev:flutter_lints local_auth shared_preferences printing firebase_storage image_picker desktop_drop image
+flutter pub add firebase_core cloud_firestore firebase_auth intl flutter_inappwebview http url_launcher open_filex path_provider file_selector archive cryptography xml barcode mobile_scanner dev:flutter_lints local_auth shared_preferences printing firebase_storage image_picker desktop_drop image google_mlkit_text_recognition
 # For the tests in test/ (not part of the built app).
 flutter pub add 'dev:flutter_test:{"sdk":"flutter"}' dev:fake_cloud_firestore
 flutter pub get
@@ -113,3 +113,22 @@ if [ -d web/icons ]; then
   done
 fi
 echo "prepare done"
+
+# Reading bills in the browser: the free text reader is kept on our own site,
+# at fixed versions, so nothing comes from another website.
+if command -v npm >/dev/null 2>&1; then
+  t="$(mktemp -d)"
+  (cd "$t" && npm pack -q tesseract.js@7.0.0 tesseract.js-core@7.0.0 @tesseract.js-data/eng@1.0.0 >/dev/null)
+  mkdir -p web/ocr "$t/js" "$t/core" "$t/eng"
+  tar xzf "$t"/tesseract.js-7.0.0.tgz -C "$t/js"
+  tar xzf "$t"/tesseract.js-core-7.0.0.tgz -C "$t/core"
+  tar xzf "$t"/tesseract.js-data-eng-1.0.0.tgz -C "$t/eng"
+  cp "$t"/js/package/dist/tesseract.min.js "$t"/js/package/dist/worker.min.js web/ocr/
+  cp "$t"/core/package/*lstm.wasm.js "$t"/core/package/*lstm.wasm web/ocr/
+  cp "$t"/eng/package/4.0.0_best_int/eng.traineddata.gz web/ocr/
+  rm -rf "$t"
+fi
+
+# The bill reader on Android comes with one alphabet; tell the shrinker the
+# others are meant to be absent.
+printf -- '-dontwarn com.google.mlkit.vision.text.**\n' >> android/app/proguard-rules.pro
