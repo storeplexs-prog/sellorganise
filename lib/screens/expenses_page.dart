@@ -663,8 +663,12 @@ class _ExpenseFormState extends State<ExpenseForm> {
           ],
           _text(_e, 'total', 'Total amount', number: true, width: 180),
         ]),
-        _part('Payments (${payStatus(entry)}, balance '
-            '${rs(balanceOf(entry))})', [
+        _part(
+            paise(entry['total']) <= 0
+                ? 'Payments'
+                : 'Payments (${payStatus(entry)}, balance '
+                    '${rs(balanceOf(entry))})',
+            [
           for (final p in _payments)
             Wrap(
                 key: ObjectKey(p),
