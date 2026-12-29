@@ -155,7 +155,8 @@ function fkAccount_(props, n, id, secret, account, started, fast) {
     const x = items[keys[i]];
     const key = 'fk5_' + x.id;
     const seen = x.status + (x.dispatchAfter || '') + (x.hold || '');
-    if (cache.get(key) === seen) continue;
+    // Upcoming ones are checked at every full sync, in case the app marked one packed.
+    if (cache.get(key) === seen && !(!fast && fkAhead_(x))) continue;
     const r = fkSave_(account, x, first);
     if (r === 'added') added++;
     if (r === 'updated') updated++;
@@ -483,6 +484,12 @@ function fkGone_(token, range, account) {
   });
   console.log(account + ' left the warehouse: ' + JSON.stringify(count));
   return all;
+}
+
+/** Not open for packing yet: the panel counts it as upcoming. */
+function fkAhead_(x) {
+  return x.status === 'Pending' &&
+    (x.hold === 'Yes' || x.dispatchAfter > fkIst_(new Date(), 'yyyy-MM-dd HH:mm'));
 }
 
 function fkIst_(value, pattern) {
@@ -826,10 +833,9 @@ function fkSave_(account, x, first, history) {
   const old = same[0];
   if (old && history) return 'same';
   if (old) {
-    // Orders only move forward. The one way back: saved as cancelled, but
-    // Flipkart still lists it as an upcoming (held) order.
-    const back = old.status === 'Cancelled' && x.status === 'Pending' &&
-      (x.hold === 'Yes' || x.dispatchAfter > fkIst_(new Date(), 'yyyy-MM-dd HH:mm'));
+    // Orders only move forward. The one way back: Flipkart still lists it as
+    // upcoming, so it cannot be cancelled or packed, whatever the app says.
+    const back = (old.status === 'Cancelled' || old.status === 'Ready to ship') && fkAhead_(x);
     if (!back && FK_RANK[x.status] <= FK_RANK[old.status]) {
       // Orders saved before these details were kept get them once.
       if ((!old.shipment && x.shipmentId) || old.after !== (x.dispatchAfter || old.after) ||
@@ -844,6 +850,7 @@ function fkSave_(account, x, first, history) {
     changes.status = x.status;
     changes.itemId = x.id;
     changes.hold = x.hold || '';
+    if (back) Object.assign(changes, { picked: false, auto: false, picklist: '', manifest: '' });
     // Kept for a later cancel: this parcel had already left.
     if (x.status === 'Shipped') changes.left = true;
     if (FK_TIME[x.status]) changes[FK_TIME[x.status]] = Date.now();

@@ -1,4 +1,5 @@
 import '../../data.dart';
+import '../../ims/order_logic.dart' show fromApi;
 import '../ops_board.dart' show isUpcoming;
 import '../returns_page.dart' show returnTab;
 
@@ -10,7 +11,7 @@ Map<String, dynamic>? scanChange(ScanMode mode, Map<String, dynamic> o) =>
     switch (mode) {
       ScanMode.find => null,
       ScanMode.pack =>
-        s(o['status']) == 'Pending' && !isUpcoming(o, DateTime.now())
+        s(o['status']) == 'Pending' && !fromApi(o) && !isUpcoming(o, DateTime.now())
             ? {'status': 'Ready to ship'}
             : null,
       ScanMode.handover => s(o['status']) == 'Ready to ship'

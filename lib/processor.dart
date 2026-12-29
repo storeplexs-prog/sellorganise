@@ -232,6 +232,7 @@ AutoResult planAuto(
     for (final e in orders.entries)
       if (s(e.value['picklist']).isEmpty &&
           s(e.value['status']) == 'Pending' &&
+          !isUpcoming(e.value, clock) &&
           withinSla(e.value, rules.sla, clock) &&
           !(rules.noFlipkart &&
               s(e.value['account']).startsWith('Flipkart')) &&
@@ -319,7 +320,8 @@ Future<AutoResult> runProcessor(AutoRules rules) async {
       }
     }
   }
-  if (rules.label && !rules.manifest && plan.changes.isNotEmpty) {
+  // Packed on Flipkart first: the app never says so on its own.
+  if (rules.pack && !rules.manifest && plan.changes.isNotEmpty) {
     final byId = {for (final d in got) d.id: d.data()};
     final flip = [
       for (final k in plan.changes.keys)

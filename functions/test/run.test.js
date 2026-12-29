@@ -201,3 +201,25 @@ test('a returns page that fails does not lose the newest returns', async () => {
   assert.ok(asked.includes('2'));
   assert.strictEqual(windows, 2);
 });
+
+test('an order Flipkart calls upcoming does not stay marked packed', async () => {
+  const saved = [];
+  const later = new Date(Date.now() + 2 * 864e5).toISOString();
+  const doc = { name: 'projects/p/databases/(default)/documents/orders/a', fields: {
+    account: { stringValue: 'Flipkart (Test)' }, orderId: { stringValue: 'OD1' }, sku: { stringValue: 'x' },
+    status: { stringValue: 'Ready to ship' }, picklist: { stringValue: 'AUTO-1' } } };
+  const io = fake({ FK_APP_ID: 'id', FK_APP_SECRET: 'secret', FK_ACCOUNT: 'Flipkart (Test)', FK_STARTED: 'x' }, (r) => {
+    if (r.url.includes('/oauth/token')) return { body: { access_token: 'tok' } };
+    if (r.url.includes(':runQuery')) return { body: r.body.includes('OD1') ? [{ document: doc }] : [{}] };
+    if (r.url.includes('/shipments/filter') && r.body.includes('APPROVED') && !r.body.includes('hold')) {
+      return { body: { shipments: [{ shipmentId: 's1', dispatchAfterDate: later,
+        orderItems: [{ orderItemId: '1', orderId: 'OD1', sku: 'x', status: 'APPROVED' }] }] } };
+    }
+    if (r.url.includes(':commit') && String(r.body).includes('orders/a')) saved.push(r.body);
+    return { body: {} };
+  });
+  await run(io, 'flipkartSync', [], tool);
+  const back = saved.map((b) => JSON.parse(b).writes[0].update.fields).find((f) => f.status);
+  assert.strictEqual(back.status.stringValue, 'Pending');
+  assert.strictEqual(back.picklist.stringValue, '');
+});
