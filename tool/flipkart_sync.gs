@@ -163,6 +163,11 @@ function fkAccount_(props, n, id, secret, account, started, fast) {
     cache.put(key, seen, 21600);
   }
 
+  // Open orders in the app must be the ones Flipkart lists as open.
+  if (!fast && orders && !stopped) {
+    try { fkMatchOrders_(account, items); } catch (e) { console.error(account + ' match: ' + e.message); }
+  }
+
   // Returns change slowly and take many calls: every 30 minutes is enough.
   let returned = 0;
   if (!fast && orders && !cache.get('returnsAt' + n)) {
@@ -623,7 +628,53 @@ function fkSyncReturns_(account, token, started) {
     }
     cache.put(key, seen, 21600);
   });
+  try { fkMatchReturns_(account, byItem); } catch (e) { console.error(account + ' return match: ' + e.message); }
   return returned;
+}
+
+/** Notes on the account what differs from Flipkart; the app warns on Home. */
+function fkNoteMatch_(account, field, ids, what) {
+  const note = {};
+  note[field] = ids.length
+    ? ids.length + ' ' + what + ': ' + ids.slice(0, 5).join(', ') : '';
+  if (ids.length) console.warn(account + ' ' + note[field]);
+  fkPatch_('projects/' + FK_PROJECT + '/databases/(default)/documents/syncStatus/' +
+    account.replace(/\//g, '-'), note);
+}
+
+function fkMatchOrders_(account, items) {
+  const panel = {}, app = {};
+  Object.keys(items).forEach(function (k) {
+    const x = items[k];
+    if (x.status === 'Pending' || x.status === 'Ready to ship') panel[x.orderId] = true;
+  });
+  ['Pending', 'Ready to ship'].forEach(function (status) {
+    azQuery_('orders', ['status', 'EQUAL', status]).forEach(function (o) {
+      if (o.account === account && o.shipmentId) app[o.orderId] = true;
+    });
+  });
+  const differ = Object.keys(app).filter(function (id) { return !panel[id]; })
+    .concat(Object.keys(panel).filter(function (id) { return !app[id]; }));
+  fkNoteMatch_(account, 'mismatch', differ, 'open orders differ');
+}
+
+/** A parcel Flipkart says is still coming must be an open return here. */
+function fkMatchReturns_(account, byItem) {
+  let mine = [];
+  ['Courier Return', 'Customer Return'].forEach(function (type) {
+    mine = mine.concat(azQuery_('orders', ['retType', 'EQUAL', type])
+      .filter(function (o) { return o.account === account; }));
+  });
+  const differ = [];
+  Object.keys(byItem).forEach(function (id) {
+    const ret = byItem[id];
+    if (ret.arrived || ret.gone) return;
+    const o = mine.filter(function (m) {
+      return m.itemId === id || m.orderId === ret.orderId;
+    })[0];
+    if (!o || o.received) differ.push(ret.orderId);
+  });
+  fkNoteMatch_(account, 'retMismatch', differ, 'returns differ');
 }
 
 /** Saves the order of a return that is on its way but was never synced. */

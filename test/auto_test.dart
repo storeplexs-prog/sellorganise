@@ -227,6 +227,16 @@ void main() {
         isNull);
   });
 
+  test('phone scan never marks a marketplace order by itself', () {
+    const api = {'status': 'Ready to ship', 'shipmentId': 's1'};
+    expect(scanChange(ScanMode.handover, api), isNull);
+    expect(scanChange(ScanMode.pack, {...api, 'status': 'Pending'}), isNull);
+    expect(scanAsksPanel(api), isTrue);
+    expect(scanAsksPanel({...api, 'manifest': '2026-12-29'}), isFalse);
+    expect(scanAsksPanel({...api, 'status': 'Pending', 'hold': 'Yes'}), isFalse);
+    expect(scanAsksPanel({'status': 'Pending'}), isFalse);
+  });
+
   test('a repeated order ID counts once', () {
     final lines = [
       {'orderId': 'A1', 'sku': 'x', 'amount': 100, 'date': '2026-12-25'},

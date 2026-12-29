@@ -6,6 +6,8 @@ import '../../bulk.dart';
 import '../../data.dart';
 import '../../team.dart';
 import '../../label_store.dart';
+import '../../ims/order_logic.dart' show fromApi;
+import '../../rtd.dart';
 import '../../ui.dart';
 import '../ops_board.dart' show isUpcoming;
 import '../order_detail_page.dart';
@@ -82,6 +84,33 @@ class _ScanTabState extends State<ScanTab> {
       }
       final docs = await _find(code);
       var done = 0;
+      var toPanel = [
+        if (_mode == ScanMode.pack)
+          for (final d in docs)
+            if (scanAsksPanel(d.data())) d
+      ];
+      if (toPanel.isNotEmpty) {
+        // Ready to dispatch on the panel first; the app only follows.
+        final rtd = await readyOnPanel([for (final d in toPanel) d.data()]);
+        final ok = [
+          for (final d in toPanel)
+            if (rtd.ready.contains(s(d.data()['orderId']))) d
+        ];
+        for (final d in ok) {
+          await d.reference.update(stamped(
+              {'status': 'Ready to ship', 'manifest': today()}));
+        }
+        final id = s(toPanel.first.data()['orderId']);
+        if (ok.isEmpty) {
+          _say(false, '$id not ready: ${rtd.why[id] ?? 'try again'}');
+        } else if (s(ok.first.data()['account']).startsWith('Flipkart')) {
+          _say(true, 'Ready to dispatch on Flipkart: $id');
+        } else {
+          _say(true,
+              'Packed: $id. Mark it ready on the seller panel as well.');
+        }
+        return;
+      }
       for (final d in docs) {
         final change = scanChange(_mode, d.data());
         if (change == null) continue;
@@ -95,6 +124,10 @@ class _ScanTabState extends State<ScanTab> {
       } else if (_mode == ScanMode.pack &&
           docs.any((d) => isUpcoming(d.data(), DateTime.now()))) {
         _say(false, 'Upcoming order, cannot be packed yet: $code');
+      } else if (_mode == ScanMode.handover &&
+          docs.any((d) => fromApi(d.data()))) {
+        _say(false,
+            'No need to scan: the marketplace marks it shipped after pickup.');
       } else {
         _say(false,
             'Already ${s(docs.first.data()['status']).toLowerCase()}: $code');
