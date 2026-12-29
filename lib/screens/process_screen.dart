@@ -26,6 +26,7 @@ import 'return_otc.dart';
 import 'shipment_filters.dart';
 import 'so_table.dart';
 import '../listing_photo.dart';
+import 'sync_button.dart';
 
 /// SKU -> total pieces to pick, biggest first.
 List<(String, num, int)> pickList(Iterable<Map<String, dynamic>> orders) {
@@ -654,6 +655,7 @@ class _ProcessScreenState extends State<ProcessScreen> {
                       Pill(
                           'Last sync: ${DateFormat('h:mm a').format(DateTime.fromMillisecondsSinceEpoch(_sync))}',
                           AppColors.primary),
+                    const SyncNowButton(),
                     if (stage == 'Ready to ship')
                       OutlinedButton(
                           onPressed: () => showPickupOtc(context),

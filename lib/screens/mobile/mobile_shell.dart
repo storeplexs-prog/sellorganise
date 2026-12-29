@@ -32,6 +32,8 @@ import '../../label_docs.dart';
 import '../flipkart_labels.dart';
 import '../sales_page.dart';
 import '../../usb_print.dart';
+import '../sync_button.dart';
+import '../../ims/order_logic.dart' show fromApi;
 
 /// The phone app: the camera in the middle, and every tool one tap away.
 class MobileShell extends StatefulWidget {
@@ -179,7 +181,9 @@ class _MobileShellState extends State<MobileShell> {
           final now = DateTime.now();
           final pack = ids(
               (o) => s(o['status']) == 'Pending' && !isUpcoming(o, now));
-          final hand = ids((o) => s(o['status']) == 'Ready to ship');
+          // Parcels of an API account are marked shipped by the marketplace.
+          final hand =
+              ids((o) => s(o['status']) == 'Ready to ship' && !fromApi(o));
           final back = ids((o) => returnTab(o) == 'Open');
           final name =
               nameFromEmail(FirebaseAuth.instance.currentUser?.email);
@@ -241,6 +245,10 @@ class _MobileShellState extends State<MobileShell> {
                   label: Text('Scan and pack  ($pack)',
                       style: const TextStyle(fontSize: 17))),
             ),
+            if (canSee('Orders')) ...[
+              const SizedBox(height: 8),
+              const SyncNowButton(),
+            ],
             if (seesOrders) ...[
               const SizedBox(height: 12),
               const SalesBanner(),

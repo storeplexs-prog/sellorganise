@@ -13,6 +13,7 @@ import 'ops_board.dart';
 import 'sales_page.dart';
 import '../team.dart';
 import 'connection_warning.dart';
+import 'sync_button.dart';
 
 /// (orders, revenue) per SKU for orders of the last [days] days, best first.
 List<(String, int, num)> topSkus(
@@ -110,6 +111,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     return ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 40), children: [
       if (seesOrders) const ConnectionWarning(),
+      if (canSee('Orders'))
+        const Align(alignment: Alignment.centerRight, child: SyncNowButton()),
       ValueListenableBuilder<List<String>>(
         valueListenable: stockProblems,
         builder: (context, bad, _) => bad.isEmpty
