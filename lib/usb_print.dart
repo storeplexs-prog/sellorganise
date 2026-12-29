@@ -223,36 +223,39 @@ Uint8List printJob(String language, Uint8List dots, int row, int height,
 
 const _usb = MethodChannel('sellorganise/usb');
 
-Future<List<(Uint8List, int, int)>> _pages(
-    Uint8List pdf, int most, PrintSettings set) async {
-  Future<List<PdfRaster>> at(double dpi) =>
-      Printing.raster(pdf, dpi: dpi).toList();
-  var pages = await at(203);
-  if (pages.isEmpty) return [];
-  final turn = needsTurn(pages.first.width, pages.first.height, set);
-  var wide = 0, tall = 0;
-  for (final p in pages) {
-    wide = max(wide, turn ? p.height : p.width);
-    tall = max(tall, turn ? p.width : p.height);
-  }
-  if (wide == 0 || tall == 0) return [];
-  // Fitted to the chosen label; a page wider than the printer is made
-  // smaller, not cut.
+/// How much a page of this size is made bigger or smaller: fitted to the
+/// chosen label, and never wider than the printer.
+double pageScale(int width, int height, int most, PrintSettings set) {
+  final turn = needsTurn(width, height, set);
+  final wide = turn ? height : width, tall = turn ? width : height;
   var scale = 1.0;
   if (set.widthMm > 0) scale = _dotsOf(set.widthMm) / wide;
   if (set.heightMm > 0) scale = min(scale, _dotsOf(set.heightMm) / tall);
   if (wide * scale > most) scale = most / wide;
-  if ((scale - 1).abs() > 0.01) pages = await at(203 * scale);
-  return [
-    for (final p in pages)
-      () {
-        final (pixels, w, h) = turn
-            ? turnPage(p.pixels, p.width, p.height)
-            : (p.pixels, p.width, p.height);
-        final (dots, row) = toDots(pixels, w, h);
-        return (dots, row, h);
-      }()
-  ];
+  return scale;
+}
+
+/// Each page is turned and fitted by itself, as one file can hold labels of
+/// more than one marketplace.
+Future<List<(Uint8List, int, int)>> _pages(
+    Uint8List pdf, int most, PrintSettings set) async {
+  final first = await Printing.raster(pdf, dpi: 203).toList();
+  final out = <(Uint8List, int, int)>[];
+  for (var i = 0; i < first.length; i++) {
+    var p = first[i];
+    if (p.width == 0 || p.height == 0) continue;
+    final scale = pageScale(p.width, p.height, most, set);
+    final turn = needsTurn(p.width, p.height, set);
+    if ((scale - 1).abs() > 0.01) {
+      p = await Printing.raster(pdf, pages: [i], dpi: 203 * scale).first;
+    }
+    final (pixels, w, h) = turn
+        ? turnPage(p.pixels, p.width, p.height)
+        : (p.pixels, p.width, p.height);
+    final (dots, row) = toDots(pixels, w, h);
+    out.add((dots, row, h));
+  }
+  return out;
 }
 
 Future<bool> _ask(

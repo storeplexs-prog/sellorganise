@@ -55,4 +55,11 @@ void main() {
     final (test, testRow, h) = testPattern(set);
     expect(test.length, testRow * h);
   });
+
+  test('each page is fitted by itself: a wide label and a tall one', () {
+    final set = PrintSettings(widthMm: 100, heightMm: 150);
+    // A wide page is turned first, so its height is what meets the roll width.
+    expect(pageScale(1200, 800, 832, set), closeTo(799 / 800, 0.001));
+    expect(pageScale(400, 600, 832, set), closeTo(799 / 400, 0.001));
+  });
 }
