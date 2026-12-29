@@ -44,6 +44,7 @@ void main() {
       'billType': cashBill,
       'gstin': '',
       'invoiceNo': '',
+      'noBillReason': 'Small shop, no bill',
       'payments': [
         {'date': '2026-12-10', 'mode': 'Cash', 'amount': 1180}
       ]
@@ -108,5 +109,33 @@ void main() {
     final e = bill({'payments': [], 'dueDate': '2026-12-12'});
     expect(dueSoon(e, DateTime(2026, 12, 9)), true);
     expect(dueSoon(e, DateTime(2026, 12, 1)), false);
+  });
+
+  test('a cash purchase with no photo needs a reason', () {
+    final e = bill({'billType': cashBill, 'payments': [], 'dueDate': '2027-01-05'});
+    expect(expenseProblems(e), ['No bill photo: write a short reason.']);
+    expect(expenseProblems(e, billFiles: 1), isEmpty);
+    expect(expenseProblems({...e, 'noBillReason': 'Lost'}), isEmpty);
+  });
+
+  test('missing bill and payment screenshot are noticed', () {
+    expect(billMissing(bill()), true);
+    expect(proofMissing(bill()), true);
+    final full = bill({
+      'bills': [{'path': 'x'}],
+      'payments': [
+        {'mode': 'UPI', 'amount': 1180, 'proofs': [{'path': 'y'}]}
+      ]
+    });
+    expect(billMissing(full), false);
+    expect(proofMissing(full), false);
+  });
+
+  test('only JPG, PNG and PDF are taken, and paths stay safe', () {
+    expect(fileType([0xFF, 0xD8, 0xFF, 0, 0, 0, 0, 0]), 'image/jpeg');
+    expect(fileType('%PDF-1.7'.codeUnits), 'application/pdf');
+    expect(fileType('<html>hi</html>'.codeUnits), null);
+    expect(filePath('a@b.com', 'e1', '7', '../bill (1).jpg'),
+        'purchases/a@b.com/e1/7-.._bill_1_.jpg');
   });
 }

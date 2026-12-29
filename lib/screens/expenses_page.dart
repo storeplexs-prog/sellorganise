@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data.dart';
+import '../expense_files.dart';
 import '../expense_logic.dart';
 import '../ims/files.dart';
 import '../ims/store.dart' show myName;
@@ -83,12 +84,25 @@ class _ExpensesPageState extends State<ExpensesPage> {
             for (final d in live)
               if (balanceOf(d.data()) > 0) d
           ];
+          final noBill = [
+            for (final d in live)
+              if (billMissing(d.data())) d
+          ];
+          final noProof = [
+            for (final d in live)
+              if (proofMissing(d.data())) d
+          ];
           return ListView(padding: const EdgeInsets.only(bottom: 90), children: [
             ToolBar(children: [
               TabChips(
                   tabs: {
                     for (final t in _tabs)
-                      t: t == 'Pending' ? unpaid.length : null
+                      t: t == 'Pending'
+                          ? {
+                              for (final d in [...unpaid, ...noBill, ...noProof])
+                                d.id
+                            }.length
+                          : null
                   },
                   value: _tab,
                   onChanged: (v) => setState(() => _tab = v)),
@@ -114,18 +128,29 @@ class _ExpensesPageState extends State<ExpensesPage> {
             ...switch (_tab) {
               'Suppliers' => [_suppliers(live)],
               'Pending' => [
-                  if (unpaid.isEmpty)
-                    const EmptyNote('Nothing is waiting to be paid.'),
+                  if (unpaid.isEmpty && noBill.isEmpty && noProof.isEmpty)
+                    const EmptyNote('Nothing is pending.'),
+                  if (unpaid.isNotEmpty) _head('To pay'),
                   for (final d in [...unpaid]..sort((a, b) =>
                       s(a.data()['dueDate'])
                           .compareTo(s(b.data()['dueDate']))))
                     _card(d, all, late: dueSoon(d.data(), now)),
+                  if (noBill.isNotEmpty) _head('Bill missing'),
+                  for (final d in noBill) _card(d, all),
+                  if (noProof.isNotEmpty) _head('Payment screenshot missing'),
+                  for (final d in noProof) _card(d, all),
                 ],
               'Reports' => _reports(all),
               _ => _entries(all),
             },
           ]);
         },
+      );
+
+  Widget _head(String t) => Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+        child: Text(t,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
       );
 
   List<Widget> _entries(List<Doc> all) {
@@ -216,6 +241,8 @@ class _ExpensesPageState extends State<ExpensesPage> {
         if (!cancelled && balanceOf(e) > 0)
           Pill('Due ${e['dueDate']}', late ? AppColors.red : AppColors.muted),
         if (e['billType'] == gstBill) Pill('GST', AppColors.blue),
+        if (billMissing(e)) Pill('No bill', AppColors.amber),
+        if (proofMissing(e)) Pill('No screenshot', AppColors.amber),
         if (d.metadata.hasPendingWrites)
           Pill('Waiting to upload', AppColors.amber),
       ]),
@@ -312,7 +339,13 @@ class ExpenseForm extends StatefulWidget {
 
 class _ExpenseFormState extends State<ExpenseForm> {
   late final Map<String, dynamic> _e;
-  late final List<Map<String, dynamic>> _items, _payments;
+  late final List<Map<String, dynamic>> _items, _payments, _bills;
+
+  /// Chosen but not uploaded yet: for the bill, and for each payment.
+  final List<NewFile> _newBills = [];
+  final Map<Map<String, dynamic>, List<NewFile>> _newProofs = Map.identity();
+  final List<String> _removed = [];
+  bool _uploadFailed = false;
   List<String> _suppliers = const [];
   List<String> _categories = expenseCategories;
   List<String> _errors = const [];
@@ -338,6 +371,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
     ];
     if (_items.isEmpty) _items.add({});
     _payments = paymentsOf(_e);
+    _bills = filesOf(_e['bills']);
     _load();
   }
 
@@ -387,8 +421,17 @@ class _ExpenseFormState extends State<ExpenseForm> {
       for (final k in ['taxable', 'cgst', 'sgst', 'igst', 'roundOff'])
         k: gst ? number(_e[k]) : 0,
       'myGstin': gst && _e['myGstin'] == true,
+      'bills': [..._bills],
+      'noBillReason': _bills.isEmpty && _newBills.isEmpty
+          ? s(_e['noBillReason']).trim()
+          : '',
       'payments': [
-        for (final p in _payments) {...p, 'amount': number(p['amount'])}
+        for (final p in _payments)
+          {
+            ...p,
+            'amount': number(p['amount']),
+            'proofs': filesOf(p['proofs']),
+          }
       ],
       'dueDate': s(_e['dueDate']),
     };
@@ -410,9 +453,28 @@ class _ExpenseFormState extends State<ExpenseForm> {
               )) ??
       false;
 
-  Future<void> _save({Map<String, dynamic> extra = const {}}) async {
-    final entry = _entry;
-    final errors = expenseProblems(entry);
+  /// Uploads what was chosen. Each file that gets through is moved to the
+  /// saved ones, so trying again does not send it twice.
+  Future<void> _upload() async {
+    final owner = widget.entry?['byEmail'] ?? me?.email ?? '';
+    Future<void> send(List<NewFile> from, void Function(Map<String, dynamic>) keep) async {
+      while (from.isNotEmpty) {
+        keep(await uploadFile('$owner', _id, from.first));
+        from.removeAt(0);
+      }
+    }
+
+    await send(_newBills, _bills.add);
+    for (final p in _payments) {
+      await send(_newProofs[p] ?? [],
+          (f) => p['proofs'] = [...filesOf(p['proofs']), f]);
+    }
+  }
+
+  Future<void> _save(
+      {Map<String, dynamic> extra = const {}, bool skipFiles = false}) async {
+    var entry = _entry;
+    final errors = expenseProblems(entry, billFiles: _newBills.length);
     setState(() => _errors = errors);
     if (errors.isNotEmpty && extra.isEmpty) return;
     final twice = duplicateOf(entry, widget.others, id: _id);
@@ -421,12 +483,36 @@ class _ExpenseFormState extends State<ExpenseForm> {
         !await _ask('$twice\nSave it anyway?', 'Save anyway')) {
       return;
     }
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _uploadFailed = false;
+    });
     try {
       // Kept on this device first, so nothing typed can be lost.
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(
           _draftKey, jsonEncode({'id': _id, 'entry': entry}));
+      if (extra.isEmpty && !skipFiles) {
+        try {
+          await _upload();
+        } catch (e) {
+          debugPrint('Upload: $e');
+          if (mounted) {
+            setState(() {
+              _busy = false;
+              _uploadFailed = true;
+              _errors = [
+                'A file did not upload, so the entry is not saved yet. '
+                    'Press Save to try again, or save without the files.'
+              ];
+            });
+          }
+          return;
+        }
+        entry = _entry;
+        await prefs.setString(
+            _draftKey, jsonEncode({'id': _id, 'entry': entry}));
+      }
       final what = extra['cancelled'] == true
           ? 'Cancelled'
           : _isNew
@@ -447,6 +533,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
             'by': myName(),
             'what': what,
             if (!_isNew && extra.isEmpty) 'total': entry['total'],
+            if (_removed.isNotEmpty && extra.isEmpty) 'removed': [..._removed],
           }
         ]),
       }, SetOptions(merge: true));
@@ -662,6 +749,19 @@ class _ExpenseFormState extends State<ExpenseForm> {
                 onSelected: (v) => setState(() => _e['myGstin'] = v)),
           ],
           _text(_e, 'total', 'Total amount', number: true, width: 180),
+          FileBox(
+              title: 'Bill',
+              saved: _bills,
+              picked: _newBills,
+              onChanged: () => setState(() {}),
+              onRemoveSaved: cancelled
+                  ? null
+                  : (f) => setState(() {
+                        _bills.remove(f);
+                        _removed.add('${f['name']}');
+                      })),
+          if (_bills.isEmpty && _newBills.isEmpty)
+            _text(_e, 'noBillReason', 'No bill? Reason', width: 360),
         ]),
         _part(
             paise(entry['total']) <= 0
@@ -687,6 +787,20 @@ class _ExpenseFormState extends State<ExpenseForm> {
                       tooltip: 'Remove payment',
                       icon: const Icon(Icons.close),
                       onPressed: () => setState(() => _payments.remove(p))),
+                  FileBox(
+                      title: p['mode'] == 'Cash'
+                          ? 'Receipt (optional)'
+                          : 'Payment screenshot',
+                      saved: filesOf(p['proofs']),
+                      picked: _newProofs.putIfAbsent(p, () => []),
+                      onChanged: () => setState(() {}),
+                      onRemoveSaved: cancelled
+                          ? null
+                          : (f) => setState(() {
+                                p['proofs'] = filesOf(p['proofs'])
+                                  ..removeWhere((x) => x['path'] == f['path']);
+                                _removed.add('${f['name']}');
+                              })),
                 ]),
           TextButton.icon(
               onPressed: () => setState(() => _payments.add({
@@ -704,7 +818,8 @@ class _ExpenseFormState extends State<ExpenseForm> {
           _part('History', [
             for (final h in history)
               Text('${s((h as Map)['at']).replaceFirst('T', ' ').split('.').first}'
-                  '  ${h['what']} by ${h['by']}'),
+                  '  ${h['what']} by ${h['by']}'
+                  '${h['removed'] == null ? '' : ' (removed file ${(h['removed'] as List).join(', ')})'}'),
           ]),
         Wrap(spacing: 10, children: [
           if (!cancelled)
@@ -712,6 +827,10 @@ class _ExpenseFormState extends State<ExpenseForm> {
                 onPressed: _busy ? null : _save,
                 icon: const Icon(Icons.check),
                 label: Text(_busy ? 'Saving…' : 'Save')),
+          if (!cancelled && _uploadFailed)
+            OutlinedButton(
+                onPressed: _busy ? null : () => _save(skipFiles: true),
+                child: const Text('Save without files')),
           if (!cancelled && !_isNew)
             OutlinedButton(
                 onPressed: _busy ? null : _cancel,

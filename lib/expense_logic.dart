@@ -26,6 +26,50 @@ const Set<String> refModes = {'UPI', 'Bank Transfer', 'Card', 'Cheque'};
 num _n(Object? v) => v is num ? v : num.tryParse('${v ?? ''}'.trim()) ?? 0;
 String _s(Object? v) => '${v ?? ''}'.trim();
 
+/// What a file really is, by its first bytes: JPG, PNG or PDF. Null otherwise.
+String? fileType(List<int> b) {
+  if (b.length < 8) return null;
+  if (b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return 'image/jpeg';
+  if (b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) {
+    return 'image/png';
+  }
+  if (b[0] == 0x25 && b[1] == 0x50 && b[2] == 0x44 && b[3] == 0x46) {
+    return 'application/pdf';
+  }
+  return null;
+}
+
+/// The longest side of a saved photo, in pixels: small to upload, and the
+/// print on a bill stays readable.
+const int photoSide = 1600;
+
+/// Largest file that can be kept (storage.rules has the same number).
+const int maxFileBytes = 5 * 1024 * 1024;
+
+/// Where a file is kept: under the person who made the entry, so that staff
+/// can open only their own (storage.rules).
+String filePath(String owner, String entry, String id, String name) {
+  var safe = name.replaceAll(RegExp(r'[^A-Za-z0-9._-]+'), '_');
+  if (safe.length > 60) safe = safe.substring(safe.length - 60);
+  return 'purchases/$owner/$entry/$id-$safe';
+}
+
+List<Map<String, dynamic>> filesOf(Object? list) => [
+      for (final f in (list as List? ?? const []))
+        Map<String, dynamic>.from(f as Map)
+    ];
+
+bool billMissing(Map<String, dynamic> e) =>
+    e['cancelled'] != true &&
+    filesOf(e['bills']).isEmpty &&
+    _s(e['noBillReason']).isEmpty;
+
+/// A UPI, bank, card or cheque payment with no screenshot.
+bool proofMissing(Map<String, dynamic> e) =>
+    e['cancelled'] != true &&
+    paymentsOf(e).any(
+        (p) => refModes.contains(p['mode']) && filesOf(p['proofs']).isEmpty);
+
 /// Money compared to the paisa.
 int paise(Object? v) => (_n(v) * 100).round();
 
@@ -56,7 +100,8 @@ num gstOf(Map<String, dynamic> e) => e['billType'] == gstBill
     : 0;
 
 /// What is wrong with an entry, in words for the person. Empty = can be saved.
-List<String> expenseProblems(Map<String, dynamic> e) {
+/// [billFiles] counts files chosen but not uploaded yet.
+List<String> expenseProblems(Map<String, dynamic> e, {int billFiles = 0}) {
   final out = <String>[];
   if (!expenseTypes.contains(e['type'])) out.add('Choose the type.');
   if (_s(e['date']).isEmpty) out.add('Choose the date.');
@@ -95,6 +140,12 @@ List<String> expenseProblems(Map<String, dynamic> e) {
       out.add('Taxable + tax + round-off is ${(sum / 100).toStringAsFixed(2)}, '
           'but the total is ${(paise(e['total']) / 100).toStringAsFixed(2)}.');
     }
+  }
+  if (e['billType'] == cashBill &&
+      billFiles == 0 &&
+      filesOf(e['bills']).isEmpty &&
+      _s(e['noBillReason']).isEmpty) {
+    out.add('No bill photo: write a short reason.');
   }
   for (final p in paymentsOf(e)) {
     if (paise(p['amount']) <= 0) out.add('A payment has no amount.');

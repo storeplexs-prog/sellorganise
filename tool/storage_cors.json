@@ -1,0 +1,7 @@
+[
+  {
+    "origin": ["https://app.sellorganise.online"],
+    "method": ["GET"],
+    "maxAgeSeconds": 3600
+  }
+]

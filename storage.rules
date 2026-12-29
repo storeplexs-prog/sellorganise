@@ -1,0 +1,26 @@
+rules_version = '2';
+// Bills and payment screenshots. Same people as firestore.rules: signed in
+// with a confirmed email and today's OTP, and an active member.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && firestore.get(/databases/(default)/documents/otp/$(request.auth.uid)).data.until > request.time;
+    }
+    function me() {
+      return firestore.get(/databases/(default)/documents/members/$(request.auth.token.email)).data;
+    }
+    // An Admin may use every file, others only those of their own entries.
+    function may(email) {
+      return verified() && (request.auth.token.email == 'storeplexs@gmail.com'
+        || (me().active == true && (me().role == 'Admin' || email == request.auth.token.email)));
+    }
+    // Nothing is changed or deleted; everything else is closed.
+    match /purchases/{email}/{entry}/{file} {
+      allow read: if may(email);
+      allow create: if may(email)
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png)|application/pdf');
+    }
+  }
+}
