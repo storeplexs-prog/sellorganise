@@ -140,8 +140,10 @@ class StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = color ?? AppColors.primary;
+    // On a phone two tiles stand side by side, not one long column.
+    final screen = MediaQuery.sizeOf(context).width;
     return SizedBox(
-      width: width,
+      width: screen < 600 && width == 210 ? (screen - 72) / 2 : width,
       child: HoverLift(
           child: Card(
         margin: EdgeInsets.zero,

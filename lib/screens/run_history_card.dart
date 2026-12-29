@@ -285,6 +285,62 @@ class _RunHistoryCardState extends State<RunHistoryCard> {
     );
   }
 
+  /// A phone shows each run as a card: the wide table does not fit it.
+  Widget _phoneRun(Map run, List<_ChannelRun> channels) {
+    final at = DateTime.fromMillisecondsSinceEpoch(n(run['at']).toInt());
+    final id = '${run['id']}';
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (final c in channels)
+        Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+              border: Border.all(color: AppColors.border),
+              borderRadius: BorderRadius.circular(12)),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(c.account,
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+            Text(
+                '${whenText(at.millisecondsSinceEpoch)} · '
+                '${c.single.length + c.multi.length} orders'
+                '${c.fails.isEmpty ? '' : ' · ${c.fails.length} failed'}',
+                style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final (kind, label, _, colour) in _groups)
+                for (final (multi, ids) in [(false, c.single), (true, c.multi)])
+                  if (ids.isNotEmpty)
+                    FilledButton(
+                        style:
+                            FilledButton.styleFrom(backgroundColor: colour),
+                        onPressed: () => _get('$id-${c.account}', ids, kind),
+                        child: Text('$label · ${multi ? 'Multi' : 'Single'} '
+                            '(${ids.length})')),
+              if (c.single.isNotEmpty || c.multi.isNotEmpty)
+                OutlinedButton.icon(
+                    onPressed: () => _get('$id-${c.account}',
+                        [...c.single, ...c.multi], 'sheet'),
+                    icon: const Icon(Icons.download, size: 18),
+                    label: const Text('Orders sheet')),
+              if (c.fails.isNotEmpty) ...[
+                OutlinedButton(
+                    onPressed: () => giveSheet(context, '$id-failures.xlsx', [
+                          ['Order ID', 'Channel', 'Reason'],
+                          for (final f in c.fails)
+                            [s(f['o']), c.account, s(f['why'])],
+                        ]),
+                    child: const Text('Why it failed')),
+                TextButton(
+                    onPressed: widget.onReattempt,
+                    child: const Text('Try again')),
+              ],
+            ]),
+          ]),
+        ),
+    ]);
+  }
+
   List<_ChannelRun> _channelsOf(Map run) {
     final lines = ((run['lines'] as List?) ?? const []).cast<Map>();
     final fails = ((run['fails'] as List?) ?? const []).cast<Map>();
@@ -411,6 +467,8 @@ class _RunHistoryCardState extends State<RunHistoryCard> {
                             _picked.clear();
                           }),
                         ),
+                        // Ticking is only in the PC table.
+                        if (MediaQuery.sizeOf(context).width >= 600)
                         PopupMenuButton<String>(
                           enabled: selected.isNotEmpty,
                           onSelected: (v) => _get('auto-orders', selected, v),
@@ -431,6 +489,9 @@ class _RunHistoryCardState extends State<RunHistoryCard> {
                         ),
                       ]),
                   const SizedBox(height: 10),
+                  if (MediaQuery.sizeOf(context).width < 600)
+                    for (final (run, list) in rows) _phoneRun(run, list)
+                  else
                   Scrollbar(
                     controller: _side,
                     thumbVisibility: true,
