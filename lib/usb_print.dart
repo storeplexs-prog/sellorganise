@@ -18,6 +18,15 @@ const printerLanguages = {
 /// The most dots across one line that each kind of printer has.
 const _dots = {'tspl': 832, 'zpl': 832, 'escpos': 576};
 
+const labelSizes = {
+  '0x0': 'Same as the page',
+  '100x150': '100 x 150 mm (4 x 6 inch)',
+  '100x100': '100 x 100 mm',
+  '75x125': '75 x 125 mm (3 x 5 inch)',
+  '75x100': '75 x 100 mm (3 x 4 inch)',
+  '50x25': '50 x 25 mm',
+};
+
 /// What the person can set for printing, kept on the phone.
 class PrintSettings {
   PrintSettings(
@@ -265,53 +274,82 @@ Uint8List cutPage(Uint8List rgba, int width, (int, int, int, int) box,
 double fitScale(int width, int height, int wide, int tall) =>
     min(4, min(wide / width, tall / height));
 
+/// Counted small, so a long file does not fill the phone's memory.
+Future<int> _pageCount(Uint8List pdf) =>
+    Printing.raster(pdf, dpi: 10).length;
+
 /// Each page is fitted by itself, whichever marketplace made it: the white
 /// edges are cut off, it is turned to suit the label and then made to fill it.
-Future<List<(Uint8List, int, int)>> _pages(
-    Uint8List pdf, int most, PrintSettings set,
-    {bool firstOnly = false}) async {
-  // Counted small, then read one page at a time: a long file of full-size
-  // pictures would fill the phone's memory.
-  final count =
-      firstOnly ? 1 : await Printing.raster(pdf, dpi: 10).length;
-  final out = <(Uint8List, int, int)>[];
-  for (var i = 0; i < count; i++) {
-    var p = await Printing.raster(pdf, pages: [i], dpi: 203).first;
-    var box = inkBox(p.pixels, p.width, p.height);
-    if (box == null) continue;
-    final turn = needsTurn(box.$3, box.$4, set);
-    // The label: the chosen size, or else the page itself, turned the same way.
-    final labelW = set.widthMm > 0
-        ? _dotsOf(set.widthMm)
-        : (turn ? p.height : p.width);
-    final labelH = set.heightMm > 0
-        ? _dotsOf(set.heightMm)
-        : (turn ? p.width : p.height);
-    final wide = min(labelW, most);
-    // A thin white edge, 1.5 mm, so nothing is lost at the sides.
-    const edge = 12;
-    final scale = fitScale(turn ? box.$4 : box.$3, turn ? box.$3 : box.$4,
-        wide - 2 * edge, labelH - 2 * edge);
-    if ((scale - 1).abs() > 0.01) {
-      p = await Printing.raster(pdf, pages: [i], dpi: 203 * scale).first;
-      box = inkBox(p.pixels, p.width, p.height);
-      if (box == null) continue;
-    }
-    // With no chosen size the whole label is kept, so the paper feeds as before.
-    final keep = set.widthMm == 0 || set.heightMm == 0;
-    final w = keep ? (turn ? labelH : wide) : box.$3;
-    final h = keep ? (turn ? wide : labelH) : box.$4;
-    var pixels = cutPage(p.pixels, p.width, box, w, h);
-    var size = (w, h);
-    if (turn) {
-      final (turned, tw, th) = turnPage(pixels, w, h);
-      pixels = turned;
-      size = (tw, th);
-    }
-    final (dots, row) = toDots(pixels, size.$1, size.$2);
-    out.add((dots, row, size.$2));
+/// Null for a blank page.
+Future<(Uint8List, int, int)?> _page(
+    Uint8List pdf, int i, int most, PrintSettings set) async {
+  var p = await Printing.raster(pdf, pages: [i], dpi: 203).first;
+  var box = inkBox(p.pixels, p.width, p.height);
+  if (box == null) return null;
+  final turn = needsTurn(box.$3, box.$4, set);
+  // The label: the chosen size, or else the page itself, turned the same way.
+  final labelW = set.widthMm > 0
+      ? _dotsOf(set.widthMm)
+      : (turn ? p.height : p.width);
+  final labelH = set.heightMm > 0
+      ? _dotsOf(set.heightMm)
+      : (turn ? p.width : p.height);
+  final wide = min(labelW, most);
+  // A thin white edge, 1.5 mm, so nothing is lost at the sides.
+  const edge = 12;
+  final scale = fitScale(turn ? box.$4 : box.$3, turn ? box.$3 : box.$4,
+      wide - 2 * edge, labelH - 2 * edge);
+  if ((scale - 1).abs() > 0.01) {
+    p = await Printing.raster(pdf, pages: [i], dpi: 203 * scale).first;
+    box = inkBox(p.pixels, p.width, p.height);
+    if (box == null) return null;
   }
-  return out;
+  // With no chosen size the whole label is kept, so the paper feeds as before.
+  final keep = set.widthMm == 0 || set.heightMm == 0;
+  final w = keep ? (turn ? labelH : wide) : box.$3;
+  final h = keep ? (turn ? wide : labelH) : box.$4;
+  var pixels = cutPage(p.pixels, p.width, box, w, h);
+  var size = (w, h);
+  if (turn) {
+    final (turned, tw, th) = turnPage(pixels, w, h);
+    pixels = turned;
+    size = (tw, th);
+  }
+  final (dots, row) = toDots(pixels, size.$1, size.$2);
+  return (dots, row, size.$2);
+}
+
+/// Asked once, before the first print: without it the print cannot be fitted
+/// to the sticker. False when the question was closed.
+Future<bool> _askSize(BuildContext context, PrintSettings set) async {
+  final prefs = await SharedPreferences.getInstance();
+  if (set.widthMm > 0 || prefs.getBool('usbSizeAsked') == true) return true;
+  if (!context.mounted) return false;
+  final picked = await showDialog<String>(
+    context: context,
+    builder: (c) => SimpleDialog(
+      title: const Text('What is your label size?'),
+      children: [
+        for (final e in labelSizes.entries)
+          SimpleDialogOption(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+            onPressed: () => Navigator.pop(c, e.key),
+            child: Text(e.value),
+          ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(24, 8, 24, 0),
+          child: Text('You can change it later in printer settings.'),
+        ),
+      ],
+    ),
+  );
+  if (picked == null) return false;
+  final p = picked.split('x');
+  set.widthMm = int.parse(p[0]);
+  set.heightMm = int.parse(p[1]);
+  await set.save();
+  await prefs.setBool('usbSizeAsked', true);
+  return true;
 }
 
 Future<bool> _ask(
@@ -366,6 +404,7 @@ Future<void> usbPrint(BuildContext context, Uint8List pdf) async {
     if (!allowed) return say('Printing needs your OK for the printer.');
 
     final set = await PrintSettings.load();
+    if (!context.mounted || !await _askSize(context, set)) return;
     Future<void> send((Uint8List, int, int) page, String language) =>
         _usb.invokeMethod('send', {
           'id': id,
@@ -377,7 +416,6 @@ Future<void> usbPrint(BuildContext context, Uint8List pdf) async {
     final known = prefs.getString(key);
     var language = set.language.isNotEmpty ? set.language : known ?? '';
     var first = 0;
-    say('Printing on $name...');
     if (!printerLanguages.containsKey(language)) {
       final info = await _usb.invokeMethod<String>('info', {'id': id}) ?? '';
       final best = guessLanguage(info, name, vendor);
@@ -386,9 +424,9 @@ Future<void> usbPrint(BuildContext context, Uint8List pdf) async {
         best,
         ...printerLanguages.keys.where((l) => l != best)
       ]) {
-        final pages = await _pages(pdf, _dots[l]!, set, firstOnly: true);
-        if (pages.isEmpty || !context.mounted) return;
-        await send(pages.first, l);
+        final page = await _page(pdf, 0, _dots[l]!, set);
+        if (page == null || !context.mounted) return;
+        await send(page, l);
         if (!context.mounted) return;
         if (await _ask(context, 'Did the first page print correctly?',
             '${printerLanguages[l]} was tried on $name.', 'Yes')) {
@@ -407,11 +445,53 @@ Future<void> usbPrint(BuildContext context, Uint8List pdf) async {
       await prefs.setString(key, language);
       first = 1; // The test page was the first label.
     }
-    final pages = await _pages(pdf, _dots[language]!, set);
-    for (final page in pages.skip(first)) {
-      await send(page, language);
+    final count = await _pageCount(pdf);
+    if (!context.mounted) return;
+    if (first >= count) return say('Sent 1 page to $name');
+    final done = ValueNotifier(first);
+    var stop = false, open = true;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    unawaited(showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: Text('Printing on $name'),
+          content: ValueListenableBuilder(
+            valueListenable: done,
+            builder: (_, v, __) =>
+                Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('$v / $count',
+                  style: const TextStyle(
+                      fontSize: 30, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 12),
+              LinearProgressIndicator(value: v / count),
+            ]),
+          ),
+          actions: [
+            FilledButton.tonalIcon(
+                onPressed: () => stop = true,
+                icon: const Icon(Icons.stop_rounded),
+                label: const Text('Stop')),
+          ],
+        ),
+      ),
+    ).then((_) => open = false));
+    try {
+      for (var i = first; i < count && !stop; i++) {
+        final page = await _page(pdf, i, _dots[language]!, set);
+        if (page != null && !stop) {
+          await send(page, language);
+          done.value = i + 1;
+        }
+      }
+    } finally {
+      if (open) navigator.pop();
     }
-    say('Sent ${pages.length} ${pages.length == 1 ? 'page' : 'pages'} to $name');
+    say(stop
+        ? 'Stopped after ${done.value} of $count'
+        : 'Sent $count ${count == 1 ? 'page' : 'pages'} to $name');
   } on PlatformException catch (e) {
     say(e.message ?? 'Printing failed.');
   } catch (e) {
@@ -441,15 +521,6 @@ class _UsbPrinterPageState extends State<UsbPrinterPage> {
   Timer? _timer;
   String? _asked;
   var _looking = false;
-
-  static const _sizes = {
-    '0x0': 'Same as the page',
-    '100x150': '100 x 150 mm (4 x 6 inch)',
-    '100x100': '100 x 100 mm',
-    '75x125': '75 x 125 mm (3 x 5 inch)',
-    '75x100': '75 x 100 mm (3 x 4 inch)',
-    '50x25': '50 x 25 mm',
-  };
 
   @override
   void initState() {
@@ -617,7 +688,7 @@ class _UsbPrinterPageState extends State<UsbPrinterPage> {
                         style: const TextStyle(fontWeight: FontWeight.w700))),
               ),
               _group('Paper', [
-                _choose('Label size', '${set.widthMm}x${set.heightMm}', _sizes,
+                _choose('Label size', '${set.widthMm}x${set.heightMm}', labelSizes,
                     (v) {
                   final p = v.split('x');
                   set.widthMm = int.parse(p[0]);

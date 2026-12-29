@@ -27,6 +27,7 @@ import 'scan_tab.dart';
 import '../../listing_photo.dart';
 import '../account_page.dart';
 import '../camera_scan.dart';
+import '../connection_warning.dart';
 import '../../label_docs.dart';
 import '../flipkart_labels.dart';
 import '../sales_page.dart';
@@ -184,6 +185,7 @@ class _MobileShellState extends State<MobileShell> {
               nameFromEmail(FirebaseAuth.instance.currentUser?.email);
           final sent = ids((o) => s(o['status']) == 'Ready to ship');
           return ListView(padding: const EdgeInsets.all(16), children: [
+            if (seesOrders) const ConnectionWarning(),
             Container(
               padding: const EdgeInsets.all(22),
               decoration: BoxDecoration(

@@ -11,6 +11,8 @@ import '../widgets.dart';
 import 'invi_extras.dart';
 import 'ops_board.dart';
 import 'sales_page.dart';
+import '../team.dart';
+import 'connection_warning.dart';
 
 /// (orders, revenue) per SKU for orders of the last [days] days, best first.
 List<(String, int, num)> topSkus(
@@ -107,6 +109,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     };
 
     return ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 40), children: [
+      if (seesOrders) const ConnectionWarning(),
       ValueListenableBuilder<List<String>>(
         valueListenable: stockProblems,
         builder: (context, bad, _) => bad.isEmpty
