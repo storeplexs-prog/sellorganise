@@ -10,6 +10,7 @@ import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
 import 'screens/mobile/mobile_shell.dart';
 import 'otp.dart';
+import 'phone_view.dart';
 import 'password_age.dart';
 import 'team.dart';
 import 'ui.dart';
@@ -28,7 +29,9 @@ class SellOrganiseApp extends StatelessWidget {
     return MaterialApp(
       title: 'SellOrganise',
       navigatorKey: appNavigator,
-      builder: (context, child) => AppLock(child: child!),
+      builder: (context, child) => phoneView
+          ? PhoneFrame(child: AppLock(child: child!))
+          : AppLock(child: child!),
       debugShowCheckedModeBanner: false,
       theme: appTheme(),
       // On the PC, lists can also be dragged with the mouse or touchpad.
@@ -106,7 +109,8 @@ class _FreshTokenState extends State<_FreshToken> {
         // Phones (the Android app, or a phone's browser) get the phone app.
         return Opened(
           uid: FirebaseAuth.instance.currentUser?.uid ?? '',
-          child: defaultTargetPlatform == TargetPlatform.android ||
+          child: phoneView ||
+                  defaultTargetPlatform == TargetPlatform.android ||
                   defaultTargetPlatform == TargetPlatform.iOS
               ? const MobileShell()
               : const HomeShell(),
