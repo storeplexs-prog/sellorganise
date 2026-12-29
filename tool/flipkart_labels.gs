@@ -394,6 +394,9 @@ function fkPlan_(sh, product) {
   };
   const subs = sh.subShipments || [];
   if (sh.hold) row.problem = 'On hold at Flipkart';
+  else if (sh.dispatchAfterDate && new Date(sh.dispatchAfterDate) > new Date()) {
+    row.problem = 'Upcoming: Flipkart has not opened it for packing yet';
+  }
   else if (items.length !== 1 || row.qty !== 1 || subs.length > 1) {
     row.problem = 'More than one piece: pack it on the Flipkart panel';
   }
