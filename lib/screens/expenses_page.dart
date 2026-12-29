@@ -1,0 +1,719 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../data.dart';
+import '../expense_logic.dart';
+import '../ims/files.dart';
+import '../ims/store.dart' show myName;
+import '../popup.dart';
+import '../team.dart';
+import '../ui.dart';
+import '../widgets.dart';
+import 'ims/common.dart';
+
+/// The one entry kept on this device until the database has it.
+const _draftKey = 'expenseDraft';
+
+const _tabs = ['All Entries', 'Suppliers', 'Pending', 'Reports'];
+
+class ExpensesPage extends StatefulWidget {
+  const ExpensesPage({super.key});
+
+  @override
+  State<ExpensesPage> createState() => _ExpensesPageState();
+}
+
+class _ExpensesPageState extends State<ExpensesPage> {
+  String _tab = _tabs.first;
+  String _q = '', _type = '', _status = '', _bill = '', _mode = '';
+  String _month = today().substring(0, 7);
+  Map<String, dynamic>? _draft;
+
+  @override
+  void initState() {
+    super.initState();
+    _readDraft();
+  }
+
+  Future<void> _readDraft() async {
+    try {
+      final t = (await SharedPreferences.getInstance()).getString(_draftKey);
+      if (mounted) {
+        setState(() => _draft =
+            t == null ? null : jsonDecode(t) as Map<String, dynamic>);
+      }
+    } catch (e) {
+      debugPrint('Expense draft: $e');
+    }
+  }
+
+  /// Staff may only ask for their own entries (firestore.rules).
+  Query<Map<String, dynamic>> get _query => me?.isAdmin == false
+      ? col('purchases').where('byEmail', isEqualTo: me!.email)
+      : col('purchases');
+
+  Future<void> _open(List<Doc> all,
+      {String? id, Map<String, dynamic>? entry}) async {
+    await Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (_) => ExpenseForm(
+                id: id,
+                entry: entry,
+                others: [for (final d in all) (d.id, d.data())])));
+    await _readDraft();
+  }
+
+  @override
+  Widget build(BuildContext context) => QueryList(
+        query: _query,
+        builder: (context, docs) {
+          final all = [...docs]..sort((a, b) =>
+              s(b.data()['date']).compareTo(s(a.data()['date'])));
+          final live = [
+            for (final d in all)
+              if (d.data()['cancelled'] != true) d
+          ];
+          final now = DateTime.now();
+          final unpaid = [
+            for (final d in live)
+              if (balanceOf(d.data()) > 0) d
+          ];
+          return ListView(padding: const EdgeInsets.only(bottom: 90), children: [
+            ToolBar(children: [
+              TabChips(
+                  tabs: {
+                    for (final t in _tabs)
+                      t: t == 'Pending' ? unpaid.length : null
+                  },
+                  value: _tab,
+                  onChanged: (v) => setState(() => _tab = v)),
+              FilledButton.icon(
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Add New'),
+                  onPressed: () => _open(all)),
+            ]),
+            if (_draft != null)
+              RowCard(
+                title: 'Unsaved entry on this device',
+                subtitle: '${_draft!['entry']['supplier'] ?? ''} '
+                    '${rs(n(_draft!['entry']['total']))}',
+                right: [
+                  FilledButton(
+                      onPressed: () => _open(all,
+                          id: s(_draft!['id']),
+                          entry: Map<String, dynamic>.from(
+                              _draft!['entry'] as Map)),
+                      child: const Text('Open and save')),
+                ],
+              ),
+            ...switch (_tab) {
+              'Suppliers' => [_suppliers(live)],
+              'Pending' => [
+                  if (unpaid.isEmpty)
+                    const EmptyNote('Nothing is waiting to be paid.'),
+                  for (final d in [...unpaid]..sort((a, b) =>
+                      s(a.data()['dueDate'])
+                          .compareTo(s(b.data()['dueDate']))))
+                    _card(d, all, late: dueSoon(d.data(), now)),
+                ],
+              'Reports' => _reports(all),
+              _ => _entries(all),
+            },
+          ]);
+        },
+      );
+
+  List<Widget> _entries(List<Doc> all) {
+    Map<String, String> choices(String first, List<String> values) =>
+        {'': first, for (final v in values) v: v};
+    final shown = all.where((d) {
+      final e = d.data();
+      if (_type.isNotEmpty && e['type'] != _type) return false;
+      if (_status.isNotEmpty && payStatus(e) != _status) return false;
+      if (_bill.isNotEmpty && e['billType'] != _bill) return false;
+      if (_mode.isNotEmpty &&
+          !paymentsOf(e).any((p) => p['mode'] == _mode)) {
+        return false;
+      }
+      return _q.isEmpty ||
+          expenseRow(e).join(' ').toLowerCase().contains(_q);
+    }).toList();
+    return [
+      ToolBar(children: [
+        SearchBox(
+            hint: 'Supplier, item, invoice, UTR, date',
+            onChanged: (v) => setState(() => _q = v)),
+        Drop<String>(
+            width: 180,
+            label: 'Type',
+            value: _type,
+            items: choices('All types', expenseTypes),
+            onChanged: (v) => setState(() => _type = v)),
+        Drop<String>(
+            width: 160,
+            label: 'Status',
+            value: _status,
+            items: choices('All', ['Paid', 'Partly Paid', 'Unpaid']),
+            onChanged: (v) => setState(() => _status = v)),
+        Drop<String>(
+            width: 170,
+            label: 'Bill',
+            value: _bill,
+            items: {'': 'All bills', gstBill: 'GST', cashBill: 'Without GST'},
+            onChanged: (v) => setState(() => _bill = v)),
+        Drop<String>(
+            width: 170,
+            label: 'Payment mode',
+            value: _mode,
+            items: choices('All modes', payModes),
+            onChanged: (v) => setState(() => _mode = v)),
+        BusyButton(
+          outlined: true,
+          icon: Icons.download,
+          label: 'Excel',
+          onPressed: shown.isEmpty
+              ? null
+              : () => giveSheet(context, 'kharcha-${today()}.xlsx', [
+                    expenseHeader,
+                    for (final d in shown) expenseRow(d.data())
+                  ]),
+        ),
+      ]),
+      if (shown.isEmpty) const EmptyNote('No entries here.'),
+      for (final d in shown) _card(d, all),
+    ];
+  }
+
+  Widget _card(Doc d, List<Doc> all, {bool late = false}) {
+    final e = d.data();
+    final cancelled = e['cancelled'] == true;
+    final status = payStatus(e);
+    return RowCard(
+      onTap: () => _open(all, id: d.id, entry: e),
+      title: s(e['supplier']).isEmpty ? s(e['type']) : s(e['supplier']),
+      subtitle: [
+        s(e['date']),
+        s(e['type']),
+        if (s(e['category']).isNotEmpty) s(e['category']),
+        if (s(e['invoiceNo']).isNotEmpty) 'Inv ${e['invoiceNo']}',
+      ].join(' · '),
+      under: Wrap(spacing: 6, children: [
+        if (cancelled)
+          Pill('Cancelled: ${e['cancelReason']}', AppColors.red)
+        else
+          Pill(
+              status,
+              status == 'Paid'
+                  ? AppColors.green
+                  : late
+                      ? AppColors.red
+                      : AppColors.amber),
+        if (!cancelled && balanceOf(e) > 0)
+          Pill('Due ${e['dueDate']}', late ? AppColors.red : AppColors.muted),
+        if (e['billType'] == gstBill) Pill('GST', AppColors.blue),
+        if (d.metadata.hasPendingWrites)
+          Pill('Waiting to upload', AppColors.amber),
+      ]),
+      right: [
+        Figure('Total', rs(n(e['total']))),
+        Figure('Balance', rs(cancelled ? 0 : balanceOf(e))),
+      ],
+    );
+  }
+
+  Widget _suppliers(List<Doc> live) => QueryList(
+        query: col('suppliers'),
+        builder: (context, docs) {
+          if (docs.isEmpty) {
+            return const EmptyNote(
+                'Suppliers are added when you save an entry with a new name.');
+          }
+          final due = monthTotals([for (final d in live) d.data()], _month).due;
+          return Column(children: [
+            for (final x in docs)
+              RowCard(
+                title: s(x.data()['name']),
+                subtitle: s(x.data()['gstin']),
+                right: [
+                  Figure('To pay', rs(due[s(x.data()['name'])] ?? 0)),
+                ],
+              ),
+          ]);
+        },
+      );
+
+  List<Widget> _reports(List<Doc> all) {
+    final months = {
+      today().substring(0, 7),
+      for (final d in all)
+        if (s(d.data()['date']).length >= 7) s(d.data()['date']).substring(0, 7)
+    }.toList()
+      ..sort((a, b) => b.compareTo(a));
+    final t = monthTotals([for (final d in all) d.data()], _month);
+    final mine = [
+      for (final d in all)
+        if (s(d.data()['date']).startsWith(_month)) d
+    ];
+    return [
+      ToolBar(children: [
+        Drop<String>(
+            width: 160,
+            label: 'Month',
+            value: _month,
+            items: {for (final m in months) m: m},
+            onChanged: (v) => setState(() => _month = v)),
+        BusyButton(
+          outlined: true,
+          icon: Icons.download,
+          label: 'Excel for this month',
+          onPressed: mine.isEmpty
+              ? null
+              : () => giveSheet(context, 'kharcha-$_month.xlsx', [
+                    expenseHeader,
+                    for (final d in mine) expenseRow(d.data())
+                  ]),
+        ),
+      ]),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Wrap(spacing: 4, runSpacing: 4, children: [
+          for (final (label, value, icon) in [
+            ('Stock', t.stock, Icons.inventory_2_outlined),
+            ('Packaging', t.packaging, Icons.all_inbox_outlined),
+            ('Other expenses', t.other, Icons.receipt_long),
+            ('GST on bills', t.gst, Icons.percent),
+            ('Paid in cash', t.cash, Icons.payments_outlined),
+            ('Paid online', t.online, Icons.account_balance_outlined),
+          ])
+            StatCard(label: label, value: rs(value), icon: icon),
+        ]),
+      ),
+      for (final d in t.due.entries)
+        RowCard(title: d.key, right: [Figure('To pay', rs(d.value))]),
+    ];
+  }
+}
+
+/// Add or change one entry. [others] are used for the duplicate warning.
+class ExpenseForm extends StatefulWidget {
+  const ExpenseForm({super.key, this.id, this.entry, this.others = const []});
+  final String? id;
+  final Map<String, dynamic>? entry;
+  final List<(String, Map<String, dynamic>)> others;
+
+  @override
+  State<ExpenseForm> createState() => _ExpenseFormState();
+}
+
+class _ExpenseFormState extends State<ExpenseForm> {
+  late final Map<String, dynamic> _e;
+  late final List<Map<String, dynamic>> _items, _payments;
+  List<String> _suppliers = const [];
+  List<String> _categories = expenseCategories;
+  List<String> _errors = const [];
+  bool _busy = false;
+  late final bool _isNew =
+      widget.id == null || !widget.others.any((o) => o.$1 == widget.id);
+  late final String _id = (widget.id ?? '').isEmpty
+      ? col('purchases').doc().id
+      : widget.id!;
+
+  @override
+  void initState() {
+    super.initState();
+    _e = {
+      'type': stockType,
+      'date': today(),
+      'billType': cashBill,
+      ...?widget.entry
+    };
+    _items = [
+      for (final x in (_e['items'] as List? ?? const []))
+        Map<String, dynamic>.from(x as Map)
+    ];
+    if (_items.isEmpty) _items.add({});
+    _payments = paymentsOf(_e);
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final got = await col('suppliers').get();
+      final cats = await col('settings').doc('expenses').get();
+      if (!mounted) return;
+      setState(() {
+        _suppliers = [for (final d in got.docs) s(d.data()['name'])];
+        _categories = {
+          ...expenseCategories,
+          for (final c in (cats.data()?['categories'] as List? ?? const []))
+            '$c'
+        }.toList();
+      });
+    } catch (e) {
+      debugPrint('Expense lists: $e');
+    }
+  }
+
+  /// The entry as typed, ready to check and save.
+  Map<String, dynamic> get _entry {
+    final stocked = _e['type'] != otherType;
+    num number(Object? v) => n('${v ?? ''}'.replaceAll(',', ''));
+    final gst = _e['billType'] == gstBill;
+    return {
+      'type': _e['type'],
+      'category': _e['type'] == otherType ? s(_e['category']).trim() : '',
+      'date': s(_e['date']),
+      'supplier': s(_e['supplier']).trim(),
+      'note': s(_e['note']).trim(),
+      'items': [
+        if (stocked)
+          for (final i in _items)
+            if (s(i['name']).trim().isNotEmpty || number(i['qty']) != 0)
+              {
+                'name': s(i['name']).trim(),
+                'qty': number(i['qty']),
+                'rate': number(i['rate']),
+              }
+      ],
+      'total': number(_e['total']),
+      'billType': _e['billType'],
+      for (final k in ['gstin', 'invoiceNo', 'invoiceDate'])
+        k: gst ? s(_e[k]).trim() : '',
+      for (final k in ['taxable', 'cgst', 'sgst', 'igst', 'roundOff'])
+        k: gst ? number(_e[k]) : 0,
+      'myGstin': gst && _e['myGstin'] == true,
+      'payments': [
+        for (final p in _payments) {...p, 'amount': number(p['amount'])}
+      ],
+      'dueDate': s(_e['dueDate']),
+    };
+  }
+
+  Future<bool> _ask(String title, String action) async =>
+      await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+                content: Text(title),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(c, false),
+                      child: const Text('Go back')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(c, true),
+                      child: Text(action)),
+                ],
+              )) ??
+      false;
+
+  Future<void> _save({Map<String, dynamic> extra = const {}}) async {
+    final entry = _entry;
+    final errors = expenseProblems(entry);
+    setState(() => _errors = errors);
+    if (errors.isNotEmpty && extra.isEmpty) return;
+    final twice = duplicateOf(entry, widget.others, id: _id);
+    if (twice != null &&
+        extra.isEmpty &&
+        !await _ask('$twice\nSave it anyway?', 'Save anyway')) {
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      // Kept on this device first, so nothing typed can be lost.
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+          _draftKey, jsonEncode({'id': _id, 'entry': entry}));
+      final what = extra['cancelled'] == true
+          ? 'Cancelled'
+          : _isNew
+              ? 'Added'
+              : 'Changed';
+      final write = col('purchases').doc(_id).set({
+        // A cancel changes nothing else in the saved entry.
+        if (extra.isEmpty) ...entry,
+        ...extra,
+        if (_isNew) ...{
+          'by': myName(),
+          'byEmail': me?.email ?? '',
+          'createdAt': FieldValue.serverTimestamp(),
+        },
+        'history': FieldValue.arrayUnion([
+          {
+            'at': DateTime.now().toIso8601String(),
+            'by': myName(),
+            'what': what,
+            if (!_isNew && extra.isEmpty) 'total': entry['total'],
+          }
+        ]),
+      }, SetOptions(merge: true));
+      final name = s(entry['supplier']);
+      if (extra.isEmpty &&
+          name.isNotEmpty &&
+          !_suppliers.any((x) => x.toLowerCase() == name.toLowerCase())) {
+        unawaited(col('suppliers')
+            .add({'name': name, 'gstin': entry['gstin']}).then((_) {},
+                onError: (Object e) => debugPrint('Supplier: $e')));
+      }
+      var waiting = false;
+      // The draft goes only when the database has confirmed the entry.
+      final done = write.then((_) => prefs.remove(_draftKey));
+      await done.timeout(const Duration(seconds: 8), onTimeout: () {
+        waiting = true;
+        return false;
+      });
+      if (!mounted) return;
+      showPopup(
+          context,
+          waiting
+              ? 'No internet: kept on this device, not yet saved online.'
+              : what == 'Cancelled'
+                  ? 'Entry cancelled.'
+                  : 'Saved.',
+          wrong: waiting);
+      Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _errors = ['Not saved: $e'];
+        });
+      }
+    }
+  }
+
+  Future<void> _cancel() async {
+    var reason = '';
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+              title: const Text('Cancel this entry?'),
+              content: TextField(
+                  decoration: const InputDecoration(labelText: 'Reason'),
+                  onChanged: (v) => reason = v.trim()),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(c, false),
+                    child: const Text('Go back')),
+                FilledButton(
+                    onPressed: () => Navigator.pop(c, reason.isNotEmpty),
+                    child: const Text('Cancel entry')),
+              ],
+            ));
+    if (ok == true) {
+      await _save(extra: {'cancelled': true, 'cancelReason': reason});
+    }
+  }
+
+  Widget _text(Map<String, dynamic> into, String key, String label,
+          {bool number = false, double width = 220}) =>
+      SizedBox(
+        width: width,
+        child: TextFormField(
+          initialValue: s(into[key]),
+          keyboardType: number
+              ? const TextInputType.numberWithOptions(
+                  decimal: true, signed: true)
+              : TextInputType.text,
+          decoration: InputDecoration(labelText: label),
+          onChanged: (v) => setState(() => into[key] = v),
+        ),
+      );
+
+  Widget _date(Map<String, dynamic> into, String key, String label) => SizedBox(
+        width: 170,
+        child: InkWell(
+          onTap: () async {
+            final got = await showDatePicker(
+                context: context,
+                initialDate:
+                    DateTime.tryParse(s(into[key])) ?? DateTime.now(),
+                firstDate: DateTime(2024),
+                lastDate: DateTime(2030));
+            if (got != null) setState(() => into[key] = ymd(got));
+          },
+          child: InputDecorator(
+              decoration: InputDecoration(labelText: label),
+              child: Text(s(into[key]).isEmpty ? 'Choose' : s(into[key]))),
+        ),
+      );
+
+  Widget _pick(Map<String, dynamic> into, String key, String label,
+          List<String> values, {double width = 220}) =>
+      Drop<String>(
+          width: width,
+          label: label,
+          value: values.contains(into[key]) ? s(into[key]) : '',
+          items: {'': 'Choose', for (final v in values) v: v},
+          onChanged: (v) => setState(() => into[key] = v));
+
+  Widget _part(String title, List<Widget> children) => Padding(
+        padding: const EdgeInsets.only(bottom: 18),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title,
+              style:
+                  const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 10),
+          Wrap(spacing: 10, runSpacing: 10, children: children),
+        ]),
+      );
+
+  Future<void> _newCategory() async {
+    var name = '';
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+              content: TextField(
+                  autofocus: true,
+                  decoration: const InputDecoration(labelText: 'New category'),
+                  onChanged: (v) => name = v.trim()),
+              actions: [
+                FilledButton(
+                    onPressed: () => Navigator.pop(c, name.isNotEmpty),
+                    child: const Text('Add')),
+              ],
+            ));
+    if (ok != true || !mounted) return;
+    setState(() {
+      _categories = {..._categories, name}.toList();
+      _e['category'] = name;
+    });
+    unawaited(col('settings').doc('expenses').set({
+      'categories': FieldValue.arrayUnion([name])
+    }, SetOptions(merge: true)).catchError(
+        (Object e) => debugPrint('Category: $e')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = _entry;
+    final cancelled = widget.entry?['cancelled'] == true;
+    final history = widget.entry?['history'] as List? ?? const [];
+    return Scaffold(
+      appBar: AppBar(title: Text(_isNew ? 'New entry' : 'Entry')),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        _part('What was it', [
+          _pick(_e, 'type', 'Type', expenseTypes),
+          if (_e['type'] == otherType) ...[
+            _pick(_e, 'category', 'Category', _categories),
+            TextButton.icon(
+                onPressed: _newCategory,
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('New category')),
+          ],
+          _date(_e, 'date', 'Date'),
+          SizedBox(
+            width: 260,
+            child: Autocomplete<String>(
+              initialValue: TextEditingValue(text: s(_e['supplier'])),
+              optionsBuilder: (v) => _suppliers.where(
+                  (x) => x.toLowerCase().contains(v.text.toLowerCase())),
+              onSelected: (v) => setState(() => _e['supplier'] = v),
+              fieldViewBuilder: (context, c, focus, submit) => TextField(
+                  controller: c,
+                  focusNode: focus,
+                  decoration: const InputDecoration(
+                      labelText: 'Supplier (pick or type new)'),
+                  onChanged: (v) => setState(() => _e['supplier'] = v)),
+            ),
+          ),
+          _text(_e, 'note', 'Note', width: 360),
+        ]),
+        if (_e['type'] != otherType)
+          _part('Items', [
+            for (final i in _items)
+              Wrap(
+                  key: ObjectKey(i),
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    _text(i, 'name', 'Name / SKU'),
+                    _text(i, 'qty', 'Quantity', number: true, width: 100),
+                    _text(i, 'rate', 'Rate', number: true, width: 100),
+                    Text(rs(n(i['qty']) * n(i['rate']))),
+                    IconButton(
+                        tooltip: 'Remove item',
+                        icon: const Icon(Icons.close),
+                        onPressed: () => setState(() => _items.remove(i))),
+                  ]),
+            TextButton.icon(
+                onPressed: () => setState(() => _items.add({})),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Add item')),
+          ]),
+        _part('Bill', [
+          _pick(_e, 'billType', 'Bill type', [gstBill, cashBill], width: 280),
+          if (_e['billType'] == gstBill) ...[
+            _text(_e, 'gstin', 'Supplier GSTIN'),
+            _text(_e, 'invoiceNo', 'Invoice number'),
+            _date(_e, 'invoiceDate', 'Invoice date'),
+            _text(_e, 'taxable', 'Taxable amount', number: true, width: 160),
+            _text(_e, 'cgst', 'CGST', number: true, width: 120),
+            _text(_e, 'sgst', 'SGST', number: true, width: 120),
+            _text(_e, 'igst', 'IGST', number: true, width: 120),
+            _text(_e, 'roundOff', 'Round-off', number: true, width: 120),
+            FilterChip(
+                label: const Text('My GSTIN is on this bill'),
+                selected: _e['myGstin'] == true,
+                onSelected: (v) => setState(() => _e['myGstin'] = v)),
+          ],
+          _text(_e, 'total', 'Total amount', number: true, width: 180),
+        ]),
+        _part('Payments (${payStatus(entry)}, balance '
+            '${rs(balanceOf(entry))})', [
+          for (final p in _payments)
+            Wrap(
+                key: ObjectKey(p),
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _date(p, 'date', 'Paid on'),
+                  _pick(p, 'mode', 'Mode', payModes, width: 170),
+                  _text(p, 'amount', 'Amount', number: true, width: 130),
+                  _text(p, 'account', 'From account', width: 160),
+                  _text(p, 'person', 'Paid by', width: 150),
+                  if (refModes.contains(p['mode']))
+                    _text(p, 'ref', 'Reference / UTR', width: 190),
+                  IconButton(
+                      tooltip: 'Remove payment',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => setState(() => _payments.remove(p))),
+                ]),
+          TextButton.icon(
+              onPressed: () => setState(() => _payments.add({
+                    'date': today(),
+                    'mode': 'Cash',
+                    'amount': balanceOf(entry) > 0 ? balanceOf(entry) : '',
+                    'person': myName(),
+                  })),
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Add payment')),
+          if (balanceOf(entry) > 0) _date(_e, 'dueDate', 'Due date'),
+        ]),
+        if (_errors.isNotEmpty) ErrorBox(_errors),
+        if (history.isNotEmpty)
+          _part('History', [
+            for (final h in history)
+              Text('${s((h as Map)['at']).replaceFirst('T', ' ').split('.').first}'
+                  '  ${h['what']} by ${h['by']}'),
+          ]),
+        Wrap(spacing: 10, children: [
+          if (!cancelled)
+            FilledButton.icon(
+                onPressed: _busy ? null : _save,
+                icon: const Icon(Icons.check),
+                label: Text(_busy ? 'Saving…' : 'Save')),
+          if (!cancelled && !_isNew)
+            OutlinedButton(
+                onPressed: _busy ? null : _cancel,
+                child: const Text('Cancel entry')),
+        ]),
+      ]),
+    );
+  }
+}

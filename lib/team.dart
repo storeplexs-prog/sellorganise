@@ -12,7 +12,8 @@ const List<String> roles = ['Admin', 'Staff'];
 
 /// The parts of the app an Admin can give to a Staff member.
 const List<String> appParts = [
-  'Orders', 'Returns', 'Inventory', 'Products', 'Upload', 'Reports'
+  'Orders', 'Returns', 'Inventory', 'Products', 'Upload', 'Reports',
+  'Purchases & Expenses'
 ];
 
 /// Things only an Admin has until an Admin gives them to a Staff member.
@@ -24,7 +25,7 @@ const List<String> grantParts = [
 
 /// How the parts are shown in User Management.
 const Map<String, List<String>> partSections = {
-  'Daily work': ['Orders', 'Returns', 'Upload'],
+  'Daily work': ['Orders', 'Returns', 'Upload', 'Purchases & Expenses'],
   'Stock and products': ['Inventory', 'Products', 'Listings'],
   'Reports': ['Reports'],
   'Company (off until given)': [

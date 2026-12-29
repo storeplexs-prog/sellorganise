@@ -30,8 +30,16 @@ service cloud.firestore {
       allow read: if member() || (verified() && request.auth.token.email == email);
       allow write: if admin();
     }
+    // Kharcha & bills: an Admin sees all, others only what they entered.
+    // Nothing is deleted; a wrong entry is cancelled with a reason.
+    match /purchases/{id} {
+      allow read: if admin() || (member() && resource.data.byEmail == request.auth.token.email);
+      allow create: if member() && request.resource.data.byEmail == request.auth.token.email;
+      allow update: if (admin() || (member() && resource.data.byEmail == request.auth.token.email))
+        && request.resource.data.byEmail == resource.data.byEmail;
+    }
     match /{coll}/{id} {
-      allow read, write: if coll != 'members' && coll != 'otp' && coll != 'pwage' && member()
+      allow read, write: if coll != 'members' && coll != 'otp' && coll != 'pwage' && coll != 'purchases' && member()
         && (!(coll in ['orders', 'labels', 'trash', 'pnl', 'reportRuns']) || seesOrders());
     }
   }

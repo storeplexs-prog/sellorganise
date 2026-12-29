@@ -14,7 +14,7 @@ import 'package:flutter/foundation.dart';
 const backupLists = [
   'accounts', 'categories', 'imsUploads', 'kitJobs', 'labels', 'listingMap',
   'masterSkus', 'members', 'orders', 'panelSync', 'pnl', 'products',
-  'putaways', 'settings', 'shelves', 'stockMoves', 'stockTemplates',
+  'purchases', 'suppliers', 'putaways', 'settings', 'shelves', 'stockMoves', 'stockTemplates',
   'syncStatus', 'tasks', 'trash'
 ];
 

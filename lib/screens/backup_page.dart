@@ -42,6 +42,8 @@ class _BackupPageState extends State<BackupPage> {
     await _run(() async {
       final all = <String, Map<String, Object?>>{};
       for (final name in backupLists) {
+        // Only an Admin can read everyone's expense entries.
+        if (name == 'purchases' && me?.isAdmin != true) continue;
         _say('Reading $name…');
         final q = await col(name).get();
         // Amazon labels are not copied: they must not outlive their 30 days.
@@ -77,7 +79,9 @@ class _BackupPageState extends State<BackupPage> {
       }
       for (final name in backupLists) {
         // Only an Admin may change the team.
-        if (name == 'members' && me?.isAdmin != true) continue;
+        if ((name == 'members' || name == 'purchases') && me?.isAdmin != true) {
+          continue;
+        }
         final records = (all[name] as Map<String, dynamic>?) ?? const {};
         var done = 0;
         // Saved labels are big, so they go a few at a time.

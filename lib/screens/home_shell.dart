@@ -19,6 +19,7 @@ import 'batch_page.dart';
 import 'daily_report.dart';
 import 'dashboard_screen.dart';
 import 'dispatch_page.dart';
+import 'expenses_page.dart';
 import 'batch_processing_page.dart';
 import 'label_generation_page.dart';
 import 'ims/ims_screen.dart';
@@ -61,6 +62,8 @@ const appMenu = <(String, IconData, List<String>)>[
   ('Reports', Icons.insert_chart_outlined,
       ['Order Reports', 'Reports Dashboard']),
   ('Channels', Icons.hub_outlined, ['Channels', 'Listings']),
+  ('Purchases & Expenses', Icons.receipt_long_outlined,
+      ['Purchases & Expenses']),
 ];
 
 class HomeShell extends StatefulWidget {
@@ -191,6 +194,7 @@ class _HomeShellState extends State<HomeShell> {
                 canSee('Upload') ? () => _go('Stock Files') : null),
         'Saved Labels' => const SavedLabelsPage(),
         'Channel Returns' => const ReturnsPage(),
+        'Purchases & Expenses' => const ExpensesPage(),
         'Putaway' => const PutawayPage(),
         'Order Reports' => const OrderReportsPage(),
         'Channels' => canSee('Channels')
