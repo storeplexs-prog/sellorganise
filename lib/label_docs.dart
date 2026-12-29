@@ -6,7 +6,6 @@ import 'package:file_selector/file_selector.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:open_filex/open_filex.dart';
 import 'package:printing/printing.dart';
 
 import 'data.dart';
@@ -17,9 +16,8 @@ import 'labels/crop.dart';
 import 'labels/merge.dart';
 import 'labels/save.dart';
 import 'otp.dart' show mailService;
+import 'print_sheet.dart';
 import 'screens/order_table.dart' show whenText;
-import 'ui.dart' show AppColors;
-import 'usb_print.dart';
 import 'widgets.dart';
 
 /// What can be downloaded for an order.
@@ -49,52 +47,7 @@ Future<void> savePdf(BuildContext context, String name, Uint8List bytes) async {
   } else if (defaultTargetPlatform == TargetPlatform.android) {
     final path = await saveLabelFile(name, bytes, open: false);
     if (!context.mounted || path == null) return;
-    toast(context, 'Saved: $path');
-    // With the printer plugged in, pressing Print just prints.
-    final plugged = await usbPrinterConnected();
-    if (!context.mounted) return;
-    if (plugged) {
-      await usbPrint(context, bytes);
-      return;
-    }
-    final choice = await showModalBottomSheet<String>(
-        context: context,
-        builder: (c) => SafeArea(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                ListTile(
-                    leading: const Icon(Icons.usb_rounded,
-                        color: AppColors.primary),
-                    title: const Text('Print on USB printer'),
-                    subtitle: const Text('Cable from the phone to the printer'),
-                    onTap: () => Navigator.pop(c, 'usb')),
-                ListTile(
-                    leading: const Icon(Icons.print_rounded,
-                        color: AppColors.primary),
-                    title: const Text('Print'),
-                    onTap: () => Navigator.pop(c, 'print')),
-                ListTile(
-                    leading: const Icon(Icons.picture_as_pdf_outlined),
-                    title: const Text('Open PDF'),
-                    onTap: () => Navigator.pop(c, 'open')),
-                ListTile(
-                    leading: const Icon(Icons.tune_rounded),
-                    title: const Text('USB printer settings'),
-                    onTap: () => Navigator.pop(c, 'settings')),
-              ]),
-            ));
-    if (!context.mounted) return;
-    if (choice == 'settings') {
-      // After the settings, the same file can be printed.
-      await Navigator.push(context,
-          MaterialPageRoute(builder: (_) => const UsbPrinterPage()));
-      if (context.mounted) await usbPrint(context, bytes);
-    } else if (choice == 'usb') {
-      await usbPrint(context, bytes);
-    } else if (choice == 'print') {
-      await Printing.layoutPdf(name: name, onLayout: (_) async => bytes);
-    } else if (choice == 'open') {
-      await OpenFilex.open(path);
-    }
+    await showPrintSheet(context, name, path, bytes);
   } else {
     final path = await saveLabelFile(name, bytes);
     if (context.mounted) toast(context, 'Saved: $path');
@@ -142,8 +95,8 @@ Future<bool> previewPdf(
                     child: const Text('Cancel')),
                 FilledButton.icon(
                     onPressed: () => Navigator.pop(context, true),
-                    icon: const Icon(Icons.download_rounded, size: 18),
-                    label: const Text('Looks right, print')),
+                    icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                    label: const Text('Looks right, continue')),
               ]),
             ),
           ),

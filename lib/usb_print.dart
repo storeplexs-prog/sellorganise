@@ -116,10 +116,34 @@ String guessLanguage(String info, String name, int vendor) {
       // See-through is white paper.
       final grey =
           (rgba[i] * 3 + rgba[i + 1] * 6 + rgba[i + 2]) * a ~/ 2550 + 255 - a;
-      if (grey < 160) out[y * row + (x >> 3)] |= 0x80 >> (x & 7);
+      // Thin grey letters count as black, or they come out faint.
+      if (grey < 190) out[y * row + (x >> 3)] |= 0x80 >> (x & 7);
     }
   }
   return (out, row);
+}
+
+/// The page turned a quarter to the right.
+(Uint8List, int, int) turnPage(Uint8List rgba, int width, int height) {
+  final out = Uint8List(rgba.length);
+  for (var y = 0; y < height; y++) {
+    for (var x = 0; x < width; x++) {
+      final from = (y * width + x) * 4;
+      final to = (x * height + height - 1 - y) * 4;
+      out.setRange(to, to + 4, rgba, from);
+    }
+  }
+  return (out, height, width);
+}
+
+/// Whether a page must be turned to fill the label: a wide Meesho label on a
+/// tall roll would otherwise print small in the middle. With no label size
+/// chosen, the roll is taken to be tall.
+bool needsTurn(int width, int height, PrintSettings set) {
+  final wideLabel = set.widthMm > 0 &&
+      set.heightMm > 0 &&
+      set.widthMm > set.heightMm;
+  return width != height && (width > height) != wideLabel;
 }
 
 /// One page as the bytes the printer takes.
@@ -204,8 +228,13 @@ Future<List<(Uint8List, int, int)>> _pages(
   Future<List<PdfRaster>> at(double dpi) =>
       Printing.raster(pdf, dpi: dpi).toList();
   var pages = await at(203);
-  final wide = pages.fold<int>(0, (m, p) => max(m, p.width));
-  final tall = pages.fold<int>(0, (m, p) => max(m, p.height));
+  if (pages.isEmpty) return [];
+  final turn = needsTurn(pages.first.width, pages.first.height, set);
+  var wide = 0, tall = 0;
+  for (final p in pages) {
+    wide = max(wide, turn ? p.height : p.width);
+    tall = max(tall, turn ? p.width : p.height);
+  }
   if (wide == 0 || tall == 0) return [];
   // Fitted to the chosen label; a page wider than the printer is made
   // smaller, not cut.
@@ -217,8 +246,11 @@ Future<List<(Uint8List, int, int)>> _pages(
   return [
     for (final p in pages)
       () {
-        final (dots, row) = toDots(p.pixels, p.width, p.height);
-        return (dots, row, p.height);
+        final (pixels, w, h) = turn
+            ? turnPage(p.pixels, p.width, p.height)
+            : (p.pixels, p.width, p.height);
+        final (dots, row) = toDots(pixels, w, h);
+        return (dots, row, h);
       }()
   ];
 }
@@ -243,13 +275,15 @@ Future<bool> _ask(
   return ok == true;
 }
 
-/// Whether a printer is plugged into the phone.
-Future<bool> usbPrinterConnected() async {
+/// The name of the printer plugged into the phone, or null.
+Future<String?> usbPrinterName() async {
   try {
-    final found = await _usb.invokeListMethod<Object?>('printers');
-    return found != null && found.isNotEmpty;
+    final found =
+        await _usb.invokeListMethod<Map<Object?, Object?>>('printers');
+    if (found == null || found.isEmpty) return null;
+    return '${found.first['name']}';
   } catch (_) {
-    return false;
+    return null;
   }
 }
 
@@ -473,6 +507,23 @@ class _UsbPrinterPageState extends State<UsbPrinterPage> {
         ),
       );
 
+  Widget _group(String title, List<Widget> children) => Card(
+        margin: const EdgeInsets.only(bottom: 14),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Text(title,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 15)),
+            ),
+            ...children,
+          ]),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final set = _set;
@@ -488,65 +539,89 @@ class _UsbPrinterPageState extends State<UsbPrinterPage> {
       ]),
       body: set == null
           ? const Center(child: CircularProgressIndicator())
-          : ListView(padding: const EdgeInsets.all(8), children: [
-              ListTile(
-                  leading: const Icon(Icons.usb_rounded),
-                  title: Text(_printer)),
-              _choose('Label size', '${set.widthMm}x${set.heightMm}', _sizes,
-                  (v) {
-                final p = v.split('x');
-                set.widthMm = int.parse(p[0]);
-                set.heightMm = int.parse(p[1]);
-              }),
-              _choose('Printer type', set.language,
-                  {'': 'Find by itself', ...printerLanguages}, (v) {
-                set.language = v;
-                if (v.isEmpty) forgetPrinters();
-              }),
-              _step(
-                  'Darkness (density)',
-                  set.density < 0 ? 'Printer' : '${set.density}',
-                  () => _change(
-                      () => set.density = max(-1, set.density - 1)),
-                  () => _change(
-                      () => set.density = min(15, set.density + 1))),
-              _step(
-                  'Speed',
-                  set.speed == 0 ? 'Printer' : '${set.speed}',
-                  () => _change(() => set.speed = max(0, set.speed - 1)),
-                  () => _change(() => set.speed = min(6, set.speed + 1))),
-              _step(
-                  'Gap between labels (mm)',
-                  '${set.gapMm}',
-                  () => _change(() => set.gapMm = max(0, set.gapMm - 1)),
-                  () => _change(() => set.gapMm = min(10, set.gapMm + 1))),
-              _step(
-                  'Copies',
-                  '${set.copies}',
-                  () => _change(() => set.copies = max(1, set.copies - 1)),
-                  () => _change(() => set.copies = min(20, set.copies + 1))),
-              _step(
-                  'Move right (mm)',
-                  '${set.shiftX}',
-                  () => _change(() => set.shiftX--),
-                  () => _change(() => set.shiftX++)),
-              _step(
-                  'Move down (mm)',
-                  '${set.shiftY}',
-                  () => _change(() => set.shiftY--),
-                  () => _change(() => set.shiftY++)),
-              SwitchListTile(
-                  title: const Text('Print upside down'),
-                  value: set.flip,
-                  onChanged: (v) => _change(() => set.flip = v)),
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: FilledButton.icon(
-                    onPressed: _test,
-                    icon: const Icon(Icons.print_rounded),
-                    label: const Text('Test print')),
+          : ListView(padding: const EdgeInsets.all(14), children: [
+              Card(
+                margin: const EdgeInsets.only(bottom: 14),
+                child: ListTile(
+                    contentPadding: const EdgeInsets.all(14),
+                    leading: CircleAvatar(
+                      backgroundColor: (_printer.startsWith('Connected')
+                              ? Colors.green
+                              : Colors.orange)
+                          .withValues(alpha: 0.15),
+                      child: Icon(Icons.print_rounded,
+                          color: _printer.startsWith('Connected')
+                              ? Colors.green
+                              : Colors.orange),
+                    ),
+                    title: Text(_printer,
+                        style: const TextStyle(fontWeight: FontWeight.w700))),
               ),
+              _group('Paper', [
+                _choose('Label size', '${set.widthMm}x${set.heightMm}', _sizes,
+                    (v) {
+                  final p = v.split('x');
+                  set.widthMm = int.parse(p[0]);
+                  set.heightMm = int.parse(p[1]);
+                }),
+                _choose('Printer type', set.language,
+                    {'': 'Find by itself', ...printerLanguages}, (v) {
+                  set.language = v;
+                  if (v.isEmpty) forgetPrinters();
+                }),
+                _step(
+                    'Gap between labels (mm)',
+                    '${set.gapMm}',
+                    () => _change(() => set.gapMm = max(0, set.gapMm - 1)),
+                    () => _change(() => set.gapMm = min(10, set.gapMm + 1))),
+              ]),
+              _group('Print quality', [
+                _step(
+                    'Darkness',
+                    set.density < 0 ? 'Auto' : '${set.density}',
+                    () => _change(
+                        () => set.density = max(-1, set.density - 1)),
+                    () => _change(
+                        () => set.density = min(15, set.density + 1))),
+                _step(
+                    'Speed',
+                    set.speed == 0 ? 'Auto' : '${set.speed}',
+                    () => _change(() => set.speed = max(0, set.speed - 1)),
+                    () => _change(() => set.speed = min(6, set.speed + 1))),
+                _step(
+                    'Copies',
+                    '${set.copies}',
+                    () => _change(() => set.copies = max(1, set.copies - 1)),
+                    () => _change(() => set.copies = min(20, set.copies + 1))),
+              ]),
+              _group('Position', [
+                _step(
+                    'Move right (mm)',
+                    '${set.shiftX}',
+                    () => _change(() => set.shiftX--),
+                    () => _change(() => set.shiftX++)),
+                _step(
+                    'Move down (mm)',
+                    '${set.shiftY}',
+                    () => _change(() => set.shiftY--),
+                    () => _change(() => set.shiftY++)),
+                SwitchListTile(
+                    title: const Text('Print upside down'),
+                    value: set.flip,
+                    onChanged: (v) => _change(() => set.flip = v)),
+              ]),
             ]),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(50)),
+              onPressed: set == null ? null : _test,
+              icon: const Icon(Icons.print_rounded),
+              label: const Text('Test print')),
+        ),
+      ),
     );
   }
 }

@@ -18,6 +18,15 @@ void main() {
     expect(toDots(Uint8List(4), 1, 1).$1, [0]); // see-through is white
   });
 
+  test('a wide label is turned to fill a tall roll', () {
+    final (turned, w, h) = turnPage(rgba, 9, 1);
+    expect((w, h), (1, 9));
+    expect(toDots(turned, w, h).$1, [0x80, 0, 0, 0, 0, 0, 0, 0, 0x80]);
+    expect(needsTurn(1000, 600, PrintSettings()), true);
+    expect(needsTurn(600, 1000, PrintSettings()), false);
+    expect(needsTurn(400, 200, PrintSettings(widthMm: 50, heightMm: 25)), false);
+  });
+
   test('each printer language gets its own bytes', () {
     final (dots, row) = toDots(rgba, 9, 1);
     final tspl = latin1.decode(printJob('tspl', dots, row, 1));
