@@ -205,7 +205,11 @@ class FileBox extends StatelessWidget {
             TextButton.icon(
                 onPressed: () => _choose(context),
                 icon: const Icon(Icons.attach_file, size: 18),
-                label: Text(_phone ? 'PDF / File' : 'Choose or drop files')),
+                label: Text(_phone
+                    ? 'PDF / File'
+                    : MediaQuery.sizeOf(context).width < 600
+                        ? 'Add photo or PDF'
+                        : 'Choose or drop files')),
           ]),
     );
     if (_phone) return box;
