@@ -483,6 +483,18 @@ class _ExpenseFormState extends State<ExpenseForm> {
         !await _ask('$twice\nSave it anyway?', 'Save anyway')) {
       return;
     }
+    // A UPI, bank, card or cheque payment is asked for its screenshot.
+    final noShot = _payments.any((p) =>
+        refModes.contains(p['mode']) &&
+        filesOf(p['proofs']).isEmpty &&
+        (_newProofs[p] ?? const []).isEmpty);
+    if (noShot &&
+        extra.isEmpty &&
+        !skipFiles &&
+        !await _ask('Payment screenshot is not added.\nSave without it?',
+            'Save without it')) {
+      return;
+    }
     setState(() {
       _busy = true;
       _uploadFailed = false;
