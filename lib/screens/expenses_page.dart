@@ -744,7 +744,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
   }
 
   Widget _billBox(bool cancelled) => FileBox(
-      title: 'Bill',
+      title: _e['billType'] == gstBill ? 'Bill' : 'Bill photo (optional)',
       saved: _bills,
       picked: _newBills,
       onChanged: () => setState(() {}),
