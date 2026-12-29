@@ -38,4 +38,20 @@ void main() {
   test('csv keeps commas and quotes', () {
     expect(csvText([['a,b', 'c"d']]), '"a,b","c""d"');
   });
+
+  test('a wrong received can be taken back until it is on a shelf', () {
+    final o = {
+      'status': 'RTO',
+      'retType': 'Courier Return',
+      'retState': 'created',
+      'received': '2026-12-27',
+    };
+    expect(canUnscan(o), isTrue);
+    final back = {...o, ...unscanned(o)};
+    expect(back['status'], 'Shipped');
+    expect(back['received'], '');
+    expect(canUnscan({...o, 'putaway': '2026-12-28'}), isFalse);
+    expect(unscanned({...o, 'retState': 'completed'}).containsKey('status'),
+        isFalse);
+  });
 }

@@ -55,6 +55,24 @@ Map<String, dynamic> scanned(Map<String, dynamic> o) => {
             : 'Customer return',
     };
 
+/// Whether a wrong "received" can be taken back: not once a putaway list has
+/// put the piece on a shelf, or it was noted as damaged.
+bool canUnscan(Map<String, dynamic> o) =>
+    s(o['received']).isNotEmpty &&
+    s(o['putaway']).isEmpty &&
+    s(o['putawayList']).isEmpty &&
+    o['damaged'] != true;
+
+/// Takes back a wrong "received". Unless the marketplace itself says the
+/// parcel arrived, the order goes back to where it was, still on the way; the
+/// stock that was added is then taken out again by itself.
+Map<String, dynamic> unscanned(Map<String, dynamic> o) => {
+      'received': '',
+      if (!s(o['retState']).toLowerCase().contains('complet') &&
+          s(o['retState']).isNotEmpty)
+        'status': s(o['retType']) == 'Courier Return' ? 'Shipped' : 'Delivered',
+    };
+
 /// Returns still not received this many days after the order date.
 const int overdueDays = 30;
 
@@ -369,6 +387,12 @@ class _ReturnsPageState extends State<ReturnsPage> {
                       await _timeline(d.data());
                     case 'got':
                       await d.reference.update(stamped(scanned(d.data())));
+                    case 'notgot':
+                      if (await confirm(context,
+                          'Mark ${s(d.data()['orderId'])} as not received?')) {
+                        // Not stamped: the old dispatch time stays.
+                        await d.reference.update(unscanned(d.data()));
+                      }
                     case 'claim':
                       await _claim([d]);
                     case 'fkclaim':
@@ -389,6 +413,9 @@ class _ReturnsPageState extends State<ReturnsPage> {
                   if (s(d.data()['received']).isEmpty)
                     const PopupMenuItem(
                         value: 'got', child: Text('Mark received')),
+                  if (canUnscan(d.data()))
+                    const PopupMenuItem(
+                        value: 'notgot', child: Text('Not received (undo)')),
                   if (s(d.data()['claim']).isEmpty &&
                       s(d.data()['account']).startsWith('Flipkart'))
                     const PopupMenuItem(
