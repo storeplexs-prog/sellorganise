@@ -491,11 +491,16 @@ function fkReturns_(token, source, from) {
   for (let page = 0; page < 40 && url; page++) {
     let res;
     try {
-      res = fkCall_(token, url);
+      try {
+        res = fkCall_(token, url);
+      } catch (e) {
+        res = fkCall_(token, url); // Flipkart often answers the second time
+      }
     } catch (e) {
       if (!page) throw e;
-      // A later page failed: keep the returns already read.
+      // A later page failed: keep the returns already read, and say so.
       console.warn(source + ' page ' + (page + 1) + ': ' + e.message);
+      out.cut = true;
       break;
     }
     (res.returnItems || res.returns || []).forEach(function (r) {
@@ -526,19 +531,23 @@ function fkReturns_(token, source, from) {
 }
 
 /**
- * Returns of the longest period Flipkart answers for. It sometimes fails on a
- * long one, so shorter periods are tried rather than showing nothing new.
+ * Returns of the longest period Flipkart answers for. It often fails on a long
+ * one, or on its later pages, which hold the newest returns: shorter periods
+ * are then read too, until one comes back whole.
  */
 function fkRecentReturns_(account, token, source) {
-  const periods = [FK_RETURN_DAYS, 30, 7];
+  const periods = [FK_RETURN_DAYS, 30, 15, 7, 3, 1];
+  let all = [];
   for (let i = 0; i < periods.length; i++) {
     try {
-      return fkReturns_(token, source, new Date(Date.now() - periods[i] * 864e5).toISOString());
+      const got = fkReturns_(token, source, new Date(Date.now() - periods[i] * 864e5).toISOString());
+      all = all.concat(got);
+      if (!got.cut) break;
     } catch (e) {
       console.error(account + ' ' + source + ' (' + periods[i] + ' days): ' + e.message);
     }
   }
-  return [];
+  return all;
 }
 
 /** Keeps the app's returns the same as Flipkart's. Returns how many arrived. */

@@ -179,3 +179,25 @@ test('one account failing does not run the others again, and one email says so',
   assert.match(sent[0].body, /Flipkart \(Bad\): could not run/);
   assert.ok(Object.keys(io.state.props).some((k) => k.endsWith('|Flipkart (Good)')));
 });
+
+test('a returns page that fails does not lose the newest returns', async () => {
+  const item = (id) => ({ status: 'created', orderItems: [{ orderItemId: id, orderId: 'O' + id }] });
+  const asked = [];
+  let windows = 0;
+  const io = fake({ FK_APP_ID: 'id', FK_APP_SECRET: 'secret', FK_ACCOUNT: 'Flipkart (Test)', FK_STARTED: 'x' }, (r) => {
+    if (r.url.includes('/oauth/token')) return { body: { access_token: 'tok' } };
+    if (r.url.includes(':runQuery')) return { body: [{}] };
+    if (r.url.includes('source=courier_return')) {
+      windows++;
+      // The long period stops at its second page; a shorter one has the new return.
+      return { body: windows === 1 ? { returnItems: [item('1')], nextUrl: '/sellers/v2/returns?next=2' } : { returnItems: [item('2')] } };
+    }
+    if (r.url.includes('next=2')) return { status: 500 };
+    if (r.url.includes('orderItemIds=')) asked.push(r.url.split('orderItemIds=')[1]);
+    return { body: {} };
+  });
+  await run(io, 'flipkartSync', [], tool);
+  assert.ok(asked.includes('1'));
+  assert.ok(asked.includes('2'));
+  assert.strictEqual(windows, 2);
+});
