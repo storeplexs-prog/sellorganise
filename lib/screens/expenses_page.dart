@@ -16,6 +16,7 @@ import '../team.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'ims/common.dart';
+import 'supplier_dialog.dart';
 
 /// The one entry kept on this device until the database has it.
 const _draftKey = 'expenseDraft';
@@ -283,16 +284,25 @@ class _ExpensesPageState extends State<ExpensesPage> {
   Widget _suppliers(List<Doc> live) => QueryList(
         query: col('suppliers'),
         builder: (context, docs) {
-          if (docs.isEmpty) {
-            return const EmptyNote(
-                'Suppliers are added when you save an entry with a new name.');
-          }
           final due = monthTotals([for (final d in live) d.data()], _month).due;
+          final names = [for (final d in docs) s(d.data()['name'])];
           return Column(children: [
+            ToolBar(children: [
+              FilledButton.icon(
+                  icon: const Icon(Icons.person_add_alt, size: 18),
+                  label: const Text('Add supplier'),
+                  onPressed: () => editSupplier(context, names: names)),
+            ]),
+            if (docs.isEmpty) const EmptyNote('No suppliers yet.'),
             for (final x in docs)
               RowCard(
+                onTap: () =>
+                    editSupplier(context, id: x.id, old: x.data()),
                 title: s(x.data()['name']),
-                subtitle: s(x.data()['gstin']),
+                subtitle: [
+                  for (final k in ['phone', 'gstin', 'upi', 'address'])
+                    if (s(x.data()[k]).isNotEmpty) s(x.data()[k])
+                ].join(' · '),
                 right: [
                   Figure('To pay', rs(due[s(x.data()['name'])] ?? 0)),
                 ],
@@ -383,6 +393,9 @@ class _ExpenseFormState extends State<ExpenseForm> {
   bool _uploadFailed = false;
   late List<(String, Map<String, dynamic>)> _others;
   List<String> _suppliers = const [];
+  /// Saved details by name, and a count that redraws a filled-in box.
+  final Map<String, (String, Map<String, dynamic>)> _saved = {};
+  int _filled = 0;
   /// Single products in Inventory: (SKU, name). A bundle is not bought.
   List<(String, String)> _products = const [];
   List<String> _categories = expenseCategories;
@@ -435,6 +448,9 @@ class _ExpenseFormState extends State<ExpenseForm> {
           _others = [for (final d in old.docs) (d.id, d.data())];
         }
         _suppliers = [for (final d in got.docs) s(d.data()['name'])];
+        for (final d in got.docs) {
+          _saved[s(d.data()['name'])] = (d.id, d.data());
+        }
         _products = [
           for (final m in skus.docs.map((d) => Msku.fromMap(d.id, d.data())))
             if (m.active && m.parts.isEmpty) (m.code, m.name)
@@ -724,6 +740,38 @@ class _ExpenseFormState extends State<ExpenseForm> {
         ),
       );
 
+  void _fillFrom(Map<String, dynamic>? supplier) {
+    if (s(supplier?['gstin']).isEmpty) return;
+    _e['gstin'] = supplier!['gstin'];
+    _filled++;
+  }
+
+  /// Save or change the details of the supplier typed above.
+  Future<void> _supplierDetails() async {
+    final name = s(_e['supplier']).trim();
+    final had = _saved[name];
+    final got = await editSupplier(context,
+        id: had?.$1,
+        old: had?.$2 ?? {'name': name, 'gstin': s(_e['gstin'])},
+        names: _suppliers);
+    if (got == null || !mounted) return;
+    final typed = got['name']!;
+    // The same record when pressed again, not a second supplier.
+    final stored = had == null
+        ? (await col('suppliers').where('name', isEqualTo: typed).get())
+            .docs
+            .firstOrNull
+            ?.id
+        : had.$1;
+    if (!mounted) return;
+    setState(() {
+      if (!_suppliers.contains(typed)) _suppliers = [..._suppliers, typed];
+      if (stored != null) _saved[typed] = (stored, {...got});
+      if (name != typed) _e['supplier'] = typed;
+      _fillFrom(got);
+    });
+  }
+
   Widget _date(Map<String, dynamic> into, String key, String label) => SizedBox(
         width: _fit(170),
         child: InkWell(
@@ -846,10 +894,14 @@ class _ExpenseFormState extends State<ExpenseForm> {
           SizedBox(
             width: _fit(260),
             child: Autocomplete<String>(
+              key: ValueKey('supplier$_filled'),
               initialValue: TextEditingValue(text: s(_e['supplier'])),
               optionsBuilder: (v) => _suppliers.where(
                   (x) => x.toLowerCase().contains(v.text.toLowerCase())),
-              onSelected: (v) => setState(() => _e['supplier'] = v),
+              onSelected: (v) => setState(() {
+                _e['supplier'] = v;
+                _fillFrom(_saved[v]?.$2);
+              }),
               fieldViewBuilder: (context, c, focus, submit) => TextField(
                   controller: c,
                   focusNode: focus,
@@ -858,6 +910,10 @@ class _ExpenseFormState extends State<ExpenseForm> {
                   onChanged: (v) => setState(() => _e['supplier'] = v)),
             ),
           ),
+          TextButton.icon(
+              onPressed: _supplierDetails,
+              icon: const Icon(Icons.badge_outlined, size: 18),
+              label: const Text('Supplier details')),
           _text(_e, 'note', 'Note', width: 360),
         ]),
         if (_e['type'] != otherType)
@@ -885,7 +941,9 @@ class _ExpenseFormState extends State<ExpenseForm> {
         _part('Bill', [
           _pick(_e, 'billType', 'Bill type', [gstBill, cashBill], width: 280),
           if (_e['billType'] == gstBill) ...[
-            _text(_e, 'gstin', 'Supplier GSTIN'),
+            KeyedSubtree(
+                key: ValueKey('gstin$_filled'),
+                child: _text(_e, 'gstin', 'Supplier GSTIN')),
             _text(_e, 'invoiceNo', 'Invoice number'),
             _date(_e, 'invoiceDate', 'Invoice date'),
             _text(_e, 'taxable', 'Taxable amount', number: true, width: 160),
