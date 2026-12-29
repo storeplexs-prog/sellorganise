@@ -268,3 +268,23 @@ test('a dispatch noted late takes the time Flipkart gave, never a later one', as
   assert.strictEqual((await at(given + 4 * 3600000)).tDispatched.integerValue, String(given));
   assert.strictEqual(await at(given - 3600000), undefined);
 });
+
+test('an old parcel seen for the first time is not taken from stock again', async () => {
+  const added = async (daysAgo) => {
+    const saved = [];
+    const io = fake({ FK_APP_ID: 'id', FK_APP_SECRET: 'secret', FK_ACCOUNT: 'Flipkart (Test)', FK_STARTED: 'x' }, (r) => {
+      if (r.url.includes('/oauth/token')) return { body: { access_token: 'tok' } };
+      if (r.url.includes(':runQuery')) return { body: [{}] };
+      if (r.url.includes('/shipments/filter') && r.body.includes('"SHIPPED"')) {
+        return { body: { shipments: [{ shipmentId: 's1', orderItems: [{ orderItemId: '1', orderId: 'OD1',
+          sku: 'x', status: 'SHIPPED', orderDate: new Date(Date.now() - daysAgo * 864e5).toISOString() }] }] } };
+      }
+      if (r.url.includes('/orders?documentId=')) saved.push(JSON.parse(r.body).fields);
+      return { body: {} };
+    });
+    await run(io, 'flipkartSync', [], tool);
+    return saved[0];
+  };
+  assert.strictEqual((await added(9)).stockMove.stringValue, 'out');
+  assert.strictEqual((await added(1)).stockMove, undefined);
+});

@@ -877,6 +877,13 @@ function fkOld_(date) {
   return isNaN(d) ? new Date(0) : d;
 }
 
+/** A parcel first seen after it left long ago: the stock count already has it
+ *  taken out, so it must not be taken again. */
+function fkLongGone_(x) {
+  return (x.status === 'Shipped' || x.status === 'Delivered') &&
+    Date.now() - fkOld_(x.date) > 3 * 864e5;
+}
+
 /** [history]: only adds an order the app does not have; nothing is changed. */
 function fkSave_(account, x, first, history) {
   // The order ID and sku a report upload uses, so nothing is counted twice.
@@ -945,8 +952,9 @@ function fkSave_(account, x, first, history) {
     amount: x.amount, date: x.date, status: x.status, notes: '', createdAt: new Date(),
   };
   Object.assign(doc, fkExtra_(x));
-  // On the very first run, parcels that already left must not be taken from stock again.
-  if (first && (x.status === 'Shipped' || x.status === 'Delivered')) doc.stockMove = 'out';
+  // On the very first run, parcels that already left must not be taken from stock
+  // again; the same for an old one that only shows up now.
+  if ((first && (x.status === 'Shipped' || x.status === 'Delivered')) || fkLongGone_(x)) doc.stockMove = 'out';
   if (x.status === 'Cancelled') doc.stockMove = 'skip';
   if (history) {
     doc.history = true;

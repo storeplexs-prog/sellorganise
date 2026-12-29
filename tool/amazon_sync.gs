@@ -144,8 +144,8 @@ function azSave_(account, x, first, history) {
     date: x.date, status: x.status, notes: '', createdAt: new Date(),
   };
   Object.keys(x.extra).forEach(function (k) { doc[k] = x.extra[k]; });
-  // First run: parcels that already left must not be taken from stock again.
-  if (first && x.status === 'Shipped') doc.stockMove = 'out';
+  // Parcels that left before the app saw them must not be taken from stock again.
+  if ((first && x.status === 'Shipped') || fkLongGone_(x)) doc.stockMove = 'out';
   if (x.status === 'Cancelled') doc.stockMove = 'skip';
   if (history) {
     doc.history = true;
