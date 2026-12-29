@@ -223,37 +223,89 @@ Uint8List printJob(String language, Uint8List dots, int row, int height,
 
 const _usb = MethodChannel('sellorganise/usb');
 
-/// How much a page of this size is made bigger or smaller: fitted to the
-/// chosen label, and never wider than the printer.
-double pageScale(int width, int height, int most, PrintSettings set) {
-  final turn = needsTurn(width, height, set);
-  final wide = turn ? height : width, tall = turn ? width : height;
-  var scale = 1.0;
-  if (set.widthMm > 0) scale = _dotsOf(set.widthMm) / wide;
-  if (set.heightMm > 0) scale = min(scale, _dotsOf(set.heightMm) / tall);
-  if (wide * scale > most) scale = most / wide;
-  return scale;
+/// Where the print is on a page: left, top, width, height. Null on a blank one.
+(int, int, int, int)? inkBox(Uint8List rgba, int width, int height) {
+  var left = width, top = height, right = -1, bottom = -1;
+  for (var y = 0; y < height; y++) {
+    for (var x = 0; x < width; x++) {
+      final i = (y * width + x) * 4;
+      // Dark and not see-through, as in [toDots].
+      final grey = (rgba[i] * 3 + rgba[i + 1] * 6 + rgba[i + 2]) *
+              rgba[i + 3] ~/
+              2550 +
+          255 -
+          rgba[i + 3];
+      if (grey >= 190) continue;
+      left = min(left, x);
+      right = max(right, x);
+      top = min(top, y);
+      bottom = max(bottom, y);
+    }
+  }
+  if (right < 0) return null;
+  return (left, top, right - left + 1, bottom - top + 1);
 }
 
-/// Each page is turned and fitted by itself, as one file can hold labels of
-/// more than one marketplace.
+/// The part [box] of a page, set in the middle of a white page [wide] x [tall].
+Uint8List cutPage(Uint8List rgba, int width, (int, int, int, int) box,
+    int wide, int tall) {
+  final (left, top, w, h) = box;
+  final out = Uint8List(wide * tall * 4)..fillRange(0, wide * tall * 4, 255);
+  final cw = min(w, wide), ch = min(h, tall);
+  final x = (wide - cw) ~/ 2, y = (tall - ch) ~/ 2;
+  for (var row = 0; row < ch; row++) {
+    final from = ((top + row) * width + left) * 4;
+    final to = ((y + row) * wide + x) * 4;
+    out.setRange(to, to + cw * 4, rgba, from);
+  }
+  return out;
+}
+
+/// How much the print is made bigger or smaller to fill the room for it.
+double fitScale(int width, int height, int wide, int tall) =>
+    min(4, min(wide / width, tall / height));
+
+/// Each page is fitted by itself, whichever marketplace made it: the white
+/// edges are cut off, it is turned to suit the label and then made to fill it.
 Future<List<(Uint8List, int, int)>> _pages(
     Uint8List pdf, int most, PrintSettings set) async {
   final first = await Printing.raster(pdf, dpi: 203).toList();
   final out = <(Uint8List, int, int)>[];
   for (var i = 0; i < first.length; i++) {
     var p = first[i];
-    if (p.width == 0 || p.height == 0) continue;
-    final scale = pageScale(p.width, p.height, most, set);
-    final turn = needsTurn(p.width, p.height, set);
+    var box = inkBox(p.pixels, p.width, p.height);
+    if (box == null) continue;
+    final turn = needsTurn(box.$3, box.$4, set);
+    // The label: the chosen size, or else the page itself, turned the same way.
+    final labelW = set.widthMm > 0
+        ? _dotsOf(set.widthMm)
+        : (turn ? p.height : p.width);
+    final labelH = set.heightMm > 0
+        ? _dotsOf(set.heightMm)
+        : (turn ? p.width : p.height);
+    final wide = min(labelW, most);
+    // A thin white edge, 1.5 mm, so nothing is lost at the sides.
+    const edge = 12;
+    final scale = fitScale(turn ? box.$4 : box.$3, turn ? box.$3 : box.$4,
+        wide - 2 * edge, labelH - 2 * edge);
     if ((scale - 1).abs() > 0.01) {
       p = await Printing.raster(pdf, pages: [i], dpi: 203 * scale).first;
+      box = inkBox(p.pixels, p.width, p.height);
+      if (box == null) continue;
     }
-    final (pixels, w, h) = turn
-        ? turnPage(p.pixels, p.width, p.height)
-        : (p.pixels, p.width, p.height);
-    final (dots, row) = toDots(pixels, w, h);
-    out.add((dots, row, h));
+    // With no chosen size the whole label is kept, so the paper feeds as before.
+    final keep = set.widthMm == 0 || set.heightMm == 0;
+    final w = keep ? (turn ? labelH : wide) : box.$3;
+    final h = keep ? (turn ? wide : labelH) : box.$4;
+    var pixels = cutPage(p.pixels, p.width, box, w, h);
+    var size = (w, h);
+    if (turn) {
+      final (turned, tw, th) = turnPage(pixels, w, h);
+      pixels = turned;
+      size = (tw, th);
+    }
+    final (dots, row) = toDots(pixels, size.$1, size.$2);
+    out.add((dots, row, size.$2));
   }
   return out;
 }

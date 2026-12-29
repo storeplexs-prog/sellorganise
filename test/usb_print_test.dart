@@ -56,10 +56,17 @@ void main() {
     expect(test.length, testRow * h);
   });
 
-  test('each page is fitted by itself: a wide label and a tall one', () {
-    final set = PrintSettings(widthMm: 100, heightMm: 150);
-    // A wide page is turned first, so its height is what meets the roll width.
-    expect(pageScale(1200, 800, 832, set), closeTo(799 / 800, 0.001));
-    expect(pageScale(400, 600, 832, set), closeTo(799 / 400, 0.001));
+  test('white edges are cut off and the print fills the label', () {
+    // A 6 x 4 white page with a 2 x 1 black mark.
+    final page = Uint8List(6 * 4 * 4)..fillRange(0, 96, 255);
+    for (final x in [2, 3]) {
+      page.setRange((6 + x) * 4, (6 + x) * 4 + 3, [0, 0, 0]);
+    }
+    final box = inkBox(page, 6, 4)!;
+    expect(box, (2, 1, 2, 1));
+    expect(toDots(cutPage(page, 6, box, 2, 1), 2, 1).$1, [0xC0]);
+    expect(inkBox(Uint8List(16)..fillRange(0, 16, 255), 2, 2), null);
+    expect(fitScale(400, 200, 800, 1200), 2);
+    expect(fitScale(10, 10, 800, 1200), 4);
   });
 }
