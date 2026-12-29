@@ -36,6 +36,16 @@ String stepTime(Object? at) {
   return d == null ? '' : DateFormat('d MMM yyyy, h:mm a').format(d);
 }
 
+/// A shown step time as a moment, to put steps in order. Text that is not a
+/// time (a plain date) is read as a date; anything else goes last.
+DateTime stepOrder(String shown) {
+  try {
+    return DateFormat('d MMM yyyy, h:mm a').parse(shown);
+  } on FormatException {
+    return DateTime.tryParse(shown) ?? DateTime(9999);
+  }
+}
+
 /// Whether any work on this order was done in SellOrganise (picklist,
 /// packing, manifest or scan check).
 bool doneBySellOrganise(Iterable<Map<String, dynamic>> lines) => lines.any(
@@ -573,6 +583,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       if (stepTime(o['tPicklist']).isNotEmpty)
         ('Added to picklist', stepTime(o['tPicklist'])),
     ];
+    // Oldest first, whatever kind of step it is.
+    events.sort((a, b) => stepOrder(a.$2).compareTo(stepOrder(b.$2)));
     return AppCard(
       title: 'Order history',
       child: events.isEmpty

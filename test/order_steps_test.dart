@@ -19,4 +19,14 @@ void main() {
     expect(done['Packed'], true);
     expect(done['Dispatched'], false);
   });
+
+  test('history times sort oldest first, across days', () {
+    final shown = [
+      '28 Dec 2026, 2:21 PM',
+      '27 Dec 2026, 10:07 PM',
+      '27 Dec 2026, 4:50 PM',
+    ]..sort((a, b) => stepOrder(a).compareTo(stepOrder(b)));
+    expect(shown.first, '27 Dec 2026, 4:50 PM');
+    expect(shown.last, '28 Dec 2026, 2:21 PM');
+  });
 }

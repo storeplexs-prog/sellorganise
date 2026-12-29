@@ -463,6 +463,10 @@ function fkShipments_(token, filter) {
           hold: sh.hold ? 'Yes' : '',
           // The panel's "To Dispatch": already marked ready there.
           rtd: String(it.status || '').toUpperCase() === 'READY_TO_DISPATCH',
+          // When Flipkart last moved it: for a parcel that left, that is nearer
+          // the truth than the minute our sync happened to see it.
+          movedAt: /^(SHIPPED|DELIVERED)$/.test(String(it.status || '').toUpperCase())
+            ? Date.parse(it.updatedAt || sh.updatedAt || '') || 0 : 0,
         });
       });
     });
@@ -883,7 +887,8 @@ function fkSave_(account, x, first, history) {
       sku: (f.sku || {}).stringValue || '', shipment: (f.shipmentId || {}).stringValue || '',
       after: (f.dispatchAfter || {}).stringValue || '',
       hold: (f.hold || {}).stringValue || '',
-      manifest: (f.manifest || {}).stringValue || '' };
+      manifest: (f.manifest || {}).stringValue || '',
+      left: Number((f.tDispatched || {}).integerValue) || 0 };
   }).filter(function (o) { return !o.sku || o.sku.toLowerCase() === x.sku.toLowerCase(); });
   const old = same[0];
   if (old && history) return 'same';
@@ -900,6 +905,10 @@ function fkSave_(account, x, first, history) {
         extra.hold = x.hold || ''; // cleared once Flipkart releases it
         fkPatch_(old.name, extra);
       }
+      // A dispatch time noted late is moved back to Flipkart's; never forward.
+      if (x.status === 'Shipped' && x.movedAt && old.left - x.movedAt > 600000) {
+        fkPatch_(old.name, { tDispatched: x.movedAt });
+      }
       return 'same';
     }
     const changes = fkExtra_(x);
@@ -909,7 +918,11 @@ function fkSave_(account, x, first, history) {
     if (back) Object.assign(changes, { picked: false, auto: false, picklist: '', manifest: '' });
     // Kept for a later cancel: this parcel had already left.
     if (x.status === 'Shipped') changes.left = true;
-    if (FK_TIME[x.status]) changes[FK_TIME[x.status]] = Date.now();
+    if (FK_TIME[x.status]) {
+      const moved = (x.status === 'Shipped' || x.status === 'Delivered') &&
+        x.movedAt && x.movedAt <= Date.now() ? x.movedAt : 0;
+      changes[FK_TIME[x.status]] = moved || Date.now();
+    }
     fkPatch_(old.name, changes);
     return 'updated';
   }
