@@ -1,0 +1,224 @@
+{
+ "skus": {
+  "LOCK": {
+   "inv": {
+    "Main": {
+     "good": 10,
+     "bad": 1
+    },
+    "B": {
+     "good": 3,
+     "bad": 0
+    }
+   }
+  },
+  "LIGHT": {
+   "inv": {
+    "Main": {
+     "good": 5,
+     "bad": 0
+    }
+   }
+  },
+  "2LOCK": {
+   "parts": {
+    "LOCK": 2
+   }
+  },
+  "COMBO": {
+   "parts": {
+    "LOCK": 1,
+    "LIGHT": 2
+   }
+  },
+  "NEW": {}
+ },
+ "links": {
+  "fk|chan-1": "2LOCK"
+ },
+ "cases": [
+  {
+   "name": "new order leaves stock",
+   "order": {
+    "account": "fk",
+    "sku": "LOCK",
+    "qty": 2,
+    "status": "Pending"
+   },
+   "mark": "out",
+   "code": "LOCK",
+   "changes": {
+    "LOCK|Main|good": -2
+   },
+   "upcoming": false
+  },
+  {
+   "name": "second shelf when the first is short",
+   "order": {
+    "account": "fk",
+    "sku": "LOCK",
+    "qty": 12,
+    "status": "Pending"
+   },
+   "mark": "out",
+   "code": "LOCK",
+   "changes": {
+    "LOCK|Main|good": -10,
+    "LOCK|B|good": -2
+   },
+   "upcoming": false
+  },
+  {
+   "name": "linked bundle takes its parts",
+   "order": {
+    "account": "fk",
+    "sku": "chan-1",
+    "qty": 3,
+    "status": "Pending"
+   },
+   "mark": "out",
+   "code": "2LOCK",
+   "changes": {
+    "LOCK|Main|good": -6
+   },
+   "upcoming": false
+  },
+  {
+   "name": "combo of two items",
+   "order": {
+    "account": "fk",
+    "sku": "COMBO",
+    "qty": 1,
+    "status": "Pending"
+   },
+   "mark": "out",
+   "code": "COMBO",
+   "changes": {
+    "LOCK|Main|good": -1,
+    "LIGHT|Main|good": -2
+   },
+   "upcoming": false
+  },
+  {
+   "name": "upcoming only blocks",
+   "order": {
+    "account": "fk",
+    "sku": "LOCK",
+    "qty": 1,
+    "status": "Pending",
+    "hold": "Yes"
+   },
+   "mark": null,
+   "code": null,
+   "changes": {},
+   "upcoming": true
+  },
+  {
+   "name": "already taken",
+   "order": {
+    "account": "fk",
+    "sku": "LOCK",
+    "qty": 1,
+    "status": "Shipped",
+    "stockMove": "out"
+   },
+   "mark": null,
+   "code": null,
+   "changes": {},
+   "upcoming": false
+  },
+  {
+   "name": "rto after leaving waits for putaway",
+   "order": {
+    "account": "fk",
+    "sku": "LOCK",
+    "qty": 1,
+    "status": "RTO",
+    "stockMove": "out"
+   },
+   "mark": null,
+   "code": null,
+   "changes": {},
+   "upcoming": false
+  },
+  {
+   "name": "rto after putaway comes back",
+   "order": {
+    "account": "fk",
+    "sku": "LOCK",
+    "qty": 1,
+    "status": "RTO",
+    "stockMove": "out",
+    "putaway": "P1"
+   },
+   "mark": "in",
+   "code": "LOCK",
+   "changes": {
+    "LOCK|Main|good": 1
+   },
+   "upcoming": false
+  },
+  {
+   "name": "cancel before label comes back",
+   "order": {
+    "account": "fk",
+    "sku": "LOCK",
+    "qty": 1,
+    "status": "Cancelled",
+    "stockMove": "out"
+   },
+   "mark": "in",
+   "code": "LOCK",
+   "changes": {
+    "LOCK|Main|good": 1
+   },
+   "upcoming": false
+  },
+  {
+   "name": "cancel after label waits",
+   "order": {
+    "account": "fk",
+    "sku": "LOCK",
+    "qty": 1,
+    "status": "Cancelled",
+    "stockMove": "out",
+    "labelAt": 1
+   },
+   "mark": null,
+   "code": null,
+   "changes": {},
+   "upcoming": false
+  },
+  {
+   "name": "damaged return",
+   "order": {
+    "account": "fk",
+    "sku": "LOCK",
+    "qty": 1,
+    "status": "Customer return",
+    "stockMove": "in",
+    "damaged": true
+   },
+   "mark": "damaged",
+   "code": "LOCK",
+   "changes": {
+    "LOCK|Main|good": -1,
+    "LOCK|Main|bad": 1
+   },
+   "upcoming": false
+  },
+  {
+   "name": "never counted is skipped",
+   "order": {
+    "account": "fk",
+    "sku": "NEW",
+    "qty": 1,
+    "status": "Pending"
+   },
+   "mark": "skip",
+   "code": "NEW",
+   "changes": {},
+   "upcoming": false
+  }
+ ]
+}

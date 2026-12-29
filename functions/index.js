@@ -12,6 +12,8 @@ const { store } = require('./lib/store');
 const { answer } = require('./lib/api');
 const { prune } = require('./lib/prune');
 const { enquire } = require('./lib/enquiry');
+const { onDocumentUpdated } = require('firebase-functions/v2/firestore');
+const stock = require('./lib/stock');
 
 initializeApp();
 const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/cloud-platform'] });
@@ -51,5 +53,30 @@ exports.enquiry = onRequest(
     } catch (e) {
       console.error('Enquiry failed: ' + e.message);
       return res.json({ ok: false, error: 'Could not send just now.' });
+    }
+  });
+
+// Shadow run of the stock rules on the server: compares, never changes stock.
+exports.stockShadow = onDocumentUpdated(
+  { document: 'orders/{id}', region: 'asia-south1', memory: '256MiB', timeoutSeconds: 60, maxInstances: 3 },
+  async (event) => {
+    const before = event.data.before.data();
+    const after = event.data.after.data();
+    if ((before.stockMove || '') === (after.stockMove || '')) return;
+    const db = getFirestore();
+    const [skus, maps] = await Promise.all([
+      db.collection('masterSkus').get(), db.collection('listingMap').get()]);
+    const all = {};
+    skus.forEach((d) => { all[d.id] = stock.msku(d.id, d.data()); });
+    const links = {};
+    maps.forEach((d) => {
+      const x = d.data();
+      if (x.master) links[((x.account || '') + '|' + (x.sku || '')).toLowerCase()] = String(x.master);
+    });
+    const got = stock.compare(before, after, links, all, stock.istNow(Date.parse(event.time)));
+    await db.doc('_server/state/shadow/count').set({ [got.result]: FieldValue.increment(1) }, { merge: true });
+    if (got.result === 'differs') {
+      console.warn('STOCK SHADOW differs: order ' + (after.orderId || '') + ', app ' +
+        after.stockMove + ' ' + after.stockCode + ', server ' + got.want.mark + ' ' + got.want.code);
     }
   });
