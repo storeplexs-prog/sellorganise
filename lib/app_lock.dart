@@ -75,6 +75,11 @@ Future<void> signOutEverywhere() async {
 }
 
 /// Fingerprint / face unlock, on the Android app only.
+/// Whether coming back asks for the PIN again. Only the phone app has a PIN
+/// lock: a PC or web window left in the background is never locked.
+bool locksOnReturn(bool phoneApp, DateTime? left, DateTime now) =>
+    phoneApp && left != null && now.difference(left) >= lockAfter;
+
 class Fingerprint {
   static bool get possible =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -240,10 +245,9 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
       final left = _left;
       _left = null;
       endOldLogin();
-      if (left != null &&
-          _stage == _Stage.open &&
+      if (_stage == _Stage.open &&
           AppLock._inside.value != null &&
-          DateTime.now().difference(left) >= lockAfter) {
+          locksOnReturn(Fingerprint.possible, left, DateTime.now())) {
         _show(_Stage.locked);
       }
     }
