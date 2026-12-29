@@ -12,6 +12,8 @@ void main() {
 
   test('some things are off until an admin gives them', () {
     expect(allowed('Channels', admin: false), isFalse);
+    expect(allowed('Clear data', admin: false), isFalse);
+    expect(allowed('Backup & restore', admin: false, parts: ['Backup & restore']), isTrue);
     expect(allowed('Cancel orders', admin: false, parts: ['Orders']), isFalse);
     expect(allowed('Listings', admin: false, parts: ['Listings']), isTrue);
     expect(allowed('Channels', admin: true), isTrue);

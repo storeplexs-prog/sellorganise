@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
+import '../team.dart';
 import '../data.dart';
 import '../ims/backup.dart';
 import '../ims/files.dart';
@@ -75,6 +76,8 @@ class _BackupPageState extends State<BackupPage> {
         return;
       }
       for (final name in backupLists) {
+        // Only an Admin may change the team.
+        if (name == 'members' && me?.isAdmin != true) continue;
         final records = (all[name] as Map<String, dynamic>?) ?? const {};
         var done = 0;
         // Saved labels are big, so they go a few at a time.

@@ -18,8 +18,20 @@ const List<String> appParts = [
 /// Things only an Admin has until an Admin gives them to a Staff member.
 /// tool/otp_apps_script.gs has the same list.
 const List<String> grantParts = [
-  'Channels', 'Listings', 'Cancel orders', 'Business details'
+  'Channels', 'Listings', 'Cancel orders', 'Business details',
+  'Backup & restore', 'Clear data'
 ];
+
+/// How the parts are shown in User Management.
+const Map<String, List<String>> partSections = {
+  'Daily work': ['Orders', 'Returns', 'Upload'],
+  'Stock and products': ['Inventory', 'Products', 'Listings'],
+  'Reports': ['Reports'],
+  'Company (off until given)': [
+    'Channels', 'Cancel orders', 'Business details',
+    'Backup & restore', 'Clear data'
+  ],
+};
 
 /// Parts that show orders and buyer details. firestore.rules has the same.
 const List<String> orderParts = ['Orders', 'Returns', 'Upload', 'Reports'];

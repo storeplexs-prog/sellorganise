@@ -38,6 +38,11 @@ class TeamScreen extends StatelessWidget {
           role: s(out['role']),
           password: pass);
       if (context.mounted) toast(context, note);
+      // Choose right away what the new person can use.
+      if (context.mounted && s(out['role']) == 'Staff') {
+        final picked = await _pickParts(context, null);
+        if (picked != null) await memberRef(email).update({'parts': picked});
+      }
     } on FirebaseAuthException catch (e) {
       if (context.mounted) {
         showPopup(context, e.message ?? e.code, wrong: true);
@@ -262,13 +267,23 @@ Future<List<String>?> _pickParts(BuildContext context, Object? now) {
         title: const Text('What can this person use?'),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            for (final p in [...appParts, ...grantParts])
-              CheckboxListTile(
-                title: Text(p),
-                value: picked.contains(p),
-                onChanged: (v) =>
-                    set(() => v == true ? picked.add(p) : picked.remove(p)),
+            for (final section in partSections.entries) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(section.key,
+                        style: const TextStyle(fontWeight: FontWeight.w800))),
               ),
+              for (final p in section.value)
+                CheckboxListTile(
+                  dense: true,
+                  title: Text(p),
+                  value: picked.contains(p),
+                  onChanged: (v) =>
+                      set(() => v == true ? picked.add(p) : picked.remove(p)),
+                ),
+            ],
           ]),
         ),
         actions: [

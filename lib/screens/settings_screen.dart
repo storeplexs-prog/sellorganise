@@ -144,7 +144,7 @@ class SettingsScreen extends StatelessWidget {
                     MaterialPageRoute(builder: (_) => const TrashScreen())),
               ),
             ),
-            if (me?.isAdmin == true)
+            if (canSee('Backup & restore'))
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.lock_outline),
@@ -155,7 +155,7 @@ class SettingsScreen extends StatelessWidget {
                       MaterialPageRoute(builder: (_) => const BackupPage())),
                 ),
               ),
-            if (me?.isAdmin == true)
+            if (canSee('Clear data'))
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.delete_sweep_outlined,

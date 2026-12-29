@@ -221,7 +221,8 @@ function isAdmin_(email) {
 }
 
 // Same list as grantParts in lib/team.dart: off until an Admin gives it.
-const GRANTS = ['Channels', 'Listings', 'Cancel orders', 'Business details'];
+const GRANTS = ['Channels', 'Listings', 'Cancel orders', 'Business details',
+  'Backup & restore', 'Clear data'];
 
 /** Whether this member may use any one of these parts of the app. */
 function may_(email, parts) {
