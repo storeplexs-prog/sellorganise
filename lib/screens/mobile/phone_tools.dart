@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../team.dart';
 import '../../ui.dart';
+import '../api_screen.dart';
 import '../batch_page.dart';
 import '../batch_processing_page.dart';
 import '../label_generation_page.dart';
+import '../listings_page.dart';
 import '../scan_page.dart';
 import '../dispatch_page.dart';
 import '../ims/ims_screen.dart';
@@ -26,7 +28,9 @@ const phoneTools = <(String, List<(String, IconData, Color)>)>[
     ('Auto Processor', Icons.bolt_outlined, AppColors.violet),
     ('Picklists', Icons.checklist_outlined, AppColors.green),
     ('Manifests', Icons.receipt_long_outlined, AppColors.blue),
-    ('Dispatch Check', Icons.fact_check_outlined, AppColors.amber),
+    ('Dispatch Verification', Icons.fact_check_outlined, AppColors.amber),
+    ('Label Generation', Icons.label_outline, AppColors.blue),
+    ('Batch Processing', Icons.layers_outlined, AppColors.violet),
     ('Saved Labels', Icons.print_outlined, AppColors.violet),
     ('Scan & Pack', Icons.qr_code_scanner, AppColors.primary),
     ('Pack Verification', Icons.verified_outlined, AppColors.green),
@@ -38,11 +42,19 @@ const phoneTools = <(String, List<(String, IconData, Color)>)>[
     ('Low Stock', Icons.warning_amber_outlined, AppColors.red),
     ('Inventory Adjustment Logs', Icons.history, AppColors.blue),
     ('Kit Production', Icons.handyman_outlined, AppColors.amber),
+    ('Shelf Mapping', Icons.grid_view_outlined, AppColors.violet),
+    ('Bins', Icons.inbox_outlined, AppColors.green),
+    ('Inventory Planning', Icons.event_note_outlined, AppColors.blue),
   ]),
   ('Products', [
     ('Products', Icons.sell_outlined, AppColors.primary),
     ('Bundles', Icons.all_inbox_outlined, AppColors.violet),
     ('Link Channel SKUs', Icons.link, AppColors.green),
+    ('Product Category', Icons.category_outlined, AppColors.amber),
+  ]),
+  ('Channels', [
+    ('Channels', Icons.hub_outlined, AppColors.primary),
+    ('Listings', Icons.view_list_outlined, AppColors.blue),
   ]),
   ('Returns and reports', [
     ('Channel Returns', Icons.assignment_return_outlined, AppColors.red),
@@ -64,13 +76,15 @@ String partOf(String tool) => switch (tool) {
       'Auto Processor' ||
       'Picklists' ||
       'Manifests' ||
-      'Dispatch Check' ||
+      'Dispatch Verification' ||
       'Saved Labels' ||
       'Scan & Pack' ||
       'Pack Verification' ||
       'Batch Processing' ||
       'Label Generation' =>
         'Orders',
+      'Channels' => 'Channels',
+      'Listings' => 'Listings',
       _ => 'Inventory',
     };
 
@@ -95,7 +109,9 @@ Widget phonePage(BuildContext context, String name) => switch (name) {
       'Auto Processor' => const ProcessorPage(),
       'Picklists' => const BatchPage(manifests: false),
       'Manifests' => const BatchPage(manifests: true),
-      'Dispatch Check' => const DispatchPage(),
+      'Dispatch Verification' => const DispatchPage(),
+      'Channels' => const ApiScreen(embedded: true),
+      'Listings' => const ListingsPage(),
       'Saved Labels' => const SavedLabelsPage(),
       'Scan & Pack' => const ScanPage(verify: false),
       'Pack Verification' => const ScanPage(verify: true),

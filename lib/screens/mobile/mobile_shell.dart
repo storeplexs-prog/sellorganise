@@ -333,7 +333,11 @@ class _MobileShellState extends State<MobileShell> {
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.all(12),
           child: Row(children: [
-            for (final st in ['Pending', 'Upcoming', ...orderStatuses.skip(1)])
+            // The same stages as on PC: Manifest is "To Dispatch" on the panel.
+            for (final st in [
+              'Pending', 'Upcoming', 'Ready to ship', 'Manifest',
+              ...orderStatuses.skip(2)
+            ])
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: ChoiceChip(
@@ -353,17 +357,27 @@ class _MobileShellState extends State<MobileShell> {
             // pack yet. Both are split here, so all of them are read.
             query: _status == 'Pending' || _status == 'Upcoming'
                 ? col('orders').where('status', isEqualTo: 'Pending')
-                : col('orders').where('status', isEqualTo: _status).limit(200),
+                : col('orders')
+                    .where('status',
+                        isEqualTo:
+                            _status == 'Manifest' ? 'Ready to ship' : _status)
+                    .limit(200),
             builder: (context, all) {
               final now = DateTime.now();
               final docs = [
                 for (final d in all)
-                  if (_status != 'Pending' && _status != 'Upcoming' ||
-                      isUpcoming(d.data(), now) == (_status == 'Upcoming'))
+                  if (switch (_status) {
+                    'Pending' => !isUpcoming(d.data(), now),
+                    'Upcoming' => isUpcoming(d.data(), now),
+                    'Ready to ship' => s(d.data()['manifest']).isEmpty,
+                    'Manifest' => s(d.data()['manifest']).isNotEmpty,
+                    _ => true,
+                  })
                     d
               ];
               final labels =
-                  _status == 'Ready to ship' || _status == 'Shipped';
+                  const {'Ready to ship', 'Manifest', 'Shipped'}
+                      .contains(_status);
               final chosen = [
                 for (final d in docs)
                   if (_ticked.contains(d.id)) d.data()

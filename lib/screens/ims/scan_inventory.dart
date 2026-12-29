@@ -101,7 +101,7 @@ class _ScanInventoryState extends State<ScanInventory> {
                   focusNode: _focus,
                   onSubmitted: _scan,
                   decoration: InputDecoration(
-                      labelText: 'Scan product barcode, then Enter')),
+                      labelText: 'Scan or type product barcode')),
               if (_note.isNotEmpty)
                 Padding(
                     padding: const EdgeInsets.only(top: 8),
