@@ -134,8 +134,7 @@ function fkAccount_(props, n, id, secret, account, started, fast) {
   } catch (e) {
     console.error(account + ' on hold: ' + e.message);
   }
-  if (!fast) add(fkShipments_(token, { type: 'postDispatch', orderDate: range,
-    states: ['SHIPPED', 'PICKUP_COMPLETE', 'DELIVERED'] }));
+  if (!fast) add(fkGone_(token, range, account));
   add(fkShipments_(token, { type: 'cancelled', cancellationDate: range, states: ['CANCELLED'] }));
   }
 
@@ -465,6 +464,27 @@ function fkShipments_(token, filter) {
   return out;
 }
 
+/**
+ * Parcels that have left. Each state is asked for by itself: asked together,
+ * Flipkart gave only some of the parcels its panel shows.
+ */
+function fkGone_(token, range, account) {
+  let all = [];
+  const count = {};
+  ['SHIPPED', 'PICKUP_COMPLETE', 'DELIVERED'].forEach(function (state) {
+    try {
+      const got = fkShipments_(token, { type: 'postDispatch', orderDate: range, states: [state] });
+      count[state] = got.length;
+      all = all.concat(got);
+    } catch (e) {
+      count[state] = 'failed';
+      console.error(account + ' ' + state + ': ' + e.message);
+    }
+  });
+  console.log(account + ' left the warehouse: ' + JSON.stringify(count));
+  return all;
+}
+
 function fkIst_(value, pattern) {
   return value ? Utilities.formatDate(new Date(value), 'Asia/Kolkata', pattern) : '';
 }
@@ -765,8 +785,7 @@ function fkHistory_(props, started) {
       // One day of overlap, so nothing falls between two runs.
       const range = { from: new Date(Date.now() - next * 864e5).toISOString(),
         to: new Date(Date.now() - (done - 1) * 864e5).toISOString() };
-      const list = fkShipments_(token, { type: 'postDispatch', orderDate: range,
-        states: ['SHIPPED', 'PICKUP_COMPLETE', 'DELIVERED'] })
+      const list = fkGone_(token, range, c.account)
         .concat(fkShipments_(token, { type: 'cancelled', cancellationDate: range, states: ['CANCELLED'] }));
       const cache = CacheService.getScriptCache();
       let added = 0;
