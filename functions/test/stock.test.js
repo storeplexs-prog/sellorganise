@@ -19,7 +19,7 @@ for (const c of shared.cases) {
 
 test('stock: a move by the app is compared with the server answer', () => {
   const before = shared.cases[0].order;
-  const moved = (mark, code) => Object.assign({}, before, { stockMove: mark, stockCode: code });
+  const moved = (mark, code) => ({ ...before, stockMove: mark, stockCode: code });
   assert.strictEqual(compare(before, moved('out', 'LOCK'), shared.links, all, now).result, 'same');
   assert.strictEqual(compare(before, moved('out', 'LIGHT'), shared.links, all, now).result, 'differs');
   const done = moved('out', 'LOCK');
