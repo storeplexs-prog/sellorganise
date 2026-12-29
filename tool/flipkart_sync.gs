@@ -677,10 +677,12 @@ function fkMatchReturns_(account, byItem) {
   Object.keys(byItem).forEach(function (id) {
     const ret = byItem[id];
     if (ret.arrived || ret.gone) return;
-    const o = mine.filter(function (m) {
-      return m.itemId === id || m.orderId === ret.orderId;
-    })[0];
-    if (!o || o.received) differ.push(ret.orderId);
+    // The same item first: another item of the order may already be in.
+    let same = mine.filter(function (m) { return m.itemId === id; });
+    if (!same.length) {
+      same = mine.filter(function (m) { return !m.itemId && m.orderId === ret.orderId; });
+    }
+    if (!same.some(function (m) { return !m.received; })) differ.push(ret.orderId);
   });
   fkNoteMatch_(account, 'retMismatch', differ, 'returns differ');
 }
