@@ -21,6 +21,18 @@ const _draftKey = 'expenseDraft';
 
 const _tabs = ['All Entries', 'Suppliers', 'Pending', 'Reports'];
 
+/// A phone, or a window as narrow as one: its own layout.
+bool _narrow(BuildContext context) => MediaQuery.sizeOf(context).width < 600;
+
+/// Staff may only ask for their own entries (firestore.rules).
+Query<Map<String, dynamic>> get _purchases => me?.isAdmin == false
+    ? col('purchases').where('byEmail', isEqualTo: me!.email)
+    : col('purchases');
+
+/// The phone's "+ Add Kharcha": the camera for the bill, then the form.
+void addKharcha(BuildContext context) => Navigator.push(context,
+    MaterialPageRoute(builder: (_) => const ExpenseForm(camera: true)));
+
 class ExpensesPage extends StatefulWidget {
   const ExpensesPage({super.key});
 
@@ -33,6 +45,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
   String _q = '', _type = '', _status = '', _bill = '', _mode = '';
   String _month = today().substring(0, 7);
   Map<String, dynamic>? _draft;
+  bool _filters = false;
 
   @override
   void initState() {
@@ -52,11 +65,6 @@ class _ExpensesPageState extends State<ExpensesPage> {
     }
   }
 
-  /// Staff may only ask for their own entries (firestore.rules).
-  Query<Map<String, dynamic>> get _query => me?.isAdmin == false
-      ? col('purchases').where('byEmail', isEqualTo: me!.email)
-      : col('purchases');
-
   Future<void> _open(List<Doc> all,
       {String? id, Map<String, dynamic>? entry}) async {
     await Navigator.push(
@@ -71,7 +79,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
 
   @override
   Widget build(BuildContext context) => QueryList(
-        query: _query,
+        query: _purchases,
         builder: (context, docs) {
           final all = [...docs]..sort((a, b) =>
               s(b.data()['date']).compareTo(s(a.data()['date'])));
@@ -106,10 +114,21 @@ class _ExpensesPageState extends State<ExpensesPage> {
                   },
                   value: _tab,
                   onChanged: (v) => setState(() => _tab = v)),
-              FilledButton.icon(
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Add New'),
-                  onPressed: () => _open(all)),
+              if (_narrow(context))
+                SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: FilledButton.icon(
+                      icon: const Icon(Icons.add_a_photo_outlined),
+                      label: const Text('Add Kharcha',
+                          style: TextStyle(fontSize: 17)),
+                      onPressed: () => addKharcha(context)),
+                )
+              else
+                FilledButton.icon(
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Add New'),
+                    onPressed: () => _open(all)),
             ]),
             if (_draft != null)
               RowCard(
@@ -173,6 +192,12 @@ class _ExpensesPageState extends State<ExpensesPage> {
         SearchBox(
             hint: 'Supplier, item, invoice, UTR, date',
             onChanged: (v) => setState(() => _q = v)),
+        if (_narrow(context))
+          TextButton.icon(
+              onPressed: () => setState(() => _filters = !_filters),
+              icon: const Icon(Icons.tune, size: 18),
+              label: Text(_filters ? 'Hide filters' : 'Filters')),
+        if (!_narrow(context) || _filters) ...[
         Drop<String>(
             width: 180,
             label: 'Type',
@@ -208,6 +233,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
                     for (final d in shown) expenseRow(d.data())
                   ]),
         ),
+        ],
       ]),
       if (shown.isEmpty) const EmptyNote('No entries here.'),
       for (final d in shown) _card(d, all),
@@ -328,7 +354,15 @@ class _ExpensesPageState extends State<ExpensesPage> {
 
 /// Add or change one entry. [others] are used for the duplicate warning.
 class ExpenseForm extends StatefulWidget {
-  const ExpenseForm({super.key, this.id, this.entry, this.others = const []});
+  const ExpenseForm(
+      {super.key,
+      this.id,
+      this.entry,
+      this.others = const [],
+      this.camera = false});
+
+  /// Open the camera for the bill first (the phone's quick button).
+  final bool camera;
   final String? id;
   final Map<String, dynamic>? entry;
   final List<(String, Map<String, dynamic>)> others;
@@ -346,6 +380,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
   final Map<Map<String, dynamic>, List<NewFile>> _newProofs = Map.identity();
   final List<String> _removed = [];
   bool _uploadFailed = false;
+  late List<(String, Map<String, dynamic>)> _others;
   List<String> _suppliers = const [];
   List<String> _categories = expenseCategories;
   List<String> _errors = const [];
@@ -372,15 +407,29 @@ class _ExpenseFormState extends State<ExpenseForm> {
     if (_items.isEmpty) _items.add({});
     _payments = paymentsOf(_e);
     _bills = filesOf(_e['bills']);
+    _others = widget.others;
     _load();
+    if (widget.camera) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _takeBill());
+    }
+  }
+
+  Future<void> _takeBill() async {
+    final got = await takePhoto(context);
+    if (got != null && mounted) setState(() => _newBills.add(got));
   }
 
   Future<void> _load() async {
     try {
       final got = await col('suppliers').get();
       final cats = await col('settings').doc('expenses').get();
+      // Opened from the home button: read the entries for the duplicate check.
+      final old = widget.camera ? await _purchases.get() : null;
       if (!mounted) return;
       setState(() {
+        if (old != null) {
+          _others = [for (final d in old.docs) (d.id, d.data())];
+        }
         _suppliers = [for (final d in got.docs) s(d.data()['name'])];
         _categories = {
           ...expenseCategories,
@@ -477,7 +526,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
     final errors = expenseProblems(entry, billFiles: _newBills.length);
     setState(() => _errors = errors);
     if (errors.isNotEmpty && extra.isEmpty) return;
-    final twice = duplicateOf(entry, widget.others, id: _id);
+    final twice = duplicateOf(entry, _others, id: _id);
     if (twice != null &&
         extra.isEmpty &&
         !await _ask('$twice\nSave it anyway?', 'Save anyway')) {
@@ -610,7 +659,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
   Widget _text(Map<String, dynamic> into, String key, String label,
           {bool number = false, double width = 220}) =>
       SizedBox(
-        width: width,
+        width: _fit(width),
         child: TextFormField(
           initialValue: s(into[key]),
           keyboardType: number
@@ -622,8 +671,15 @@ class _ExpenseFormState extends State<ExpenseForm> {
         ),
       );
 
+  /// On a phone: short boxes two in a row, long ones the whole row.
+  double _fit(double wide) {
+    final screen = MediaQuery.sizeOf(context).width;
+    if (screen >= 600) return wide;
+    return wide <= 180 ? (screen - 42) / 2 : screen - 32;
+  }
+
   Widget _date(Map<String, dynamic> into, String key, String label) => SizedBox(
-        width: 170,
+        width: _fit(170),
         child: InkWell(
           onTap: () async {
             final got = await showDatePicker(
@@ -643,7 +699,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
   Widget _pick(Map<String, dynamic> into, String key, String label,
           List<String> values, {double width = 220}) =>
       Drop<String>(
-          width: width,
+          width: _fit(width),
           label: label,
           value: values.contains(into[key]) ? s(into[key]) : '',
           items: {'': 'Choose', for (final v in values) v: v},
@@ -687,6 +743,34 @@ class _ExpenseFormState extends State<ExpenseForm> {
         (Object e) => debugPrint('Category: $e')));
   }
 
+  Widget _billBox(bool cancelled) => FileBox(
+      title: 'Bill',
+      saved: _bills,
+      picked: _newBills,
+      onChanged: () => setState(() {}),
+      onRemoveSaved: cancelled
+          ? null
+          : (f) => setState(() {
+                _bills.remove(f);
+                _removed.add('${f['name']}');
+              }));
+
+  Widget _actions(bool cancelled) => Wrap(spacing: 10, children: [
+          if (!cancelled)
+            FilledButton.icon(
+                onPressed: _busy ? null : _save,
+                icon: const Icon(Icons.check),
+                label: Text(_busy ? 'Saving…' : 'Save')),
+          if (!cancelled && _uploadFailed)
+            OutlinedButton(
+                onPressed: _busy ? null : () => _save(skipFiles: true),
+                child: const Text('Save without files')),
+          if (!cancelled && !_isNew)
+            OutlinedButton(
+                onPressed: _busy ? null : _cancel,
+                child: const Text('Cancel entry')),
+        ]);
+
   @override
   Widget build(BuildContext context) {
     final entry = _entry;
@@ -694,7 +778,15 @@ class _ExpenseFormState extends State<ExpenseForm> {
     final history = widget.entry?['history'] as List? ?? const [];
     return Scaffold(
       appBar: AppBar(title: Text(_isNew ? 'New entry' : 'Entry')),
+      // On a phone Save stays under the thumb.
+      bottomNavigationBar: _narrow(context)
+          ? SafeArea(
+              child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: _actions(cancelled)))
+          : null,
       body: ListView(padding: const EdgeInsets.all(16), children: [
+        if (_narrow(context)) _part('Bill photo', [_billBox(cancelled)]),
         _part('What was it', [
           _pick(_e, 'type', 'Type', expenseTypes),
           if (_e['type'] == otherType) ...[
@@ -706,7 +798,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
           ],
           _date(_e, 'date', 'Date'),
           SizedBox(
-            width: 260,
+            width: _fit(260),
             child: Autocomplete<String>(
               initialValue: TextEditingValue(text: s(_e['supplier'])),
               optionsBuilder: (v) => _suppliers.where(
@@ -761,17 +853,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
                 onSelected: (v) => setState(() => _e['myGstin'] = v)),
           ],
           _text(_e, 'total', 'Total amount', number: true, width: 180),
-          FileBox(
-              title: 'Bill',
-              saved: _bills,
-              picked: _newBills,
-              onChanged: () => setState(() {}),
-              onRemoveSaved: cancelled
-                  ? null
-                  : (f) => setState(() {
-                        _bills.remove(f);
-                        _removed.add('${f['name']}');
-                      })),
+          if (!_narrow(context)) _billBox(cancelled),
           if (_bills.isEmpty && _newBills.isEmpty)
             _text(_e, 'noBillReason', 'No bill? Reason', width: 360),
         ]),
@@ -833,21 +915,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
                   '  ${h['what']} by ${h['by']}'
                   '${h['removed'] == null ? '' : ' (removed file ${(h['removed'] as List).join(', ')})'}'),
           ]),
-        Wrap(spacing: 10, children: [
-          if (!cancelled)
-            FilledButton.icon(
-                onPressed: _busy ? null : _save,
-                icon: const Icon(Icons.check),
-                label: Text(_busy ? 'Saving…' : 'Save')),
-          if (!cancelled && _uploadFailed)
-            OutlinedButton(
-                onPressed: _busy ? null : () => _save(skipFiles: true),
-                child: const Text('Save without files')),
-          if (!cancelled && !_isNew)
-            OutlinedButton(
-                onPressed: _busy ? null : _cancel,
-                child: const Text('Cancel entry')),
-        ]),
+        if (!_narrow(context)) _actions(cancelled),
       ]),
     );
   }

@@ -95,6 +95,19 @@ String _size(Object? bytes) {
       : '${(b / 1024).ceil()} KB';
 }
 
+/// One photo from the phone's camera, checked and shrunk. Null if none.
+Future<NewFile?> takePhoto(BuildContext context) async {
+  if (!_phone) return null;
+  try {
+    final f = await ImagePicker().pickImage(source: ImageSource.camera);
+    if (f == null) return null;
+    return await prepareFile(f.name, await f.readAsBytes());
+  } catch (e) {
+    if (context.mounted) toast(context, 'Camera did not open: $e');
+    return null;
+  }
+}
+
 /// The files of one bill or one payment: saved ones, chosen ones and buttons
 /// to add more (several at once). On PC and web files can be dropped on it.
 class FileBox extends StatelessWidget {
@@ -132,12 +145,10 @@ class FileBox extends StatelessWidget {
       ]));
 
   Future<void> _camera(BuildContext context) async {
-    try {
-      final f = await ImagePicker().pickImage(source: ImageSource.camera);
-      if (f != null && context.mounted) await _add(context, [f]);
-    } catch (e) {
-      if (context.mounted) toast(context, 'Camera did not open: $e');
-    }
+    final got = await takePhoto(context);
+    if (got == null) return;
+    picked.add(got);
+    onChanged();
   }
 
   Future<void> _gallery(BuildContext context) async {

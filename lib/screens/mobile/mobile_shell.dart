@@ -34,6 +34,7 @@ import '../../listing_photo.dart';
 import '../account_page.dart';
 import '../camera_scan.dart';
 import '../connection_warning.dart';
+import '../expenses_page.dart';
 import '../../label_docs.dart';
 import '../flipkart_labels.dart';
 import '../sales_page.dart';
@@ -252,6 +253,17 @@ class _MobileShellState extends State<MobileShell> {
                   label: Text('Scan and pack  ($pack)',
                       style: const TextStyle(fontSize: 17))),
             ),
+            if (canSee('Purchases & Expenses')) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 56,
+                child: FilledButton.tonalIcon(
+                    onPressed: () => addKharcha(context),
+                    icon: const Icon(Icons.add_a_photo_outlined),
+                    label: const Text('Add Kharcha',
+                        style: TextStyle(fontSize: 17))),
+              ),
+            ],
             if (canSee('Orders')) ...[
               const SizedBox(height: 8),
               const SyncNowButton(),

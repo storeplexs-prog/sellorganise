@@ -9,6 +9,7 @@ import '../label_generation_page.dart';
 import '../listings_page.dart';
 import '../scan_page.dart';
 import '../dispatch_page.dart';
+import '../expenses_page.dart';
 import '../ims/ims_screen.dart';
 import '../order_reports_page.dart';
 import '../orders_screen.dart';
@@ -56,6 +57,9 @@ const phoneTools = <(String, List<(String, IconData, Color)>)>[
     ('Channels', Icons.hub_outlined, AppColors.primary),
     ('Listings', Icons.view_list_outlined, AppColors.blue),
   ]),
+  ('Money', [
+    ('Purchases & Expenses', Icons.receipt_long_outlined, AppColors.green),
+  ]),
   ('Returns and reports', [
     ('Channel Returns', Icons.assignment_return_outlined, AppColors.red),
     ('Putaway', Icons.move_to_inbox_outlined, AppColors.green),
@@ -84,6 +88,7 @@ String partOf(String tool) => switch (tool) {
       'Label Generation' =>
         'Orders',
       'Channels' => 'Channels',
+      'Purchases & Expenses' => 'Purchases & Expenses',
       'Listings' => 'Listings',
       _ => 'Inventory',
     };
@@ -119,6 +124,7 @@ Widget phonePage(BuildContext context, String name) => switch (name) {
       'Label Generation' => const LabelGenerationPage(),
       'Channel Returns' => const ReturnsPage(),
       'Putaway' => const PutawayPage(),
+      'Purchases & Expenses' => const ExpensesPage(),
       'Order Reports' => const OrderReportsPage(),
       _ => ImsScreen(page: name, onPage: (p) => openPhoneTool(context, p)),
     };
@@ -165,7 +171,8 @@ class ToolGrid extends StatelessWidget {
                         .replaceAll('Inventory Adjustment Logs', 'Stock Logs')
                         .replaceAll('Update Inventory', 'Update Stock')
                         .replaceAll('Link Channel SKUs', 'Link SKUs')
-                        .replaceAll('Reports Dashboard', 'Reports'),
+                        .replaceAll('Reports Dashboard', 'Reports')
+                        .replaceAll('Purchases & Expenses', 'Kharcha'),
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
