@@ -84,7 +84,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (_docs.length < 2) {
       return const Center(child: CircularProgressIndicator());
     }
-    final orders = [for (final d in _docs['orders']!) d.data()];
+    // Half-empty leftovers are not orders; every other page skips them too.
+    final orders = [
+      for (final d in _docs['orders']!)
+        if (!isGhost(d.data())) d.data()
+    ];
     final all = <String, Msku>{
       for (final d in _docs['masterSkus']!) d.id: Msku.fromMap(d.id, d.data())
     };

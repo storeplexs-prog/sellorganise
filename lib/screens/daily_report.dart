@@ -34,7 +34,10 @@ Future<void> runDailyReport(BuildContext context) async {
     final from = ymd(now.subtract(const Duration(days: dailyDays - 1)));
     final got =
         await col('orders').where('date', isGreaterThanOrEqualTo: from).get();
-    final rows = report.$3([for (final d in got.docs) d.data()]);
+    final rows = report.$3([
+      for (final d in got.docs)
+        if (!isGhost(d.data())) d.data()
+    ]);
     if (rows.length < 2 || !context.mounted) return;
     await giveSheet(context, '${report.$2}-${today()}.xlsx', rows);
   } catch (e) {

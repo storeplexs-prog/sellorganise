@@ -56,7 +56,10 @@ Future<List<List<Object?>>> orderReportRows(String file, int days) async {
   final got =
       await col('orders').where('date', isGreaterThanOrEqualTo: from).get();
   final report = orderReports(days).firstWhere((r) => r.$2 == file);
-  return report.$3([for (final d in got.docs) d.data()]);
+  return report.$3([
+    for (final d in got.docs)
+      if (!isGhost(d.data())) d.data()
+  ]);
 }
 
 /// A report made by itself at a set time on chosen days.
