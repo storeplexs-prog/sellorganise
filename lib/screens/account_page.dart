@@ -154,6 +154,12 @@ class _ProfileState extends State<_Profile> {
   }
 }
 
+/// The orders that used a credit: an order with many items counts once.
+int ordersUsed(Iterable<Map<String, dynamic>> docs) => {
+      for (final d in docs)
+        if (!isGhost(d)) s(d['orderId'])
+    }.length;
+
 /// One credit (Rs 1) is used for each order dated on or after the plan start.
 num creditsLeft(num credits, int orders, [num rate = 1]) =>
     credits - orders * rate;
@@ -183,10 +189,12 @@ class _Plan extends StatelessWidget {
             FutureBuilder(
               future: col('orders')
                   .where('date', isGreaterThanOrEqualTo: from)
-                  .count()
                   .get(),
               builder: (context, count) {
-                final used = count.data?.count;
+                final got = count.data;
+                final used = got == null
+                    ? null
+                    : ordersUsed([for (final d in got.docs) d.data()]);
                 return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -201,7 +209,7 @@ class _Plan extends StatelessWidget {
                               fontSize: 30, fontWeight: FontWeight.w800)),
                       if (used != null)
                         Text(
-                            '${money.format(credits)} given, $used order items since $from',
+                            '${money.format(credits)} given, $used orders since $from',
                             style: mutedSmall),
                     ]);
               },

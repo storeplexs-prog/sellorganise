@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../data.dart';
 import 'ims/common.dart' show mutedSmall;
 
-/// Which order used a credit: one row for each order item since the plan began.
+/// Which order used a credit: one row for each order since the plan began.
 class CreditHistoryPage extends StatefulWidget {
   const CreditHistoryPage({super.key, required this.from, required this.rate});
   final String from;
@@ -49,16 +49,21 @@ class _CreditHistoryPageState extends State<CreditHistoryPage> {
                   if (!snap.hasData) {
                     return const Center(child: CircularProgressIndicator());
                   }
-                  final docs = [
-                    for (final d in snap.data!.docs)
-                      if (s(d.data()['date']).compareTo(widget.from) >= 0)
-                        d.data()
-                  ];
+                  // The items of one order are one row: one credit.
+                  final byOrder = <String, List<Map<String, dynamic>>>{};
+                  for (final d in snap.data!.docs) {
+                    final o = d.data();
+                    if (isGhost(o)) continue;
+                    if (s(o['date']).compareTo(widget.from) < 0) continue;
+                    byOrder.putIfAbsent(s(o['orderId']), () => []).add(o);
+                  }
+                  final docs = byOrder.values.toList();
                   if (docs.isEmpty) {
                     return const Center(
                         child: Text('No credit used for this'));
                   }
-                  final more = _find.isEmpty && docs.length >= _limit;
+                  final more =
+                      _find.isEmpty && snap.data!.docs.length >= _limit;
                   return ListView.separated(
                     itemCount: docs.length + (more ? 1 : 0),
                     separatorBuilder: (_, __) => const Divider(height: 1),
@@ -68,14 +73,18 @@ class _CreditHistoryPageState extends State<CreditHistoryPage> {
                             onPressed: () => setState(() => _limit += 100),
                             child: const Text('Show more'));
                       }
-                      final o = docs[i];
+                      final o = docs[i].first;
+                      final skus = docs[i]
+                          .map((d) => s(d['sku']))
+                          .where((v) => v.isNotEmpty)
+                          .join(', ');
                       return ListTile(
                         dense: true,
                         title: Text(s(o['orderId']),
                             style:
                                 const TextStyle(fontWeight: FontWeight.w700)),
                         subtitle: Text(
-                            [o['date'], o['account'], o['sku']]
+                            [o['date'], o['account'], skus]
                                 .map(s)
                                 .where((v) => v.isNotEmpty)
                                 .join('  |  '),
