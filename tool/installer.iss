@@ -16,7 +16,7 @@ UninstallDisplayIcon={app}\sellorganise.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-CloseApplications=yes
+CloseApplications=force
 
 [Files]
 Source: "..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -29,3 +29,15 @@ Name: "{group}\Uninstall SellOrganise"; Filename: "{uninstallexe}"
 
 [Run]
 Filename: "{app}\sellorganise.exe"; Description: "Open SellOrganise now"; Flags: postinstall nowait
+
+[Code]
+// The running app is closed here, so Setup never stops to ask about it.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM sellorganise.exe', '',
+    SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(1500);
+  Result := '';
+end;

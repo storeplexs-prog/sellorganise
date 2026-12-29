@@ -151,3 +151,31 @@ test('with "process at once" on, a run with no new order leaves no history row',
   assert.ok(io.calls.some((c) => c.url.includes('/shipments/filter/')));
   assert.ok(!io.calls.some((c) => String(c.body ? Buffer.from(c.body) : '').includes('settings/autoRuns')));
 });
+
+test('one account failing does not run the others again, and one email says so', async () => {
+  const hhmm = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+  const text = (v) => ({ stringValue: v });
+  const sent = [];
+  const io = fake({ FK_APP_ID: 'good', FK_APP_SECRET: 's', FK_ACCOUNT: 'Flipkart (Good)', FK_APP_ID_2: 'bad', FK_APP_SECRET_2: 's', FK_ACCOUNT_2: 'Flipkart (Bad)', FK_STARTED: 'x' }, (r) => {
+    if (r.url.includes('/oauth/token')) {
+      const bad = r.headers.Authorization === 'Basic ' + Buffer.from('bad:s').toString('base64');
+      return bad ? { status: 401 } : { body: { access_token: 'tok' } };
+    }
+    if (r.url.includes(':runQuery')) return { body: [{ document: { name: 'x/members/a', fields: { email: text('a@b.c'), role: text('Admin') } } }] };
+    if (r.url.includes('/settings/schedules')) {
+      return { body: { fields: { list: { arrayValue: { values: [{ mapValue: { fields: {
+        time: text(hhmm), on: { booleanValue: true },
+        days: { arrayValue: { values: ['1', '2', '3', '4', '5', '6', '7'].map(text) } },
+      } } }] } } } } };
+    }
+    return { body: {} };
+  });
+  io.mail = async (m) => { sent.push(m); };
+  await run(io, 'flipkartFast', [], tool).catch(() => {});
+  await run(io, 'flipkartFast', [], tool).catch(() => {});
+  assert.strictEqual(sent.length, 1);
+  assert.strictEqual(sent[0].to, 'a@b.c');
+  assert.match(sent[0].body, /Flipkart \(Good\): ran, no new orders/);
+  assert.match(sent[0].body, /Flipkart \(Bad\): could not run/);
+  assert.ok(Object.keys(io.state.props).some((k) => k.endsWith('|Flipkart (Good)')));
+});

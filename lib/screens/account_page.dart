@@ -8,6 +8,7 @@ import '../team.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'business_page.dart';
+import 'credit_history.dart';
 import 'ims/common.dart' show mutedSmall;
 
 const _parts = [
@@ -204,6 +205,17 @@ class _Plan extends StatelessWidget {
                             style: mutedSmall),
                     ]);
               },
+            ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.icon(
+                icon: const Icon(Icons.receipt_long),
+                label: const Text('Order-wise credit history'),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) =>
+                        CreditHistoryPage(from: from, rate: rate))),
+              ),
             ),
             const SizedBox(height: 16),
             for (final p in ['Flipkart', 'Amazon', 'Meesho', 'Shopify'])

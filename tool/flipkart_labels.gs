@@ -632,9 +632,15 @@ function fkSchedules_(props) {
   const day = Utilities.formatDate(now, 'Asia/Kolkata', 'yyyy-MM-dd');
   const clock = Utilities.formatDate(now, 'Asia/Kolkata', 'HH:mm');
   const weekday = Number(Utilities.formatDate(now, 'Asia/Kolkata', 'u'));
+  // What is done is noted per account, so one account that fails does not make
+  // the others run again.
+  const markOf = function (x) { return 'SRV_' + x.time + (x.accounts || []).join(); };
+  const doneFor = function (x, account) {
+    return !x.instant && (props.getProperty(markOf(x)) === day ||
+      props.getProperty(markOf(x) + '|' + account) === day);
+  };
   const due = list.filter(function (x) {
-    return fkDue_(x, clock, weekday) &&
-      props.getProperty('SRV_' + x.time + (x.accounts || []).join()) !== day;
+    return fkDue_(x, clock, weekday) && props.getProperty(markOf(x)) !== day;
   });
   if (instant.on) {
     due.push({ instant: true, time: clock, sla: '', manifest: true, accounts: instant.accounts || [] });
@@ -652,6 +658,13 @@ function fkSchedules_(props) {
   }
 
   const errors = [];
+  // One email for the whole run; the first run of a schedule is told even
+  // when there was nothing to do.
+  const news = [], told = [];
+  let acted = false;
+  const first = due.filter(function (x) {
+    return !x.instant && props.getProperty('SRVMAIL_' + markOf(x)) !== day;
+  });
   // What each due schedule did, for the history table of the app.
   const runs = due.map(function (x) {
     return { id: 'AUTO-' + day + '-' + String(x.time || '09:00').replace(':', ''),
@@ -662,7 +675,8 @@ function fkSchedules_(props) {
   const run = function (c) {
     if (!chanOn_(c.account, 'active')) return;
     const mine = due.filter(function (x) {
-      return !(x.accounts || []).length || x.accounts.indexOf(c.account) >= 0;
+      return (!(x.accounts || []).length || x.accounts.indexOf(c.account) >= 0) &&
+        !doneFor(x, c.account);
     });
     const key = 'SRVWAIT_' + c.n;
     let waiting = JSON.parse(props.getProperty(key) || '[]');
@@ -731,15 +745,18 @@ function fkSchedules_(props) {
       }
     }
 
-    const emails = mine.map(function (x) { return String(x.emails || ''); })
-      .concat(mine.some(function (x) { return !x.instant; }) ? [every] : [])
-      .join(',').split(',').map(function (e) { return e.trim(); })
-      .filter(function (e, i, all) { return e && all.indexOf(e) === i; }).join(',');
-    // Only when something happened: a schedule looks again every few minutes.
-    if (emails && notes.length) {
-      MailApp.sendEmail(emails, 'SellOrganise auto process: ' + c.account, notes.join('\n'));
+    if (notes.length) {
+      console.log(c.account + ': ' + notes.join(' | '));
+      acted = true;
     }
-    if (notes.length) console.log(c.account + ': ' + notes.join(' | '));
+    mine.forEach(function (x) {
+      told.push(x);
+      if (!x.instant) props.setProperty(markOf(x) + '|' + c.account, day);
+    });
+    notes.forEach(function (line) { news.push(c.account + ': ' + line); });
+    if (!notes.length && mine.some(function (x) { return first.indexOf(x) >= 0; })) {
+      news.push(c.account + ': ran, no new orders');
+    }
   };
   // One account's trouble must not hold back the others.
   fkConnections_(props).forEach(function (c) {
@@ -747,8 +764,16 @@ function fkSchedules_(props) {
       run(c);
     } catch (e) {
       errors.push(c.account + ': ' + e.message);
+      const mine = first.filter(function (x) {
+        return !(x.accounts || []).length || x.accounts.indexOf(c.account) >= 0;
+      });
+      if (mine.length) {
+        news.push(c.account + ': could not run. ' + String(e.message).slice(0, 120));
+        mine.forEach(function (x) { told.push(x); });
+      }
     }
   });
+  fkScheduleMail_(props, news, told, first.length > 0 || acted, every, day, markOf);
   try {
     fkRuns_(runs);
   } catch (e) {
@@ -756,7 +781,34 @@ function fkSchedules_(props) {
   }
   if (errors.length) throw new Error(errors.join(' | ')); // tried again next run
 
-  due.forEach(function (x) { if (!x.instant) props.setProperty('SRV_' + x.time + (x.accounts || []).join(), day); });
+  due.forEach(function (x) { if (!x.instant) props.setProperty(markOf(x), day); });
+}
+
+/** Sends the one email of a run. With no address saved, the admins get it. */
+function fkScheduleMail_(props, news, told, wanted, every, day, markOf) {
+  if (!wanted || !news.length) return;
+  try {
+    let emails = told.map(function (x) { return String(x.emails || ''); })
+      .concat(told.some(function (x) { return !x.instant; }) ? [every] : [])
+      .join(',').split(',').map(function (e) { return e.trim(); })
+      .filter(function (e, i, all) { return e && all.indexOf(e) === i; });
+    if (!emails.length && told.some(function (x) { return !x.instant; })) {
+      emails = azQuery_('members', ['role', 'EQUAL', 'Admin'])
+        .map(function (m) { return String(m.email || ''); })
+        .filter(String);
+    }
+    if (!emails.length) return;
+    const times = told.filter(function (x) { return !x.instant; })
+      .map(function (x) { return x.time; })
+      .filter(function (v, i, all) { return all.indexOf(v) === i; });
+    MailApp.sendEmail(emails.join(','), 'SellOrganise auto process' +
+      (times.length ? ' ' + times.join(', ') : ''), news.join('\n'));
+    told.forEach(function (x) {
+      if (!x.instant) props.setProperty('SRVMAIL_' + markOf(x), day);
+    });
+  } catch (e) {
+    console.error('Schedule email: ' + e.message);
+  }
 }
 
 /** Puts the packed and refused shipments of one account into a run. */
@@ -792,6 +844,16 @@ function fkRuns_(runs) {
   } catch (e) {
     if (String(e.message).indexOf('404') < 0 && String(e.message).indexOf('NOT_FOUND') < 0) throw e;
   }
+  // A schedule tried again keeps the time and the orders of its first run.
+  made.forEach(function (r) {
+    const was = old.filter(function (o) { return o.id === r.id; })[0];
+    if (!was) return;
+    r.at = was.at || r.at;
+    ['channels', 'orders'].forEach(function (k) {
+      r[k] = (was[k] || []).concat(r[k]).filter(function (v, i, all) { return all.indexOf(v) === i; });
+    });
+    r.lines = (was.lines || []).concat(r.lines).slice(0, 250);
+  });
   const ids = made.map(function (r) { return r.id; });
   const list = made.concat(old.filter(function (r) { return ids.indexOf(r.id) < 0; })).slice(0, 30);
   const value = function (v) {
