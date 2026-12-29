@@ -9,6 +9,7 @@ import '../data.dart';
 import '../expense_files.dart';
 import '../expense_logic.dart';
 import '../ims/files.dart';
+import '../ims/logic.dart' show Msku;
 import '../ims/store.dart' show myName;
 import '../popup.dart';
 import '../team.dart';
@@ -382,6 +383,8 @@ class _ExpenseFormState extends State<ExpenseForm> {
   bool _uploadFailed = false;
   late List<(String, Map<String, dynamic>)> _others;
   List<String> _suppliers = const [];
+  /// Single products in Inventory: (SKU, name). A bundle is not bought.
+  List<(String, String)> _products = const [];
   List<String> _categories = expenseCategories;
   List<String> _errors = const [];
   bool _busy = false;
@@ -423,6 +426,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
     try {
       final got = await col('suppliers').get();
       final cats = await col('settings').doc('expenses').get();
+      final skus = await col('masterSkus').get();
       // Opened from the home button: read the entries for the duplicate check.
       final old = widget.camera ? await _purchases.get() : null;
       if (!mounted) return;
@@ -431,6 +435,10 @@ class _ExpenseFormState extends State<ExpenseForm> {
           _others = [for (final d in old.docs) (d.id, d.data())];
         }
         _suppliers = [for (final d in got.docs) s(d.data()['name'])];
+        _products = [
+          for (final m in skus.docs.map((d) => Msku.fromMap(d.id, d.data())))
+            if (m.active && m.parts.isEmpty) (m.code, m.name)
+        ]..sort((a, b) => a.$1.toLowerCase().compareTo(b.$1.toLowerCase()));
         _categories = {
           ...expenseCategories,
           for (final c in (cats.data()?['categories'] as List? ?? const []))
@@ -678,6 +686,44 @@ class _ExpenseFormState extends State<ExpenseForm> {
     return wide <= 180 ? (screen - 42) / 2 : screen - 32;
   }
 
+  /// Choose from Inventory by SKU or name, or type anything else.
+  Widget _itemName(Map<String, dynamic> into) => SizedBox(
+        width: _fit(260),
+        child: Autocomplete<(String, String)>(
+          initialValue: TextEditingValue(text: s(into['name'])),
+          displayStringForOption: (p) => p.$1,
+          optionsBuilder: (v) => _products.where((p) =>
+              '${p.$1} ${p.$2}'.toLowerCase().contains(v.text.toLowerCase())),
+          onSelected: (p) => setState(() => into['name'] = p.$1),
+          optionsViewBuilder: (context, choose, options) => Align(
+            alignment: Alignment.topLeft,
+            child: Material(
+              elevation: 6,
+              borderRadius: BorderRadius.circular(10),
+              child: ConstrainedBox(
+                constraints:
+                    BoxConstraints(maxHeight: 280, maxWidth: _fit(320)),
+                child: ListView(shrinkWrap: true, children: [
+                  for (final p in options)
+                    ListTile(
+                        dense: true,
+                        title: Text(p.$1),
+                        subtitle: p.$2.isEmpty ? null : Text(p.$2),
+                        onTap: () => choose(p)),
+                ]),
+              ),
+            ),
+          ),
+          fieldViewBuilder: (context, c, focus, submit) => TextField(
+              controller: c,
+              focusNode: focus,
+              decoration: const InputDecoration(
+                  labelText: 'Product (pick or type)',
+                  suffixIcon: Icon(Icons.arrow_drop_down)),
+              onChanged: (v) => setState(() => into['name'] = v)),
+        ),
+      );
+
   Widget _date(Map<String, dynamic> into, String key, String label) => SizedBox(
         width: _fit(170),
         child: InkWell(
@@ -822,7 +868,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
                   spacing: 8,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    _text(i, 'name', 'Name / SKU'),
+                    _itemName(i),
                     _text(i, 'qty', 'Quantity', number: true, width: 100),
                     _text(i, 'rate', 'Rate', number: true, width: 100),
                     Text(rs(n(i['qty']) * n(i['rate']))),
