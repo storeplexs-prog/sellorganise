@@ -776,7 +776,7 @@ function fkHistory_(props, started) {
   fkConnections_(props).forEach(function (c) {
     if (Date.now() - started > 3 * 60000) return; // next run
     if (!chanOn_(c.account, 'active') || !chanOn_(c.account, 'orderSync')) return;
-    const key = 'FK_HIST' + c.n;
+    const key = 'FK_HIST2' + c.n; // 2: read again, every state by itself
     const done = Number(props.getProperty(key)) || FK_DAYS;
     if (done >= FK_HISTORY_DAYS) return;
     try {
