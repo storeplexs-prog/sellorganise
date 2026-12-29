@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../otp.dart';
-import '../ui.dart';
+import '../widgets.dart';
 
 /// Syncing runs by itself; this asks for one right now.
 class SyncNowButton extends StatefulWidget {
