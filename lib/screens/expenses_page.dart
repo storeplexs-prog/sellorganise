@@ -829,6 +829,38 @@ class _ExpenseFormState extends State<ExpenseForm> {
     });
   }
 
+  void _fillFrom(Map<String, dynamic>? supplier) {
+    if (s(supplier?['gstin']).isEmpty) return;
+    _e['gstin'] = supplier!['gstin'];
+    _filled++;
+  }
+
+  /// Save or change the details of the supplier typed above.
+  Future<void> _supplierDetails() async {
+    final name = s(_e['supplier']).trim();
+    final had = _saved[name];
+    final got = await editSupplier(context,
+        id: had?.$1,
+        old: had?.$2 ?? {'name': name, 'gstin': s(_e['gstin'])},
+        names: _suppliers);
+    if (got == null || !mounted) return;
+    final typed = got['name']!;
+    // The same record when pressed again, not a second supplier.
+    final stored = had == null
+        ? (await col('suppliers').where('name', isEqualTo: typed).get())
+            .docs
+            .firstOrNull
+            ?.id
+        : had.$1;
+    if (!mounted) return;
+    setState(() {
+      if (!_suppliers.contains(typed)) _suppliers = [..._suppliers, typed];
+      if (stored != null) _saved[typed] = (stored, {...got});
+      if (name != typed) _e['supplier'] = typed;
+      _fillFrom(got);
+    });
+  }
+
   /// Redrawn after a photo fills it in.
   Widget _readBox(Widget child, String key) =>
       KeyedSubtree(key: ValueKey('$key$_filled'), child: child);
