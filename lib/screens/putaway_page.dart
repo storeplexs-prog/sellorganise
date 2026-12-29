@@ -421,7 +421,51 @@ class PutawayPage extends StatelessWidget {
         ),
       );
 
+  /// A phone shows each putaway as a card: the table does not fit it.
+  Widget _cards(BuildContext context, List<Doc> list, {required bool done}) =>
+      ListView(padding: const EdgeInsets.all(12), children: [
+        if (list.isEmpty)
+          const Padding(
+              padding: EdgeInsets.all(32),
+              child: Center(child: Text('Nothing here.'))),
+        for (final d in list)
+          Card(
+            margin: const EdgeInsets.only(bottom: 10),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                        '${d.id} · ${putawayTypes[s(d.data()['type'])] ?? ''}',
+                        style: const TextStyle(fontWeight: FontWeight.w800)),
+                    Text(
+                        '${whenText(n(d.data()['createdAt']))} · '
+                        '${s(d.data()['createdBy'])} · '
+                        '${(d.data()['items'] as List?)?.length ?? 0} scanned'),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: done
+                          ? OutlinedButton.icon(
+                              onPressed: () => giveSheet(context,
+                                  '${d.id}.xlsx', _sheet([d.data()])),
+                              icon: const Icon(Icons.download, size: 18),
+                              label: const Text('Download File'))
+                          : FilledButton.icon(
+                              onPressed: () => _open(context, d.id),
+                              icon: const Icon(Icons.qr_code_scanner, size: 18),
+                              label: const Text('Scan returns')),
+                    ),
+                  ]),
+            ),
+          ),
+      ]);
+
   Widget _table(BuildContext context, List<Doc> list, {required bool done}) {
+    if (MediaQuery.sizeOf(context).width < 600) {
+      return _cards(context, list, done: done);
+    }
     if (list.isEmpty) {
       return EmptyState(done ? 'Nothing put away yet.' : 'No putaway is open.',
           icon: Icons.move_to_inbox_outlined,

@@ -213,19 +213,7 @@ class _ApiScreenState extends State<ApiScreen> {
         ? s(sync[account]?['stockNote'])
         : '';
     final lines = [detail, note].where((x) => x.isNotEmpty).join('\n');
-    return Card(
-      child: ListTile(
-        onTap: portal == null ? () => _add(account) : null,
-        leading: CircleAvatar(
-            backgroundColor: channelColor(portal ?? account),
-            child: Text(channelShort(portal ?? account),
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800))),
-        title: Text(account),
-        subtitle: lines.isEmpty ? null : Text(lines),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+    final actions = <Widget>[
           Pill(label, color),
           if (portal == null) ...[
             IconButton(
@@ -271,8 +259,36 @@ class _ApiScreenState extends State<ApiScreen> {
                   if (mounted && r['ok'] != true) toast(context, '${r['error']}');
                   _load();
                 }),
-        ]),
-      ),
+    ];
+    // On a phone the buttons go under the name, or the name gets no room.
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    final tile = ListTile(
+        onTap: portal == null ? () => _add(account) : null,
+        leading: CircleAvatar(
+            backgroundColor: channelColor(portal ?? account),
+            child: Text(channelShort(portal ?? account),
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800))),
+        title: Text(account),
+        subtitle: lines.isEmpty ? null : Text(lines),
+        trailing:
+            narrow ? null : Row(mainAxisSize: MainAxisSize.min, children: actions),
+      );
+    return Card(
+      child: !narrow
+          ? tile
+          : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              tile,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                child: Wrap(
+                    spacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: actions),
+              ),
+            ]),
     );
   }
 }
