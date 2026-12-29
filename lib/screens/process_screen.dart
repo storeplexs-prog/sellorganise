@@ -74,6 +74,53 @@ Set<String> multiOrders(Iterable<Map<String, dynamic>> orders) {
   };
 }
 
+/// The Master SKUs and channel SKU links, for [orderProblem].
+Future<(Map<String, Msku>, Map<String, String>)> loadShipStock() async {
+  final m = await col('masterSkus').get();
+  final l = await col('listingMap').get();
+  return (
+    {for (final d in m.docs) d.id: Msku.fromMap(d.id, d.data())},
+    <String, String>{
+      for (final d in l.docs)
+        if (s(d.data()['master']).isNotEmpty)
+          '${s(d.data()['account'])}|${s(d.data()['sku'])}'.toLowerCase():
+              s(d.data()['master'])
+    },
+  );
+}
+
+Msku? masterOfOrder(Map<String, dynamic> o, Map<String, Msku> masters,
+    Map<String, String> links) {
+  final sku = s(o['sku']).trim();
+  final linked = links['${s(o['account'])}|$sku'.toLowerCase()];
+  final code =
+      (linked ?? '').isNotEmpty ? linked : findCode(sku, masters.keys);
+  return masters[code];
+}
+
+/// Why an order cannot be processed, empty when it can.
+String orderProblem(Map<String, dynamic> o, Map<String, Msku> masters,
+    Map<String, String> links) {
+  final m = masterOfOrder(o, masters, links);
+  if (m == null) return 'Unknown or unlinked SKU';
+  final have = sellable(m, masters, const {});
+  if (have == null) return 'Inventory not counted';
+  return have < n(o['qty']) ? 'Inventory not available ($have)' : '';
+}
+
+/// Whether an order is on the [stage] tab of Shipments, on PC and phone.
+bool inShipTab(Map<String, dynamic> o, String stage, DateTime now,
+        String Function(Map<String, dynamic>) problem) =>
+    switch (stage) {
+      'Pending putaway' => putawayTab(o) == 'Pending',
+      'Upcoming' => isUpcoming(o, now),
+      'Failed' => stageOf(o) == 'New' &&
+          !isUpcoming(o, now) &&
+          problem(o).isNotEmpty,
+      'New' => stageOf(o) == 'New' && !isUpcoming(o, now),
+      _ => stageOf(o) == stage,
+    };
+
 /// Orders waiting to be packed or handed over, oldest first.
 class ProcessScreen extends StatefulWidget {
   const ProcessScreen({super.key, this.initial = 0, this.embedded = false});
@@ -122,50 +169,23 @@ class _ProcessScreenState extends State<ProcessScreen> {
 
   Future<void> _load() async {
     try {
-      final m = await col('masterSkus').get();
-      final l = await col('listingMap').get();
+      final (masters, links) = await loadShipStock();
       if (!mounted) return;
       setState(() {
-        _masters = {for (final d in m.docs) d.id: Msku.fromMap(d.id, d.data())};
-        _links = {
-          for (final d in l.docs)
-            if (s(d.data()['master']).isNotEmpty)
-              '${s(d.data()['account'])}|${s(d.data()['sku'])}'.toLowerCase():
-                s(d.data()['master'])
-        };
+        _masters = masters;
+        _links = links;
       });
     } catch (e) {
       if (mounted) toast(context, 'Stock not loaded: $e');
     }
   }
 
-  Msku? _masterOf(Map<String, dynamic> o) {
-    final sku = s(o['sku']).trim();
-    final linked = _links['${s(o['account'])}|$sku'.toLowerCase()];
-    final code =
-        (linked ?? '').isNotEmpty ? linked : findCode(sku, _masters.keys);
-    return _masters[code];
-  }
+  Msku? _masterOf(Map<String, dynamic> o) => masterOfOrder(o, _masters, _links);
 
-  /// Why an order cannot be processed, empty when it can.
-  String _problem(Map<String, dynamic> o) {
-    final m = _masterOf(o);
-    if (m == null) return 'Unknown or unlinked SKU';
-    final have = sellable(m, _masters, const {});
-    if (have == null) return 'Inventory not counted';
-    return have < n(o['qty']) ? 'Inventory not available ($have)' : '';
-  }
+  String _problem(Map<String, dynamic> o) => orderProblem(o, _masters, _links);
 
   bool _inTab(Map<String, dynamic> o, String stage, DateTime now) =>
-      switch (stage) {
-        'Pending putaway' => putawayTab(o) == 'Pending',
-        'Upcoming' => isUpcoming(o, now),
-        'Failed' => stageOf(o) == 'New' &&
-            !isUpcoming(o, now) &&
-            _problem(o).isNotEmpty,
-        'New' => stageOf(o) == 'New' && !isUpcoming(o, now),
-        _ => stageOf(o) == stage,
-      };
+      inShipTab(o, stage, now, _problem);
 
   /// What "More filters" and the column funnels can choose by.
   Map<String, String Function(Map<String, dynamic>)> _values(

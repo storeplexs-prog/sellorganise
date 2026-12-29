@@ -374,6 +374,20 @@ class PutawayPage extends StatelessWidget {
                     runSpacing: 10,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
+                      if (hasCamera)
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                              onPressed: () {
+                                // Goes on with the open list, if there is one.
+                                final open = at(false);
+                                open.length == 1
+                                    ? _open(context, open.first.id)
+                                    : _create(context);
+                              },
+                              icon: const Icon(Icons.photo_camera_outlined),
+                              label: const Text('Scan returns with camera')),
+                        ),
                       FilledButton.icon(
                           onPressed: () => _create(context),
                           icon: const Icon(Icons.add, size: 18),

@@ -12,6 +12,12 @@ import '../../team.dart';
 import '../../ui.dart';
 import '../help.dart';
 import '../ops_board.dart' show isUpcoming;
+import '../process_screen.dart'
+    show inShipTab, loadShipStock, orderProblem, shipmentTabs;
+import '../../bulk.dart' show writeMany;
+import '../../popup.dart';
+import '../../rtd.dart';
+import '../../ims/logic.dart' show Msku;
 import '../../update_check.dart';
 import '../../widgets.dart';
 import '../labels_screen.dart';
@@ -49,7 +55,8 @@ class _MobileShellState extends State<MobileShell> {
   // Without orders, the phone starts on the tools.
   int _tab = canSee('Orders') ? _home : _more;
   ScanMode _mode = ScanMode.pack;
-  String _status = 'Pending';
+  String _status = 'New';
+  late final _stock = loadShipStock();
   // Order rows ticked for one download.
   final _ticked = <String>{};
   // The label sorter is a web view: keep it once opened so work is not lost.
@@ -329,54 +336,67 @@ class _MobileShellState extends State<MobileShell> {
                 hintText: 'Order or tracking ID'),
           ),
         ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.all(12),
-          child: Row(children: [
-            // The same stages as on PC: Manifest is "To Dispatch" on the panel.
-            for (final st in [
-              'Pending', 'Upcoming', 'Ready to ship', 'Manifest',
-              ...orderStatuses.skip(2)
-            ])
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                    label: Text(st),
-                    selected: _status == st,
-                    onSelected: (_) => setState(() {
-                          _status = st;
-                          _ticked.clear();
-                        })),
-              ),
-          ]),
-        ),
         Expanded(
-          child: QueryList(
-            key: ValueKey(_status),
-            // Upcoming is a Pending order the marketplace does not let you
-            // pack yet. Both are split here, so all of them are read.
-            query: _status == 'Pending' || _status == 'Upcoming'
-                ? col('orders').where('status', isEqualTo: 'Pending')
-                : col('orders')
-                    .where('status',
-                        isEqualTo:
-                            _status == 'Manifest' ? 'Ready to ship' : _status)
-                    .limit(200),
-            builder: (context, all) {
-              final now = DateTime.now();
-              final docs = [
-                for (final d in all)
-                  if (switch (_status) {
-                    'Pending' => !isUpcoming(d.data(), now),
-                    'Upcoming' => isUpcoming(d.data(), now),
-                    'Ready to ship' => s(d.data()['manifest']).isEmpty,
-                    'Manifest' => s(d.data()['manifest']).isNotEmpty,
-                    _ => true,
-                  })
-                    d
-              ];
+          child: FutureBuilder(
+            future: _stock,
+            builder: (context, stock) => QueryList(
+              key: ValueKey(_after.contains(_status) ? _status : 'shipments'),
+              // The same orders as Shipments on PC, so the counts match.
+              query: _after.contains(_status)
+                  ? col('orders')
+                      .where('status', isEqualTo: _status)
+                      .limit(200)
+                  : col('orders').where('status', whereIn: [
+                      'Pending', 'Ready to ship', 'Shipped',
+                      'Cancelled', 'RTO', 'Customer return'
+                    ]),
+              builder: (context, all) {
+                final now = DateTime.now();
+                final (masters, links) = stock.data ??
+                    (const <String, Msku>{}, const <String, String>{});
+                bool on(Map<String, dynamic> o, String tab) =>
+                    _after.contains(tab)
+                        ? s(o['status']) == tab
+                        : inShipTab(
+                            o,
+                            tab,
+                            now,
+                            (o) => stock.hasData
+                                ? orderProblem(o, masters, links)
+                                : '');
+                final docs = [
+                  for (final d in all)
+                    if (on(d.data(), _status)) d
+                ];
+                final counts = {
+                  if (!_after.contains(_status))
+                    for (final tab in shipmentTabs)
+                      tab: orderCount(oncePerLine([
+                        for (final d in all)
+                          if (on(d.data(), tab)) d.data()
+                      ]))
+                };
+                final chips = SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.all(12),
+                  child: Row(children: [
+                    for (final st in [...shipmentTabs, ..._after])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                            label: Text(counts[st] == null
+                                ? st
+                                : '$st (${counts[st]})'),
+                            selected: _status == st,
+                            onSelected: (_) => setState(() {
+                                  _status = st;
+                                  _ticked.clear();
+                                })),
+                      ),
+                  ]),
+                );
               final labels =
-                  const {'Ready to ship', 'Manifest', 'Shipped'}
+                  const {'Ready to ship', 'Manifest', 'Dispatched'}
                       .contains(_status);
               final chosen = [
                 for (final d in docs)
@@ -425,8 +445,28 @@ class _MobileShellState extends State<MobileShell> {
                       );
                     });
               return Column(children: [
+                chips,
                 Expanded(child: list),
-                if (_status == 'Pending' && docs.isNotEmpty)
+                if (_status == 'Ready to ship' && docs.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.tonalIcon(
+                          onPressed: () => _rtd([
+                                for (final d in docs)
+                                  if (chosen.isEmpty ||
+                                      _ticked.contains(d.id))
+                                    d
+                              ]),
+                          icon: const Icon(Icons.local_shipping_outlined,
+                              size: 18),
+                          label: Text(chosen.isEmpty
+                              ? 'Mark all RTD (${docs.length})'
+                              : 'Mark RTD (${chosen.length})')),
+                    ),
+                  ),
+                if (_status == 'New' && docs.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.all(10),
                     child: FilledButton.icon(
@@ -469,10 +509,38 @@ class _MobileShellState extends State<MobileShell> {
                         ]),
                   ),
               ]);
-            },
+              },
+            ),
           ),
         ),
       ]);
+
+  /// The orders that are past the Shipments tabs.
+  static const _after = ['Delivered', 'Cancelled', 'RTO', 'Customer return'];
+
+  /// Ready to dispatch by hand: the panel first, then the app.
+  Future<void> _rtd(List<Doc> r) async {
+    if (!await confirm(
+        context,
+        'Mark ${r.length} order lines ready to dispatch? Flipkart orders are '
+        'marked on the panel too.')) {
+      return;
+    }
+    try {
+      final rtd = await readyOnPanel([for (final d in r) d.data()]);
+      await writeMany([
+        for (final d in r)
+          if (rtd.ready.contains(s(d.data()['orderId']))) d.reference
+      ], {
+        'manifest': today()
+      });
+      if (!mounted) return;
+      setState(_ticked.clear);
+      showPopup(context, rtd.said.join('\n'), wrong: rtd.ready.isEmpty);
+    } catch (e) {
+      if (mounted) toast(context, 'Not done: $e');
+    }
+  }
 
   Widget _moreTab() => ListView(padding: const EdgeInsets.all(12), children: [
         for (final (group, tools) in phoneTools)
