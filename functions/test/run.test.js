@@ -223,3 +223,23 @@ test('an order Flipkart calls upcoming does not stay marked packed', async () =>
   assert.strictEqual(back.status.stringValue, 'Pending');
   assert.strictEqual(back.picklist.stringValue, '');
 });
+
+test('an order marked ready on the panel shows as ready to dispatch', async () => {
+  const saved = [];
+  const doc = { name: 'projects/p/databases/(default)/documents/orders/a', fields: {
+    account: { stringValue: 'Flipkart (Test)' }, orderId: { stringValue: 'OD1' }, sku: { stringValue: 'x' },
+    status: { stringValue: 'Ready to ship' }, shipmentId: { stringValue: 's1' } } };
+  const io = fake({ FK_APP_ID: 'id', FK_APP_SECRET: 'secret', FK_ACCOUNT: 'Flipkart (Test)', FK_STARTED: 'x' }, (r) => {
+    if (r.url.includes('/oauth/token')) return { body: { access_token: 'tok' } };
+    if (r.url.includes(':runQuery')) return { body: r.body.includes('OD1') ? [{ document: doc }] : [{}] };
+    if (r.url.includes('/shipments/filter') && r.body.includes('READY_TO_DISPATCH')) {
+      return { body: { shipments: [{ shipmentId: 's1',
+        orderItems: [{ orderItemId: '1', orderId: 'OD1', sku: 'x', status: 'READY_TO_DISPATCH' }] }] } };
+    }
+    if (r.url.includes(':commit') && String(r.body).includes('orders/a')) saved.push(r.body);
+    return { body: {} };
+  });
+  await run(io, 'flipkartSync', [], tool);
+  const set = saved.map((b) => JSON.parse(b).writes[0].update.fields).find((f) => f.manifest);
+  assert.match(set.manifest.stringValue, /^\d{4}-\d\d-\d\d$/);
+});

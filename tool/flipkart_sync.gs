@@ -154,7 +154,7 @@ function fkAccount_(props, n, id, secret, account, started, fast) {
     if (Date.now() - started > 4.5 * 60000) { stopped = true; break; } // go on next run
     const x = items[keys[i]];
     const key = 'fk5_' + x.id;
-    const seen = x.status + (x.dispatchAfter || '') + (x.hold || '');
+    const seen = x.status + (x.dispatchAfter || '') + (x.hold || '') + (x.rtd ? 'r' : '');
     // Upcoming ones are checked at every full sync, in case the app marked one packed.
     if (cache.get(key) === seen && !(!fast && fkAhead_(x))) continue;
     const r = fkSave_(account, x, first);
@@ -461,6 +461,8 @@ function fkShipments_(token, filter) {
           dispatchAfter: fkIst_(sh.dispatchAfterDate, 'yyyy-MM-dd HH:mm'),
           replacement: it.isReplacement ? 'Yes' : '',
           hold: sh.hold ? 'Yes' : '',
+          // The panel's "To Dispatch": already marked ready there.
+          rtd: String(it.status || '').toUpperCase() === 'READY_TO_DISPATCH',
         });
       });
     });
@@ -507,6 +509,7 @@ function fkExtra_(x) {
   ['shipmentId', 'shipBy', 'shipByAt', 'payment', 'title', 'dispatchAfter', 'replacement', 'hold'].forEach(function (k) {
     if (x[k]) out[k] = x[k];
   });
+  if (x.rtd) out.manifest = fkIst_(new Date(), 'yyyy-MM-dd');
   return out;
 }
 
@@ -879,7 +882,8 @@ function fkSave_(account, x, first, history) {
     return { name: r.document.name, status: (f.status || {}).stringValue || 'Pending',
       sku: (f.sku || {}).stringValue || '', shipment: (f.shipmentId || {}).stringValue || '',
       after: (f.dispatchAfter || {}).stringValue || '',
-      hold: (f.hold || {}).stringValue || '' };
+      hold: (f.hold || {}).stringValue || '',
+      manifest: (f.manifest || {}).stringValue || '' };
   }).filter(function (o) { return !o.sku || o.sku.toLowerCase() === x.sku.toLowerCase(); });
   const old = same[0];
   if (old && history) return 'same';
@@ -890,8 +894,9 @@ function fkSave_(account, x, first, history) {
     if (!back && FK_RANK[x.status] <= FK_RANK[old.status]) {
       // Orders saved before these details were kept get them once.
       if ((!old.shipment && x.shipmentId) || old.after !== (x.dispatchAfter || old.after) ||
-          old.hold !== (x.hold || '')) {
+          old.hold !== (x.hold || '') || (x.rtd && !old.manifest)) {
         const extra = fkExtra_(x);
+        if (old.manifest) delete extra.manifest; // keep the day it was first ready
         extra.hold = x.hold || ''; // cleared once Flipkart releases it
         fkPatch_(old.name, extra);
       }

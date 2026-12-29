@@ -47,7 +47,7 @@ class ConnectionWarning extends StatelessWidget {
   Widget build(BuildContext context) => StreamBuilder(
         stream: col('syncStatus').snapshots(),
         builder: (context, snap) {
-          final reports = [
+          final reports = <Map<String, dynamic>>[
             for (final d in snap.data?.docs ?? const []) d.data()
           ];
           final bad = failingAccounts(reports, DateTime.now(),
