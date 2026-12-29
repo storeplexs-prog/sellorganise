@@ -218,6 +218,15 @@ num? sellable(Msku m, Map<String, Msku> all, Map<String, num> blocked) {
   return m.good + fromParts;
 }
 
+/// A bundle's figures, worked out from its items: how many the shelf could
+/// make in all, and how many of those are held by orders' blocked items.
+(num total, num blocked)? bundleStock(
+    Msku m, Map<String, Msku> all, Map<String, num> blocked) {
+  final total = sellable(m, all, const {});
+  final free = sellable(m, all, blocked);
+  return total == null || free == null ? null : (total, total - free);
+}
+
 num? costOf(Msku m, Map<String, Msku> all) {
   if (m.cost != null || !m.isBundle) return m.cost;
   num t = 0;

@@ -99,7 +99,7 @@ List<LedgerRow> blockedRows(
           qty: -qty,
           stock: left,
           sellable: true,
-          narration: 'Blocked against Order ID: ${h.orderId}'
+          narration: 'Blocked (upcoming order, still on the shelf): ${h.orderId}'
               '${m.isBundle ? ' (${h.qty} × ${h.code})' : ''}',
           orderId: h.orderId,
           account: h.account,

@@ -175,6 +175,8 @@ class _InventoryPageState extends State<InventoryPage> {
     final can = d.sellableOf(m);
     final virtual = m.isBundle && !m.kit;
     final blocked = d.blocked[m.code] ?? 0;
+    final made = virtual ? bundleStock(m, d.all, d.blocked) : null;
+    String part(num? v) => v == null ? '–' : qtyText(v);
     // Items of a bundle that have no stock entry yet.
     final missing = [
       if (virtual)
@@ -213,9 +215,10 @@ class _InventoryPageState extends State<InventoryPage> {
       ]),
       right: [
         Figure('Available', can == null ? '–' : qtyText(can), color: color),
-        Figure('Blocked', virtual ? '–' : qtyText(blocked)),
-        Figure('Unsellable', virtual ? '–' : qtyText(m.bad)),
-        Figure('Total', virtual ? '–' : qtyText(m.good + m.bad)),
+        Figure('Blocked', virtual ? part(made?.$2) : qtyText(blocked)),
+        // Damaged pieces never make a bundle.
+        Figure('Unsellable', virtual ? part(made == null ? null : 0) : qtyText(m.bad)),
+        Figure('Total', virtual ? part(made?.$1) : qtyText(m.good + m.bad)),
         // A bundle has no stock of its own: it is made from its items.
         if (virtual)
           const Text('Auto from items', style: mutedSmall)
