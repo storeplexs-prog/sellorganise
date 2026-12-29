@@ -18,6 +18,7 @@ import '../team.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'ims/common.dart';
+import 'pick_one.dart';
 import 'supplier_dialog.dart';
 
 /// The one entry kept on this device until the database has it.
@@ -793,73 +794,38 @@ class _ExpenseFormState extends State<ExpenseForm> {
     return wide <= 180 ? (screen - 42) / 2 : screen - 32;
   }
 
-  /// Choose from Inventory by SKU or name, or type anything else.
-  Widget _itemName(Map<String, dynamic> into) => SizedBox(
-        width: _fit(260),
-        child: Autocomplete<(String, String)>(
-          initialValue: TextEditingValue(text: s(into['name'])),
-          displayStringForOption: (p) => p.$1,
-          optionsBuilder: (v) => _products.where((p) =>
-              '${p.$1} ${p.$2}'.toLowerCase().contains(v.text.toLowerCase())),
-          onSelected: (p) => setState(() => into['name'] = p.$1),
-          optionsViewBuilder: (context, choose, options) => Align(
-            alignment: Alignment.topLeft,
-            child: Material(
-              elevation: 6,
-              borderRadius: BorderRadius.circular(10),
-              child: ConstrainedBox(
-                constraints:
-                    BoxConstraints(maxHeight: 280, maxWidth: _fit(320)),
-                child: ListView(shrinkWrap: true, children: [
-                  for (final p in options)
-                    ListTile(
-                        dense: true,
-                        title: Text(p.$1),
-                        subtitle: p.$2.isEmpty ? null : Text(p.$2),
-                        onTap: () => choose(p)),
-                ]),
-              ),
-            ),
-          ),
-          fieldViewBuilder: (context, c, focus, submit) => TextField(
-              controller: c,
-              focusNode: focus,
-              decoration: const InputDecoration(
-                  labelText: 'Product (pick or type)',
-                  suffixIcon: Icon(Icons.arrow_drop_down)),
-              onChanged: (v) => setState(() => into['name'] = v)),
+  /// A box that opens a searchable list.
+  Widget _choice(String label, String value, double width, VoidCallback tap) =>
+      SizedBox(
+        width: _fit(width),
+        child: InkWell(
+          onTap: tap,
+          child: InputDecorator(
+              decoration: InputDecoration(
+                  labelText: label,
+                  suffixIcon: const Icon(Icons.arrow_drop_down)),
+              child: Text(value.isEmpty ? 'Choose' : value,
+                  overflow: TextOverflow.ellipsis)),
         ),
       );
 
-  void _fillFrom(Map<String, dynamic>? supplier) {
-    if (s(supplier?['gstin']).isEmpty) return;
-    _e['gstin'] = supplier!['gstin'];
-    _filled++;
-  }
+  /// Choose from Inventory by SKU or name, or type anything else.
+  Widget _itemName(Map<String, dynamic> into) =>
+      _choice('Product', s(into['name']), 260, () async {
+        final got = await pickOne(context,
+            title: 'Search or type a product', options: _products);
+        if (got != null && mounted) setState(() => into['name'] = got);
+      });
 
-  /// Save or change the details of the supplier typed above.
-  Future<void> _supplierDetails() async {
-    final name = s(_e['supplier']).trim();
-    final had = _saved[name];
-    final got = await editSupplier(context,
-        id: had?.$1,
-        old: had?.$2 ?? {'name': name, 'gstin': s(_e['gstin'])},
-        names: _suppliers);
+  Future<void> _pickSupplier() async {
+    final got = await pickOne(context,
+        title: 'Search or type a supplier', options: [
+      for (final x in _suppliers) (x, s(_saved[x]?.$2['phone']))
+    ]);
     if (got == null || !mounted) return;
-    final typed = got['name']!;
-    // The same record when pressed again, not a second supplier.
-    final stored = had == null
-        ? (await col('suppliers').where('name', isEqualTo: typed).get())
-            .docs
-            .firstOrNull
-            ?.id
-        : had.$1;
-    if (!mounted) return;
     setState(() {
-      if (!_suppliers.contains(typed)) _suppliers = [..._suppliers, typed];
-      if (stored != null) _saved[typed] = (stored, {...got});
-      if (name != typed) _e['supplier'] = typed;
-      _fillFrom(got);
+      _e['supplier'] = got;
+      _fillFrom(_saved[got]?.$2);
     });
   }
 
@@ -993,25 +959,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
                 label: const Text('New category')),
           ],
           _date(_e, 'date', 'Date'),
-          SizedBox(
-            width: _fit(260),
-            child: Autocomplete<String>(
-              key: ValueKey('supplier$_filled'),
-              initialValue: TextEditingValue(text: s(_e['supplier'])),
-              optionsBuilder: (v) => _suppliers.where(
-                  (x) => x.toLowerCase().contains(v.text.toLowerCase())),
-              onSelected: (v) => setState(() {
-                _e['supplier'] = v;
-                _fillFrom(_saved[v]?.$2);
-              }),
-              fieldViewBuilder: (context, c, focus, submit) => TextField(
-                  controller: c,
-                  focusNode: focus,
-                  decoration: const InputDecoration(
-                      labelText: 'Supplier (pick or type new)'),
-                  onChanged: (v) => setState(() => _e['supplier'] = v)),
-            ),
-          ),
+          _choice('Supplier', s(_e['supplier']), 260, _pickSupplier),
           TextButton.icon(
               onPressed: _supplierDetails,
               icon: const Icon(Icons.badge_outlined, size: 18),
@@ -1024,6 +972,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
               Wrap(
                   key: ObjectKey(i),
                   spacing: 8,
+                  runSpacing: 8,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     _itemName(i),
