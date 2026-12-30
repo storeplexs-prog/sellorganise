@@ -9,22 +9,31 @@ import '../data.dart';
 import '../expense_files.dart';
 import '../bill_read.dart';
 import '../expense_logic.dart';
+import '../expense_stock.dart';
 import '../ocr/read.dart';
 import '../ims/files.dart';
-import '../ims/logic.dart' show Msku;
-import '../ims/store.dart' show myName;
+import '../ims/logic.dart'
+    show AdjType, Entry, Msku, Plan, planEntries;
+import '../ims/store.dart' show myName, saveChanges;
 import '../popup.dart';
 import '../team.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'ims/common.dart';
+import 'packaging_tab.dart';
 import 'pick_one.dart';
 import 'supplier_dialog.dart';
 
 /// The one entry kept on this device until the database has it.
 const _draftKey = 'expenseDraft';
 
-const _tabs = ['All Entries', 'Suppliers', 'Pending', 'Reports'];
+const _tabs = [
+  'All Entries',
+  'Suppliers',
+  'Packaging',
+  'Pending',
+  'Reports'
+];
 
 /// A phone, or a window as narrow as one: its own layout.
 bool _narrow(BuildContext context) => MediaQuery.sizeOf(context).width < 600;
@@ -151,6 +160,7 @@ class _ExpensesPageState extends State<ExpensesPage> {
               ),
             ...switch (_tab) {
               'Suppliers' => [_suppliers(live)],
+              'Packaging' => [const PackagingTab()],
               'Pending' => [
                   if (unpaid.isEmpty && noBill.isEmpty && noProof.isEmpty)
                     const EmptyNote('Nothing is pending.'),
@@ -599,7 +609,99 @@ class _ExpenseFormState extends State<ExpenseForm> {
           }
       ],
       'dueDate': s(_e['dueDate']),
+      'stockAdd': _e['type'] == stockType && _e['stockAdd'] == true,
     };
+  }
+
+  /// "Add to IMS stock?", asked once. False if the person goes back.
+  Future<bool> _askStock() async {
+    if (_e['type'] != stockType || _e['stockAdd'] != null) return true;
+    final entry = _entry..['stockAdd'] = true;
+    final codes = {
+      for (final p in _products) p.$1.toLowerCase(): p.$1,
+    };
+    final add = imsWanted(entry, codes);
+    if (add.isEmpty) return true;
+    final missing = notInInventory(entry, codes);
+    final yes = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+              title: const Text('Add to IMS stock?'),
+              content: Text([
+                for (final e in add.entries) '${e.key}  +${e.value}',
+                if (missing.isNotEmpty)
+                  '\nNot in Inventory, so not added: ${missing.join(', ')}',
+              ].join('\n')),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(c, false),
+                    child: const Text('No, only save')),
+                FilledButton(
+                    onPressed: () => Navigator.pop(c, true),
+                    child: const Text('Yes, add')),
+              ],
+            ));
+    if (yes == null || !mounted) return false;
+    setState(() => _e['stockAdd'] = yes);
+    return true;
+  }
+
+  /// What this save has to move in stock, against what the saved entry has
+  /// already added.
+  Future<
+      ({
+        Plan? plan,
+        Map<String, num> ims,
+        Map<String, num> pack,
+        Map<String, num> packMove,
+        Map<String, String> names
+      })> _stockMove(Map<String, dynamic> after) async {
+    var old = <String, dynamic>{};
+    if (!_isNew) {
+      final ref = col('purchases').doc(_id);
+      try {
+        old = (await ref.get().timeout(const Duration(seconds: 8))).data() ?? {};
+      } catch (_) {
+        old = (await ref.get(const GetOptions(source: Source.cache))).data() ??
+            {};
+      }
+    }
+    final hadIms = readQty(old['stockAdded']);
+    var masters = <String, Msku>{};
+    if (hadIms.isNotEmpty || after['stockAdd'] == true) {
+      final got = await col('masterSkus').get();
+      for (final d in got.docs) {
+        final m = Msku.fromMap(d.id, d.data());
+        masters[m.code] = m;
+      }
+    }
+    final ims = imsWanted(after, {
+      for (final m in masters.values)
+        if (m.parts.isEmpty) m.code.toLowerCase(): m.code
+    });
+    final move = qtyChange(hadIms, ims);
+    final note = [
+      s(after['supplier']),
+      if (s(after['invoiceNo']).isNotEmpty) 'Inv ${after['invoiceNo']}',
+    ].join(' ').trim();
+    final pack = packWanted(after);
+    return (
+      plan: move.isEmpty
+          ? null
+          : planEntries([
+              for (final e in move.entries)
+                Entry(e.value > 0 ? AdjType.add : AdjType.remove, e.key,
+                    e.value.abs(),
+                    note: note)
+            ], masters),
+      ims: ims,
+      pack: pack,
+      packMove: qtyChange(readQty(old['packAdded']), pack),
+      names: {
+        for (final x in (after['items'] as List? ?? const []))
+          '${(x as Map)['name']}'.toLowerCase(): '${x['name']}'
+      },
+    );
   }
 
   Future<bool> _ask(String title, String action) async =>
@@ -660,6 +762,10 @@ class _ExpenseFormState extends State<ExpenseForm> {
             'Save without it')) {
       return;
     }
+    if (extra.isEmpty) {
+      if (!await _askStock()) return;
+      entry = _entry;
+    }
     setState(() {
       _busy = true;
       _uploadFailed = false;
@@ -695,7 +801,24 @@ class _ExpenseFormState extends State<ExpenseForm> {
           : _isNew
               ? 'Added'
               : 'Changed';
-      final write = col('purchases').doc(_id).set({
+      final stock = await _stockMove({...entry, ...extra});
+      final short = stock.plan?.errors ?? const <String>[];
+      if (short.isNotEmpty) {
+        // Nothing is saved: the entry and the stock must say the same.
+        if (extra.isNotEmpty) await prefs.remove(_draftKey);
+        if (mounted) {
+          setState(() {
+            _busy = false;
+            _errors = [
+              'Not saved: the stock cannot be changed this much. '
+                  'Correct it in IMS first.',
+              ...short
+            ];
+          });
+        }
+        return;
+      }
+      final data = <String, dynamic>{
         // A cancel changes nothing else in the saved entry.
         if (extra.isEmpty) ...entry,
         ...extra,
@@ -713,7 +836,23 @@ class _ExpenseFormState extends State<ExpenseForm> {
             if (_removed.isNotEmpty && extra.isEmpty) 'removed': [..._removed],
           }
         ]),
-      }, SetOptions(merge: true));
+        'stockAdded': qtyList(stock.ims),
+        'packAdded': qtyList(stock.pack),
+      };
+      // The entry and its stock go in together, or not at all.
+      final write = saveChanges(stock.plan?.changes ?? [], 'Kharcha',
+          also: (batch) {
+        batch.set(col('purchases').doc(_id), data, SetOptions(merge: true));
+        for (final m in stock.packMove.entries) {
+          batch.set(
+              col('packaging').doc(Uri.encodeComponent(m.key)),
+              {
+                if (stock.names[m.key] != null) 'name': stock.names[m.key],
+                'qty': FieldValue.increment(m.value),
+              },
+              SetOptions(merge: true));
+        }
+      });
       final name = s(entry['supplier']);
       if (extra.isEmpty &&
           name.isNotEmpty &&
@@ -756,7 +895,9 @@ class _ExpenseFormState extends State<ExpenseForm> {
         builder: (c) => AlertDialog(
               title: const Text('Cancel this entry?'),
               content: TextField(
-                  decoration: const InputDecoration(labelText: 'Reason'),
+                  decoration: const InputDecoration(
+                      labelText: 'Reason',
+                      helperText: 'Stock it added is taken back.'),
                   onChanged: (v) => reason = v.trim()),
               actions: [
                 TextButton(
@@ -1020,6 +1161,11 @@ class _ExpenseFormState extends State<ExpenseForm> {
                 onPressed: () => setState(() => _items.add({})),
                 icon: const Icon(Icons.add, size: 18),
                 label: const Text('Add item')),
+            if (_e['type'] == stockType)
+              FilterChip(
+                  label: const Text('Add to IMS stock'),
+                  selected: _e['stockAdd'] == true,
+                  onSelected: (v) => setState(() => _e['stockAdd'] = v)),
           ]),
         _part('Bill', [
           _pick(_e, 'billType', 'Bill type', [gstBill, cashBill], width: 280),
