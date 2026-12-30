@@ -269,3 +269,47 @@ List<Object?> expenseRow(Map<String, dynamic> e) => [
       e['note'], e['by'],
       e['cancelled'] == true ? _s(e['cancelReason']) : '',
     ];
+
+/// '2026-12' from a sales entry's period ("Dec 2026", "December 2026",
+/// "2026-12"). Null if it is not one month.
+String? monthOfPeriod(String period) {
+  final t = period.trim().toLowerCase();
+  if (RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(t)) return t;
+  final m = RegExp(r'^([a-z]{3,9})[ ,-]+(\d{4})$').firstMatch(t);
+  if (m == null) return null;
+  const names = [
+    'january', 'february', 'march', 'april', 'may', 'june', 'july',
+    'august', 'september', 'october', 'november', 'december' //
+  ];
+  final i = names.indexWhere((x) => x.startsWith(m[1]!));
+  return i < 0 ? null : '${m[2]}-${'${i + 1}'.padLeft(2, '0')}';
+}
+
+/// The month's kharcha that comes out of profit. Stock bought is not one of
+/// them: it is the product cost of what gets sold. A kind already taken off
+/// in the sales entries ([inSales]: 'Ads', 'Courier', 'Packaging') is left
+/// out, so nothing is counted twice. With GST credit, a bill carrying your
+/// GSTIN counts without its GST.
+({num counted, Map<String, num> skipped}) kharchaForPnl(
+    Iterable<Map<String, dynamic>> entries, String month,
+    {bool gstCredit = false, Set<String> inSales = const {}}) {
+  var counted = 0;
+  final skipped = <String, int>{};
+  for (final e in entries) {
+    if (e['cancelled'] == true || !_s(e['date']).startsWith(month)) continue;
+    if (e['type'] != packagingType && e['type'] != otherType) continue;
+    final kind =
+        e['type'] == packagingType ? packagingType : _s(e['category']);
+    var cost = paise(e['total']);
+    if (gstCredit && e['myGstin'] == true) cost -= paise(gstOf(e));
+    if (inSales.contains(kind)) {
+      skipped[kind] = (skipped[kind] ?? 0) + cost;
+    } else {
+      counted += cost;
+    }
+  }
+  return (
+    counted: counted / 100,
+    skipped: {for (final s in skipped.entries) s.key: s.value / 100}
+  );
+}

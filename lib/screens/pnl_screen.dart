@@ -2,6 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../data.dart';
+import '../team.dart';
+import 'pnl_kharcha.dart';
 import '../widgets.dart';
 import 'tasks_screen.dart' show AccountFilter;
 import '../bulk.dart';
@@ -109,6 +111,9 @@ class _PnlScreenState extends State<PnlScreen> {
                       color: profit >= 0 ? Colors.green : Colors.red),
                 ]),
                 const SizedBox(height: 8),
+                // Kharcha is of the whole business, not of one account.
+                if (_account == allAccounts && me?.isAdmin != false)
+                  PnlKharcha(sales: [for (final d in docs) d.data()]),
                 BulkBar<Doc>(
                   rows: list,
                   keyOf: (d) => d.id,
