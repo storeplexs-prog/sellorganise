@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -9,6 +11,7 @@ import '../data.dart';
 import '../expense_files.dart';
 import '../bill_read.dart';
 import '../expense_logic.dart';
+import '../expense_zip.dart';
 import '../expense_stock.dart';
 import '../ocr/read.dart';
 import '../ims/files.dart';
@@ -57,6 +60,8 @@ class ExpensesPage extends StatefulWidget {
 class _ExpensesPageState extends State<ExpensesPage> {
   String _tab = _tabs.first;
   String _q = '', _type = '', _status = '', _bill = '', _mode = '';
+  String _supplier = '';
+  DateTimeRange? _days;
   String _month = today().substring(0, 7);
   Map<String, dynamic>? _draft;
   bool _filters = false;
@@ -199,6 +204,13 @@ class _ExpensesPageState extends State<ExpensesPage> {
           !paymentsOf(e).any((p) => p['mode'] == _mode)) {
         return false;
       }
+      if (_supplier.isNotEmpty && s(e['supplier']) != _supplier) return false;
+      final days = _days;
+      if (days != null &&
+          (s(e['date']).compareTo(_day(days.start)) < 0 ||
+              s(e['date']).compareTo(_day(days.end)) > 0)) {
+        return false;
+      }
       return _q.isEmpty ||
           expenseRow(e).join(' ').toLowerCase().contains(_q);
     }).toList();
@@ -237,6 +249,38 @@ class _ExpensesPageState extends State<ExpensesPage> {
             value: _mode,
             items: choices('All modes', payModes),
             onChanged: (v) => setState(() => _mode = v)),
+        Drop<String>(
+            width: 200,
+            label: 'Supplier',
+            value: _supplier,
+            items: choices(
+                'All suppliers',
+                {
+                  if (_supplier.isNotEmpty) _supplier,
+                  for (final d in all)
+                    if (s(d.data()['supplier']).isNotEmpty)
+                      s(d.data()['supplier'])
+                }.toList()
+                  ..sort()),
+            onChanged: (v) => setState(() => _supplier = v)),
+        TextButton.icon(
+            icon: const Icon(Icons.date_range, size: 18),
+            label: Text(_days == null
+                ? 'All dates'
+                : '${_day(_days!.start)} to ${_day(_days!.end)}'),
+            onPressed: () async {
+              final got = await showDateRangePicker(
+                  context: context,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime(DateTime.now().year + 1, 12, 31),
+                  initialDateRange: _days);
+              if (got != null && mounted) setState(() => _days = got);
+            }),
+        if (_days != null)
+          IconButton(
+              tooltip: 'All dates',
+              icon: const Icon(Icons.close, size: 18),
+              onPressed: () => setState(() => _days = null)),
         BusyButton(
           outlined: true,
           icon: Icons.download,
@@ -253,6 +297,32 @@ class _ExpensesPageState extends State<ExpensesPage> {
       if (shown.isEmpty) const EmptyNote('No entries here.'),
       for (final d in shown) _card(d, all),
     ];
+  }
+
+  String _day(DateTime d) => d.toIso8601String().substring(0, 10);
+
+  /// Every bill must come down, or no ZIP: a CA must not get a short one.
+  Future<void> _toCa(List<Map<String, dynamic>> entries) async {
+    final month = _month;
+    final files = <String, Uint8List>{};
+    for (final b in caBills(entries)) {
+      try {
+        final got = await FirebaseStorage.instance
+            .ref('${b.file['path']}')
+            .getData(maxFileBytes)
+            .timeout(const Duration(seconds: 40));
+        if (got == null) throw 'empty file';
+        files[b.name] = got;
+      } catch (e) {
+        if (mounted) {
+          toast(context, 'ZIP not made: could not get ${b.name}. $e');
+        }
+        return;
+      }
+    }
+    if (!mounted) return;
+    await giveFile(
+        context, 'CA_$month.zip', caZip(month, entries, files));
   }
 
   Widget _card(Doc d, List<Doc> all, {bool late = false}) {
@@ -354,6 +424,13 @@ class _ExpensesPageState extends State<ExpensesPage> {
                     expenseHeader,
                     for (final d in mine) expenseRow(d.data())
                   ]),
+        ),
+        BusyButton(
+          icon: Icons.folder_zip_outlined,
+          label: 'Send to CA (ZIP)',
+          onPressed: mine.isEmpty
+              ? null
+              : () => _toCa([for (final d in mine) d.data()]),
         ),
       ]),
       Padding(
